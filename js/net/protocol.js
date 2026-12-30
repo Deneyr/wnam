@@ -1,0 +1,18 @@
+/**
+ * Messages échangés dans une room (JSON).
+ *  joueur → MJ : hello { v, name } · ann:put { ann } · ann:del { id } · ping { q, r } · alive
+ *  MJ → joueur : welcome { v, view, you } · patch { patch } · peers { list } · ping { q, r, by, color } · alive
+ *                refused { reason } · bye
+ */
+export const PROTOCOL_VERSION = 4;
+export const HEARTBEAT_MS = 10000;
+export const SILENCE_MS = 70000;
+export const MAX_MESSAGE = 20000; // taille max acceptée d'un joueur, en caractères
+
+export function decode(text, limit = Infinity) {
+  if (typeof text !== 'string' || text.length > limit) return null;
+  try {
+    const msg = JSON.parse(text);
+    return msg && typeof msg === 'object' && typeof msg.t === 'string' ? msg : null;
+  } catch { return null; }
+}

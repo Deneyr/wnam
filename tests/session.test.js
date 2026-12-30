@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { HostSession } from '../js/net/host-session.js';
+import { GuestSession } from '../js/net/guest-session.js';
+import { createStore } from '../js/core/store.js';
+import { createAldemar } from '../js/core/examples/aldemar.js';
+import { FOG, setFog } from '../js/core/campaign.js';
+import { projectForPlayers } from '../js/core/projection.js';
+import { hexDisk } from '../js/core/hex.js';
+
+/** Transport en mémoire qui respecte le contrat de js/net/transports.js. */
+function memoryTransport() {
+  const rooms = new Map();
+  const log = [];
+  return {
+    log,
+    async host(code, on) {
+      const guests = new Map();
+      rooms.set(code, { on, guests });
+      queueMicrotask(on.open);
+      return {
+        send: (id, text) => { log.push(text); queueMicrotask(() => guests.get(id)?.message(text)); },
+        kick: (id) => { const g = guests.get(id); guests.delete(id); g?.close(); },
+        close: () => { rooms.delete(code); },
+      };
+    },
+    async join(code, on) {
+      const room = rooms.get(code);
+      if (!room) throw Object.assign(new Error(), { code: 'not-found' });
+      const id = `g${room.guests.size}`;
+      room.guests.set(id, on);
+      room.on.connect(id);
+      queueMicrotask(on.open);
+      return { send: (t) => room.on.message(id, t), close: () => { room.guests.delete(id); room.on.disconnect(id); } };
+    },
+  };
+}
+const wait = (ms = 90) => new Promise((r) => setTimeout(r, ms));
+
+async function room() {
+  const { world, campaigns: [campaign] } = createAldemar();
+  const store = createStore(campaign);
+  const transport = memoryTransport();
+  const getView = () => projectForPlayers(world, store.doc);
+  const pings = [];
+  const host = new HostSession(transport, {
+    getView,
+    getAnnotation: (id) => store.doc.annotations[id],
+    countAnnotations: () => Object.keys(store.doc.annotations).length,
+    putAnnotation: (ann) => store.transact('j', [{ path: ['annotations', ann.id], value: ann }], { undoable: false }),
+    removeAnnotation: (id) => store.transact('j', [{ path: ['annotations', id], value: undefined }], { undoable: false }),
+    onPeers() {}, onStatus() {}, onPing: (p) => pings.push(p),
+  });
+  store.subscribe(() => host.sync());
+  await host.open('ABC234');
+  const join = async (name) => {
+    const seen = [];
+    const g = new GuestSession(transport, 'ABC234', name, { onView() {}, onPeers() {}, onPing() {}, onStatus: (s, d) => seen.push([s, d]) });
+    g.statuses = seen;
+    g.start();
+    await wait(20);
+    return g;
+  };
+  return { world, store, transport, host, getView, join, pings, end: (...g) => { g.forEach((x) => x.leave()); host.close(); } };
+}
+
+test('un joueur reçoit la vue du groupe, puis chaque changement', async () => {
+  const r = await room();
+  const a = await r.join('Ana'), b = await r.join('Bo');
+  assert.deepEqual(a.view, r.getView());
+  r.store.transact('f', setFog(r.store.doc, hexDisk(9, -6, 3), FOG.EXPLORED));
+  await wait();
+  assert.deepEqual(a.view, r.getView());
+  assert.deepEqual(b.view, r.getView());
+  assert.doesNotMatch(r.transport.log.join(''), /Embuscade|Ennemi surpuissant|"secret"|"note":/);
+  r.end(a, b);
+});
+
+test('l’annotation d’un joueur rejoint le fichier de campagne et les autres joueurs, signée par le MJ', async () => {
+  const r = await room();
+  const a = await r.join('Ana'), b = await r.join('Bo');
+  a.putAnnotation({ id: 'note22', q: 1, r: 1, kind: 'note', text: 'Trace de pas', color: '#2276b8', author: 'Usurpé', gmOnly: true });
+  await wait();
+  assert.equal(r.store.doc.annotations.note22.author, 'Ana');
+  assert.equal(r.store.doc.annotations.note22.gmOnly, undefined);
+  assert.equal(b.view.annotations.note22.text, 'Trace de pas');
+  assert.equal(r.store.canUndo, false);
+  r.end(a, b);
+});
+
+test('un joueur ne peut ni voir, ni modifier, ni supprimer une note réservée au MJ', async () => {
+  const r = await room();
+  const a = await r.join('Ana');
+  const secret = { id: 'piege', q: 0, r: 0, kind: 'note', text: 'Piège', color: '#2276b8', author: 'MJ', gmOnly: true };
+  r.store.transact('s', [{ path: ['annotations', 'piege'], value: secret }]);
+  await wait();
+  a.putAnnotation({ ...secret, text: 'x' });
+  a.removeAnnotation('piege');
+  await wait();
+  assert.deepEqual(r.store.doc.annotations.piege, secret);
+  r.end(a);
+});
+
+test('messages invalides et rafales ignorés', async () => {
+  const r = await room();
+  const a = await r.join('Ana');
+  a.putAnnotation({ id: 'BAD ID', q: 0, r: 0 });
+  a.putAnnotation({ id: 'abcd', q: 1e9, r: 0 });
+  for (let i = 0; i < 200; i++) a.ping(1, 1);
+  await wait();
+  assert.ok(!r.store.doc.annotations.abcd);
+  assert.ok(r.pings.length <= 45, `${r.pings.length} pings`);
+  r.end(a);
+});
+
+test('code inconnu : fin propre, sans boucle', async () => {
+  const r = await room();
+  const seen = [];
+  const g = new GuestSession(r.transport, 'ZZZZZZ', 'x', { onStatus: (s, d) => seen.push([s, d]) });
+  g.start();
+  await wait(20);
+  assert.deepEqual(seen.at(-1), ['ended', 'not-found']);
+  r.end();
+});
+
+test('pion du groupe : un joueur le déplace, mais ne touche ni à sa portée ni à la brume', async () => {
+  const r = await room();
+  const a = await r.join('Ana');
+  const pawn = Object.values(r.store.doc.annotations).find((x) => x.sight);
+  const fog = JSON.stringify(r.store.doc.fog);
+  a.putAnnotation({ ...pawn, q: pawn.q + 3, kind: 'note', sight: 10, glimpse: 9, autoReveal: true });
+  await wait();
+  assert.deepEqual(r.store.doc.annotations[pawn.id], { ...pawn, q: pawn.q + 3 });
+  a.removeAnnotation(pawn.id);
+  await wait();
+  assert.ok(r.store.doc.annotations[pawn.id]);
+  a.putAnnotation({ id: 'faux', q: 0, r: 0, kind: 'token', text: 'x', sight: 9, autoReveal: true });
+  await wait();
+  assert.equal(r.store.doc.annotations.faux.sight, undefined);
+  assert.equal(JSON.stringify(r.store.doc.fog), fog);
+  r.end(a);
+});
+
+test('un joueur éloigne le pion : le personnage disparaît chez tous, le lieu reste', async () => {
+  const r = await room();
+  const pawn = Object.values(r.store.doc.annotations).find((x) => x.sight);
+  const id = 'pnj1234';
+  r.world.pois[id] = { id, q: pawn.q, r: pawn.r, type: 'npc', name: 'Maëlle', desc: '', note: '', secret: false };
+  const a = await r.join('Ana'), b = await r.join('Bo');
+  assert.ok(b.view.pois[id]);
+  const places = Object.keys(b.view.pois).length;
+  a.putAnnotation({ ...pawn, q: pawn.q + 5 });
+  await wait();
+  assert.equal(b.view.pois[id], undefined);
+  assert.ok(places > 1 && Object.keys(b.view.pois).length >= 1);
+  assert.deepEqual(b.view, r.getView());
+  r.end(a, b);
+});

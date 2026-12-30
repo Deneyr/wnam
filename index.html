@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>WNAM</title>
+  <meta name="description" content="Cartes hexagonales et sessions de jeu de rôle avec brouillard de guerre.">
+  <!-- Si tu changes de serveur PeerJS dans js/config.js, ajoute-le à connect-src. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/grenze-gotisch-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/map.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/dialogs.css">
+</head>
+<body>
+  <!-- Visible seulement si l'application ne démarre pas ; js/app.js la retire. -->
+  <section id="boot" class="boot">
+    <h1>WNAM n’a pas démarré</h1>
+    <p><strong>Tu as ouvert le fichier par double-clic ?</strong> Les navigateurs l’interdisent pour ce type de site : il doit passer par un petit serveur, même sur ton ordinateur.</p>
+    <p>Ouvre un terminal dans ce dossier, lance <code>npm start</code> (avec Node.js) ou <code>python -m http.server 8080</code> (avec Python), puis va sur <a href="http://localhost:8080">http://localhost:8080</a>.</p>
+    <p>Le site est déjà en ligne ? Recharge la page, puis essaie une version récente du navigateur.</p>
+  </section>
+  <header id="topbar" class="topbar"></header>
+  <nav id="rail" class="rail" aria-label="Outils"></nav>
+  <main class="stage">
+    <div id="map" class="map" role="application" aria-label="Carte du monde"></div>
+    <section id="options" class="panel options" aria-label="Options de l’outil" hidden></section>
+    <aside id="inspector" class="panel inspector" aria-label="Sélection" hidden></aside>
+    <section id="reveal" class="reveal" aria-label="Brume à lever" aria-live="polite" hidden></section>
+    <div id="zoom" class="zoom"></div>
+  </main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

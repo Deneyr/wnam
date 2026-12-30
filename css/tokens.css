@@ -1,0 +1,33 @@
+@font-face { font-family: "Grenze Gotisch"; src: url("../assets/fonts/grenze-gotisch-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Alegreya Sans"; src: url("../assets/fonts/alegreya-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Alegreya Sans"; src: url("../assets/fonts/alegreya-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Alegreya Sans"; src: url("../assets/fonts/alegreya-sans-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Alegreya Sans"; src: url("../assets/fonts/alegreya-sans-latin-800-normal.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+
+/* Charte : l'encre du cadre, la mer, la brume et la cire à cacheter. */
+:root {
+  color-scheme: light;
+  --frame: #0e3140;        /* bandeau et rail */
+  --frame-raised: #1c4657;
+  --on-frame: #e6f1f4;
+  --on-frame-soft: #a5c3cd;
+  --sea: #1b7f9c;
+  --sea-deep: #126480;
+  --paper: #fbfcfd;
+  --mist: #e8eef2;
+  --line: #cfdae1;
+  --ink: #14233a;
+  --ink-soft: #4d6072;
+  --wax: #c8372d;          /* action principale */
+  --wax-deep: #a52a22;
+  --focus: #ffb84d;
+
+  --title: "Grenze Gotisch", "Palatino Linotype", serif;
+  --body: "Alegreya Sans", "Segoe UI", sans-serif;
+
+  --bar: 56px;
+  --rail: 92px;
+  --radius: 8px;
+  --shadow: 0 1px 2px rgb(14 49 64 / .2), 0 10px 28px rgb(14 49 64 / .22);
+  --ease: cubic-bezier(.2, .8, .3, 1);
+}

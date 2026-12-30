@@ -1,0 +1,49 @@
+# Journal des versions
+
+## 1.3.1 (30 décembre 2026)
+
+- Icône redessinée avec des traits plus épais, lisible en petite taille.
+
+## 1.3.0 (30 décembre 2026)
+
+- **Placement des biomes** : ils se posent exactement sous le curseur. Maintenir Maj les emboîte avec leurs voisins (l'aimant était actif par défaut, et empêchait de laisser une seule case d'écart).
+- En mode Monde, cliquer sur une case met en valeur le contour de son biome. Sans contour orange, la case n'appartient à aucun biome.
+- **Deux mondes d'exemple**, à choisir sur leur vignette : Aldémar, un continent naturel avec fleuves, montagnes et royaumes, et Les Éclats, un monde brisé en îles posées librement.
+- Nouvelle icône, dans l'onglet du navigateur et en haut à gauche.
+- Le compteur de biomes ne compte plus les îlots dessinés à la case.
+
+## 1.2.0 (30 décembre 2026)
+
+- L'outil s'appelle désormais **WNAM**, pour « Who needs a map? ». Les mondes et campagnes existants restent valables.
+- **Biomes libres** : ils se posent à la case près, sans devoir s'emboîter. Un aimant les colle à leurs voisins ; Alt le désactive. Le chevauchement est interdit.
+- Un biome peut être déplacé, avec ses lieux et ses retouches, ou supprimé depuis son panneau. Changer son terrain garde ses retouches.
+- Zoom Biomes plus fluide sur les très grands mondes.
+- Format monde version 2, avec conversion automatique.
+
+## 1.1.1 (30 décembre 2026)
+
+- Le site explique quoi faire quand il est ouvert par double-clic, au lieu d'une page vide.
+
+## 1.1.0 (30 décembre 2026)
+
+- **Identification des pions**, groupe par groupe : un lieu ou un personnage découvert n'est d'abord qu'un « ? ». Le MJ donne son type, puis tout. Ce qui est donné reste acquis.
+- Un bandeau signale au MJ les pions inconnus que le groupe vient de découvrir.
+- « Reconnu au premier regard », pour les pions qui n'ont pas besoin de ce mystère.
+- Un indice (« Montré » dans la brume) est lui aussi un « ? » tant que le MJ ne le renseigne pas.
+- Un clic juste après un changement de vue vise toujours le bon pion, même sur une machine chargée.
+- Format campagne version 2. À la première ouverture, ce qu'un groupe avait déjà découvert reste identifié.
+
+## 1.0.1 (30 décembre 2026)
+
+- Un personnage n'est visible que tant qu'il se trouve à portée d'exploration du pion du groupe. Hors de portée, sa position n'est plus envoyée aux joueurs. « Montré » le garde visible partout.
+
+## 1.0.0 (30 décembre 2026)
+
+Première version complète.
+
+- **Monde** : biomes, retouches par case, 12 types de lieux, 3 de personnages, noms de continents, pays et régions, notes et lieux secrets, visibilité au zoom réglable par lieu.
+- **Rendu** : trois niveaux de zoom, côtes tracées à la case, brume animée.
+- **Campagnes** : brouillard à trois états, lieux montrés ou cachés par groupe, personnages déplaçables par groupe, carte des continents activable.
+- **Pion du groupe** : portée d'exploration et de terrain, brume levée sur accord du MJ.
+- **Rooms** : pair-à-pair, lien ou code, annotations des joueurs, signaux, reconnexion automatique.
+- **Sauvegarde** : navigateur, dossier de l'ordinateur, export et import.

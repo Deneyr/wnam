@@ -1,0 +1,25 @@
+# Tests complets (unitaires et navigateur) sur chaque push et chaque pull request.
+# Séparé de la publication : un test de navigateur capricieux ne bloque pas une mise en ligne.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

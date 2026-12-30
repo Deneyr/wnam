@@ -1,0 +1,241 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { applyViewPatch, diffViews, emptyView, keepKnowledge, projectForPlayers } from '../js/core/projection.js';
+import { createWorld, createPoi } from '../js/core/world.js';
+import { FOG, createCampaign, setAtlas, setFog, setKnown, setMoved, setRevealed } from '../js/core/campaign.js';
+import { isId } from '../js/core/annotations.js';
+import { parseDocument } from '../js/core/schema.js';
+import { createStore } from '../js/core/store.js';
+import { createAldemar } from '../js/core/examples/aldemar.js';
+
+function setup() {
+  const world = createWorld('SECRET-MONDE');
+  world.biomes['0,0'] = { t: 'f', n: 'SECRET-BIOME', note: 'SECRET-NOTE-BIOME' };
+  const city = { ...createPoi(0, 0, 'city'), name: 'Bourg', desc: 'public', note: 'SECRET-NOTE-POI' };
+  const lair = { ...createPoi(1, 0, 'legend'), name: 'SECRET-REPAIRE', secret: true };
+  world.pois = { [city.id]: city, [lair.id]: lair };
+  world.annotations.aaaa = { id: 'aaaa', q: 0, r: 0, kind: 'note', text: 'SECRET-MJ', color: '#d8432f', author: '' };
+  const store = createStore(createCampaign(world, 'Groupe'));
+  Object.assign(store.doc.known, { [city.id]: 2, [lair.id]: 2 });
+  store.doc.annotations.bbbb = { id: 'bbbb', q: 0, r: 0, kind: 'note', text: 'SECRET-CAMPAGNE', gmOnly: true, color: '#d8432f', author: '' };
+  const view = () => projectForPlayers(world, store.doc);
+  return { world, store, city, lair, view, set: (ops) => store.transact('t', ops) };
+}
+
+test('sans exploration, les joueurs ne reçoivent rien', () => {
+  const { view } = setup();
+  assert.doesNotMatch(JSON.stringify(view()), /SECRET|Bourg/);
+  assert.deepEqual([view().biomes, view().chunks], [{}, {}]);
+});
+
+test('case aperçue : terrain seul, sans lieu ni nom de biome', () => {
+  const { view, set, store } = setup();
+  set(setFog(store.doc, [[0, 0]], FOG.GLIMPSED));
+  assert.equal(view().chunks['0,0'].s.replaceAll('.', ''), 'f');
+  assert.doesNotMatch(JSON.stringify(view()), /SECRET|Bourg/);
+});
+
+test('case explorée : lieux publics seulement, jamais les notes du MJ', () => {
+  const { view, set, store, city, lair } = setup();
+  set(setFog(store.doc, [[0, 0], [1, 0]], FOG.EXPLORED));
+  assert.deepEqual(Object.keys(view().pois), [city.id]);
+  assert.doesNotMatch(JSON.stringify(view()), /SECRET-(NOTE|MJ|CAMPAGNE|REPAIRE|MONDE)/);
+  set(setRevealed(lair.id, true));
+  assert.ok(view().pois[lair.id]);
+});
+
+test('le nombre de cases connues est le seul terrain transmis', () => {
+  const { view, set, store } = setup();
+  set(setFog(store.doc, [[0, 0], [0, 1]], FOG.EXPLORED));
+  const text = Object.values(view().chunks).map((b) => b.s).join('');
+  assert.equal(text.replaceAll('.', '').length, 2);
+});
+
+test('les différences reconstruisent exactement la vue', () => {
+  const { world, campaigns } = createAldemar();
+  const a = projectForPlayers(world, campaigns[0]);
+  const b = projectForPlayers(world, campaigns[1]);
+  const copy = structuredClone(a);
+  applyViewPatch(copy, structuredClone(diffViews(a, b)));
+  assert.deepEqual(copy, b);
+  assert.equal(diffViews(a, structuredClone(a)), null);
+  applyViewPatch(copy, diffViews(b, emptyView()));
+  assert.deepEqual(copy, emptyView());
+});
+
+test('carte des continents : une silhouette sans terrain, que le MJ peut retirer', () => {
+  const { view, set, store, world } = setup();
+  assert.equal(Object.keys(view().atlas).length, 1);
+  assert.ok(Object.values(view().atlas)[0].every(Number.isInteger));
+  assert.deepEqual([view().biomes, view().chunks], [{}, {}]);
+  world.cells['5,5'] = `p${'.'.repeat(36)}`; // îlot : trop petit, il reste à découvrir
+  assert.equal(Object.keys(view().atlas).length, 1);
+  set(setAtlas(false));
+  assert.deepEqual(view().atlas, {});
+});
+
+test('noms de continents et de pays : donnés avec la carte, sauf ceux tenus secrets', () => {
+  const { view, set, world, store } = setup();
+  const land = { ...createPoi(0, 0, 'continent'), name: 'Aldémar', note: 'SECRET-NOTE' };
+  const lost = { ...createPoi(2, 0, 'country'), name: 'SECRET-ROYAUME', secret: true };
+  const region = { ...createPoi(1, 1, 'region'), name: 'SECRET-REGION' };
+  Object.assign(world.pois, { [land.id]: land, [lost.id]: lost, [region.id]: region });
+  assert.deepEqual(Object.keys(view().pois), [land.id]);
+  assert.doesNotMatch(JSON.stringify(view()), /SECRET/);
+  set(setRevealed(lost.id, true));
+  assert.ok(view().pois[lost.id]);
+  set(setAtlas(false));
+  assert.equal(view().pois[land.id], undefined);
+  assert.equal(store.doc.atlas, false);
+});
+
+test('visibilité au zoom : transmise au groupe, sans jamais révéler un lieu inconnu', () => {
+  const { view, set, store, city, world } = setup();
+  world.pois[city.id] = { ...city, rank: 1 };
+  assert.equal(view().pois[city.id], undefined);
+  set(setFog(store.doc, [[0, 0]], FOG.EXPLORED));
+  assert.equal(view().pois[city.id].rank, 1);
+  assert.equal(parseDocument(JSON.stringify(world)).pois[city.id].rank, 1);
+  world.pois[city.id].rank = 9;
+  assert.equal('rank' in parseDocument(JSON.stringify(world)).pois[city.id], false);
+});
+
+test('un lieu ordinaire peut être caché à un groupe malgré l’exploration, puis montré', () => {
+  const { view, set, store, city } = setup();
+  set(setFog(store.doc, [[0, 0]], FOG.EXPLORED));
+  assert.ok(view().pois[city.id]);
+  set(setRevealed(city.id, false));
+  assert.doesNotMatch(JSON.stringify(view()), /Bourg/);
+  assert.equal(parseDocument(JSON.stringify(store.doc)).revealed[city.id], false);
+  set(setRevealed(city.id, undefined));
+  assert.ok(view().pois[city.id]);
+});
+
+test('personnage déplacé : pour ce groupe seulement, et soumis à la brume de sa nouvelle case', () => {
+  const { view, set, store, world, city } = setup();
+  const npc = { ...createPoi(0, 0, 'npc'), name: 'Maëlle' };
+  world.pois[npc.id] = npc;
+  set(setFog(store.doc, [[0, 0], [2, 0]], FOG.EXPLORED));
+  set(setMoved(npc.id, { q: 2, r: 0 }));
+  assert.equal(view().pois[npc.id].q, 2);
+  assert.equal(world.pois[npc.id].q, 0);
+  assert.equal(projectForPlayers(world, { ...createCampaign(world, 'Autre'), fog: store.doc.fog }).pois[npc.id].q, 0);
+  assert.deepEqual(parseDocument(JSON.stringify(store.doc)).moved, { [npc.id]: { q: 2, r: 0 } });
+  set(setMoved(npc.id, { q: 9, r: 9 })); // parti dans la brume : le groupe le perd de vue
+  assert.doesNotMatch(JSON.stringify(view()), /Maëlle/);
+  set(setMoved(city.id, { q: 2, r: 0 })); // un lieu ne se déplace pas en campagne
+  assert.equal(view().pois[city.id].q, 0);
+});
+
+test('naufragés : sans carte des continents, explorer n’apprend ni le continent ni le pays', () => {
+  const { view, set, store, world } = setup();
+  for (const type of ['continent', 'country']) { const p = { ...createPoi(0, 0, type), name: `NOM-${type}` }; world.pois[p.id] = p; }
+  set(setAtlas(false));
+  set(setFog(store.doc, [[0, 0]], FOG.EXPLORED));
+  assert.doesNotMatch(JSON.stringify(view()), /NOM-/);
+  assert.deepEqual(view().atlas, {});
+  assert.equal(parseDocument(JSON.stringify(store.doc)).atlas, false);
+});
+
+test('identifiants : un nom hérité d’Object est refusé', () => {
+  assert.equal(isId('constructor'), false);
+  assert.equal(isId('abcd1234'), true);
+});
+
+test('personnage : perdu de vue hors de portée du pion ; un lieu, lui, reste connu', () => {
+  const { view, set, store, world, city } = setup();
+  const npc = { ...createPoi(1, 0, 'npc'), name: 'Maëlle' };
+  world.pois[npc.id] = npc;
+  const pawnAt = (q, sight = 2) => set([{ path: ['annotations', 'pion'], value: { id: 'pion', q, r: 0, kind: 'token', text: '', color: '#d8432f', author: '', sight } }]);
+  const sees = (id) => id in view().pois;
+  pawnAt(0);
+  assert.equal(sees(npc.id), false); // à portée, mais la brume n'est pas levée
+  set(setFog(store.doc, [[0, 0], [1, 0], [2, 0]], FOG.EXPLORED));
+  assert.equal(sees(npc.id), true);
+  pawnAt(3); assert.equal(sees(npc.id), true); // limite de portée
+  pawnAt(4); assert.equal(sees(npc.id), false); // le groupe s'éloigne
+  assert.doesNotMatch(JSON.stringify(view()), /Maëlle/);
+  assert.equal(sees(city.id), true);
+  pawnAt(4, 3); assert.equal(sees(npc.id), true); // portée agrandie
+  pawnAt(0); set(setMoved(npc.id, { q: 2, r: 0 })); assert.equal(sees(npc.id), true);
+  set(setFog(store.doc, [[5, 0]], FOG.EXPLORED));
+  set(setMoved(npc.id, { q: 5, r: 0 })); assert.equal(sees(npc.id), false); // c'est lui qui s'éloigne, sur une case pourtant explorée
+  set(setRevealed(npc.id, true)); assert.equal(sees(npc.id), true); // décision du MJ
+});
+
+test('pion découvert : « ? » sans rien trahir, puis type, puis tout', () => {
+  const { view, set, store, city, world } = setup();
+  const npc = { ...createPoi(1, 0, 'enemy'), name: 'NOM', desc: 'DESC' };
+  world.pois[npc.id] = npc;
+  set(setKnown(city.id, undefined));
+  set(setFog(store.doc, [[0, 0], [1, 0]], FOG.EXPLORED));
+  assert.deepEqual(view().pois[npc.id], { id: npc.id, q: 1, r: 0, type: 'unknown-character', name: '', desc: '' });
+  assert.equal(view().pois[city.id].type, 'unknown-place');
+  assert.doesNotMatch(JSON.stringify(view()), /NOM|DESC|enemy|city|Bourg/);
+  set(setKnown(npc.id, 1));
+  assert.deepEqual([view().pois[npc.id].type, view().pois[npc.id].name], ['enemy', '']);
+  assert.doesNotMatch(JSON.stringify(view()), /NOM|DESC/);
+  set(setKnown(npc.id, 2));
+  assert.deepEqual([view().pois[npc.id].name, view().pois[npc.id].desc], ['NOM', 'DESC']);
+});
+
+test('un personnage identifié, perdu de vue puis retrouvé, est reconnu', () => {
+  const { view, set, store, world } = setup();
+  const npc = { ...createPoi(1, 0, 'npc'), name: 'Maëlle' };
+  world.pois[npc.id] = npc;
+  const pawnAt = (q) => set([{ path: ['annotations', 'pion'], value: { id: 'pion', q, r: 0, kind: 'token', text: '', color: '#d8432f', author: '', sight: 2 } }]);
+  set(setFog(store.doc, [[1, 0]], FOG.EXPLORED));
+  pawnAt(0); assert.equal(view().pois[npc.id].name, '');
+  set(setKnown(npc.id, 2));
+  pawnAt(9); assert.equal(view().pois[npc.id], undefined);
+  pawnAt(0); assert.equal(view().pois[npc.id].name, 'Maëlle');
+});
+
+test('indice dans la brume : « ? » par défaut ; reconnu au premier regard : identifié d’office, sauf avis contraire', () => {
+  const { view, set, city, world } = setup();
+  set(setKnown(city.id, undefined));
+  set(setRevealed(city.id, true));
+  assert.equal(view().pois[city.id].type, 'unknown-place');
+  world.pois[city.id] = { ...city, obvious: true };
+  assert.equal(view().pois[city.id].name, 'Bourg');
+  assert.equal(parseDocument(JSON.stringify(world)).pois[city.id].obvious, true);
+  set(setKnown(city.id, 0));
+  assert.equal(view().pois[city.id].type, 'unknown-place');
+});
+
+test('campagne de version 1 : ce qui était découvert reste identifié, le reste sera « ? »', () => {
+  const { world, store, city, lair } = setup();
+  const npc = { ...createPoi(2, 0, 'npc'), name: 'Loin' };
+  const far = { ...createPoi(9, 9, 'city'), name: 'Inconnue' };
+  Object.assign(world.pois, { [npc.id]: npc, [far.id]: far });
+  store.transact('t', setFog(store.doc, [[0, 0], [1, 0], [2, 0]], FOG.EXPLORED));
+  const { known, ...old } = structuredClone(store.doc);
+  old.version = 1;
+  old.annotations.pion = { id: 'pion', q: 30, r: 0, kind: 'token', text: '', color: '#d8432f', author: '', sight: 2 };
+  const campaign = parseDocument(JSON.stringify(old));
+  assert.equal(parseDocument(JSON.stringify(campaign)).legacy, true); // gardé tant que le monde n'est pas ouvert
+  keepKnowledge(world, campaign);
+  assert.deepEqual(campaign.known, { [city.id]: 2, [npc.id]: 2 });
+  assert.equal('legacy' in campaign, false);
+  assert.equal(lair.id in campaign.known, false);
+});
+
+test('les types « inconnus » ne sont pas acceptés dans un fichier', () => {
+  const { world, city } = setup();
+  world.pois[city.id].type = 'unknown-place';
+  assert.equal(city.id in parseDocument(JSON.stringify(world)).pois, false);
+});
+
+test('biomes : la limite est donnée entre cases connues, sans trahir le centre ni l’étendue', () => {
+  const { view, set, store, world } = setup();
+  world.biomes['7,-3'] = { t: 'f', n: 'VOISIN' };
+  set(setFog(store.doc, [[3, 0]], FOG.EXPLORED));
+  set(setFog(store.doc, [[4, 0]], FOG.GLIMPSED));
+  const text = JSON.stringify({ chunks: view().chunks, biomes: view().biomes });
+  assert.doesNotMatch(text, /VOISIN|7,-3/); // terrain seul : pas de nom
+  assert.match(text, /SECRET-BIOME/);       // case explorée : le nom est donné
+  const aliases = new Set(Object.values(view().chunks).flatMap((c) => c.a ?? []));
+  assert.equal(aliases.size, 2);
+  const marked = Object.values(view().chunks).map((c) => c.o ?? '').join('').replaceAll('0', '');
+  assert.equal(marked.length, 2); // rien sur les 72 autres cases
+});

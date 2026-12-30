@@ -1,0 +1,150 @@
+/** Souris, stylet, tactile et clavier → déplacements de la caméra et gestes d'outil. */
+import { hexDisk, hexLine, worldToHex } from '../core/hex.js';
+import { TOOLS, TOOLSETS } from './tools.js';
+
+const CLICK_SLOP = 5;
+
+export function bindInput(app, surface) {
+  const { renderer } = app;
+  const { camera } = renderer;
+  const pointers = new Map();
+  let gesture = null;
+  let strokes = 0;
+
+  const local = (e) => { const r = surface.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const cellAt = (p) => worldToHex(...camera.toWorld(...p));
+  const tool = () => TOOLS[app.ui.tool];
+  const moved = () => { renderer.invalidate(); };
+
+  let pointer = null; // dernière position survolée, pour réagir à une touche sans bouger la souris
+  function hover(p) {
+    pointer = p;
+    const cell = p && cellAt(p);
+    renderer.brush = cell && tool().brush ? tool().brush(app, ...cell) : null;
+    renderer.invalidate('marks');
+    surface.style.cursor = p && app.ui.tool === 'select' && renderer.hit(...p) ? 'pointer' : tool().cursor;
+  }
+
+  function paintTo(p, event) {
+    const cell = cellAt(p);
+    if (gesture.last && gesture.last.join() === cell.join()) return;
+    const cells = gesture.last ? hexLine(...gesture.last, ...cell) : [cell];
+    gesture.last = cell;
+    tool().paint(app, cells, gesture.stroke, event, gesture);
+  }
+
+  surface.addEventListener('pointerdown', (e) => {
+    const p = local(e);
+    app.magnet = e.shiftKey;
+    renderer.flush();
+    surface.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, p);
+    document.activeElement?.blur?.();
+    if (pointers.size === 2) { gesture = { type: 'pinch', ...pinch() }; renderer.dragging = null; return; }
+    if (pointers.size > 2) return;
+    const wantsPan = e.button === 1 || e.button === 2 || app.spaceHeld;
+    if (!wantsPan && tool().paint) {
+      gesture = { type: 'paint', stroke: `geste-${++strokes}`, last: null };
+      // Au doigt, on attend un peu : le geste est peut-être un zoom à deux doigts.
+      if (e.pointerType === 'touch') gesture.pending = p; else paintTo(p, e);
+      return;
+    }
+    const hit = !wantsPan && app.ui.tool === 'select' ? renderer.hit(...p) : null;
+    gesture = { type: hit && app.canMove(hit) ? 'move' : 'pan', start: p, prev: p, hit, wantsPan, travelled: false };
+    if (gesture.type === 'pan') surface.style.cursor = 'grabbing';
+  });
+
+  surface.addEventListener('pointermove', (e) => {
+    const p = local(e);
+    app.magnet = e.shiftKey;
+    if (!pointers.has(e.pointerId)) { if (e.pointerType !== 'touch') hover(p); return; }
+    pointers.set(e.pointerId, p);
+    if (!gesture) return;
+    if (gesture.type === 'pinch') {
+      if (pointers.size < 2) return;
+      const now = pinch();
+      camera.panBy(now.x - gesture.x, now.y - gesture.y);
+      camera.zoomAt(now.x, now.y, now.d / gesture.d);
+      Object.assign(gesture, now);
+      moved();
+    } else if (gesture.type === 'paint') {
+      if (gesture.pending) { const first = gesture.pending; gesture.pending = null; paintTo(first, e); }
+      for (const c of e.getCoalescedEvents?.() ?? [e]) paintTo(local(c), e);
+      hover(p);
+    } else {
+      if (!gesture.travelled && Math.hypot(p[0] - gesture.start[0], p[1] - gesture.start[1]) < CLICK_SLOP) return;
+      gesture.travelled = true;
+      if (gesture.type === 'pan') { camera.panBy(p[0] - gesture.prev[0], p[1] - gesture.prev[1]); moved(); }
+      else {
+        const [x, y] = camera.toWorld(...p);
+        renderer.dragging = { id: gesture.hit.id, x, y };
+        renderer.brush = { cells: hexDisk(...cellAt(p), (gesture.hit.item.sight ?? 0) + (gesture.hit.item.glimpse ?? 0)), color: '#ffffff' };
+        renderer.invalidate('marks');
+      }
+      gesture.prev = p;
+    }
+  });
+
+  const release = (e) => {
+    if (!pointers.delete(e.pointerId)) return;
+    const g = gesture;
+    if (g?.type === 'pinch') { if (!pointers.size) gesture = null; return; }
+    gesture = null;
+    renderer.dragging = null;
+    const p = local(e);
+    if (!g || e.type === 'pointercancel') return hover(null);
+    if (g.type === 'paint') { if (g.pending) { gesture = g; paintTo(g.pending, e); gesture = null; } }
+    else if (g.type === 'move' && g.travelled) app.move(g.hit, ...cellAt(p));
+    else if (!g.travelled && !g.wantsPan) {
+      if (tool().click) tool().click(app, ...cellAt(p));
+      else app.selectAt(g.hit, ...cellAt(p));
+    }
+    hover(e.pointerType === 'touch' ? null : p);
+  };
+  surface.addEventListener('pointerup', release);
+  surface.addEventListener('pointercancel', release);
+  surface.addEventListener('pointerleave', () => { if (!pointers.size) hover(null); });
+  surface.addEventListener('contextmenu', (e) => e.preventDefault());
+  surface.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const step = e.deltaMode === 1 ? 32 : 1;
+    camera.zoomAt(...local(e), Math.exp(-Math.max(-120, Math.min(120, e.deltaY * step)) * (e.ctrlKey ? 0.01 : 0.0022)));
+    moved();
+  }, { passive: false });
+
+  function pinch() {
+    const [a, b] = [...pointers.values()];
+    return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])) };
+  }
+
+  const typing = (el) => el?.matches?.('input, textarea, select, [contenteditable]');
+  addEventListener('keydown', (e) => {
+    if (typing(e.target) && e.key === 'Escape' && !e.target.closest('dialog')) { e.target.blur(); return; }
+    if (typing(e.target) || document.querySelector('dialog[open]')) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    if (mod && key === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else app.undo(); return; }
+    if (mod && key === 'y') { e.preventDefault(); app.redo(); return; }
+    if (mod || e.altKey) return;
+    if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); app.spaceHeld = true; surface.style.cursor = 'grab'; return; }
+    if (app.proposal && e.key === 'Escape') { app.dismissProposal(); return; }
+    if (app.proposal && e.key === 'Enter' && !e.target.closest?.('button')) { app.acceptProposal(); return; }
+    if (app.discoveries?.length && e.key === 'Escape' && !app.selection) { app.dismissDiscoveries(); return; }
+    if (e.key === 'Escape') { app.select(null); app.setTool('select'); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { app.deleteSelection(); return; }
+    const pan = { arrowleft: [60, 0], arrowright: [-60, 0], arrowup: [0, 60], arrowdown: [0, -60] }[key];
+    if (pan) { camera.panBy(...pan); moved(); return; }
+    if (key === '+' || key === '-') { camera.zoomAt(camera.width / 2, camera.height / 2, key === '+' ? 1.3 : 1 / 1.3); moved(); return; }
+    const id = TOOLSETS[app.toolset].find((t) => TOOLS[t].key.toLowerCase() === key);
+    if (id) app.setTool(id);
+  });
+  for (const type of ['keydown', 'keyup']) addEventListener(type, (e) => {
+    if (e.key !== 'Shift' || typing(e.target)) return;
+    app.magnet = type === 'keydown';
+    if (pointer && !gesture) hover(pointer);
+  });
+  addEventListener('keyup', (e) => { if (e.key === ' ') { app.spaceHeld = false; surface.style.cursor = tool().cursor; } });
+
+  return { refreshCursor: () => { surface.style.cursor = tool().cursor; renderer.brush = null; } };
+}
+
