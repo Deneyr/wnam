@@ -1,7 +1,8 @@
 /**
  * The GM's non-blocking banner:
  *  1. lift the fog around the token that has just moved?
- *  2. tokens the party has just discovered without knowing what they are.
+ *  2. give the map of a continent the party has just set foot on?
+ *  3. tokens the party has just discovered without knowing what they are.
  */
 import { poiType } from '../core/poi-types.js';
 import { button, fill, h, icon, iconButton } from './dom.js';
@@ -20,6 +21,13 @@ export function mountRevealPrompt(app, root) {
         button(tr('Laisser'), () => app.dismissProposal(), { title: tr('Échap') }),
         button(tr('Toujours lever'), () => app.acceptProposal(true), { kind: 'quiet', title: tr('Lève la brume et ne demande plus pour ce pion') }))];
   };
+  const landfall = ([id]) => {
+    const land = app.world.pois[id];
+    return [h('p', {}, icon('globe', 20), h('span', {}, tr('{group} explore {land} sans en avoir la carte. La lui donner ?', { group: app.campaign.name, land: land?.name || tr('Continent sans nom') }))),
+      h('div', {},
+        button(tr('Donner la carte'), () => app.settleLandfall(true), { kind: 'primary' }),
+        button(tr('Pas maintenant'), () => app.settleLandfall(false), { title: tr('Échap') }))];
+  };
   const discoveries = (ids) => {
     const pois = ids.map((id) => app.world.pois[id]);
     return [h('p', {}, icon('question', 20), h('span', {}, plural(ids.length, '{n} pion inconnu découvert par ', '{n} pions inconnus découverts par '), h('strong', {}, app.campaign.name)),
@@ -29,10 +37,10 @@ export function mountRevealPrompt(app, root) {
         ids.length > MAX_SHOWN && h('span', { class: 'hint' }, tr('et {n} de plus', { n: ids.length - MAX_SHOWN })))];
   };
   const render = () => {
-    const { proposal, discoveries: found } = app;
-    root.hidden = !proposal && !found.length;
-    root.dataset.kind = proposal ? 'fog' : 'found';
-    if (!root.hidden) fill(root, proposal ? fog(proposal) : discoveries(found));
+    const { proposal, landfalls, discoveries: found } = app;
+    root.hidden = !proposal && !landfalls.length && !found.length;
+    root.dataset.kind = proposal ? 'fog' : landfalls.length ? 'land' : 'found';
+    if (!root.hidden) fill(root, proposal ? fog(proposal) : landfalls.length ? landfall(landfalls) : discoveries(found));
   };
   app.onChange((reason) => { if (reason === 'proposal' || reason === 'context') render(); });
   render();

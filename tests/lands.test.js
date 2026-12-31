@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPoi, createWorld, placeBiome, removePoi } from '../js/core/world.js';
+import { paintTerritory } from '../js/core/territories.js';
+import { FOG, createCampaign, giveLand, hasLand, setAtlas, setFog, setRevealed, unmappedLands } from '../js/core/campaign.js';
+import { applyViewPatch, diffViews, isPoiVisible, projectForPlayers, spansFor } from '../js/core/projection.js';
+import { ATLAS_UNIT, buildAtlas } from '../js/core/atlas.js';
+import { parseDocument } from '../js/core/schema.js';
+import { createStore } from '../js/core/store.js';
+import { biomeCells } from '../js/core/biomes.js';
+import { hexToWorld } from '../js/core/hex.js';
+
+/** Two continents joined by land, West (two biomes) and East (two biomes), an island further off, and a nameless land. Vael lies on both. */
+function setup() {
+  const store = createStore(createWorld('w'));
+  const edit = (ops) => store.transact('t', ops);
+  const make = (type, name, q, r) => { const p = { ...createPoi(q, r, type), name }; store.doc.pois[p.id] = p; return p; };
+  const west = make('continent', 'NOM-OUEST', 0, 0), east = make('continent', 'NOM-EST', 21, -9), isle = make('continent', 'NOM-ILE', 60, 0);
+  const vael = make('country', 'NOM-VAEL', 14, -6), orm = make('country', 'NOM-ORM', 21, -9);
+  for (const c of [[0, 0], [7, -3], [14, -6], [21, -9], [60, 0], [0, 40]]) edit(placeBiome(store.doc, ...c, 'p'));
+  const give = (layer, id, ...centres) => { for (const c of centres) edit(paintTerritory(store.doc, layer, biomeCells(...c), id)); };
+  give('continents', west.id, [0, 0], [7, -3]); give('continents', east.id, [14, -6], [21, -9]); give('continents', isle.id, [60, 0]);
+  give('countries', vael.id, [7, -3], [14, -6]); give('countries', orm.id, [21, -9]);
+  const group = createStore(createCampaign(store.doc, 'g'));
+  const set = (ops) => group.transact('t', ops);
+  const view = () => projectForPlayers(store.doc, group.doc);
+  const names = () => Object.values(view().pois).map((p) => p.name).sort();
+  /** Horizontal extent of the outlines, in world units. */
+  const extent = () => { const xs = Object.values(view().atlas).flatMap((p) => p.filter((_, i) => i % 2 === 0)); return [Math.min(...xs) / ATLAS_UNIT, Math.max(...xs) / ATLAS_UNIT]; };
+  return { store, edit, group, set, view, names, extent, west, east, isle, vael, orm };
+}
+
+test('un seul continent donné : rien ne trahit les autres, ni silhouette, ni nom, ni identifiant', () => {
+  const { group, set, view, names, extent, west, east, isle, orm } = setup();
+  assert.equal(Object.keys(view().atlas).length, 3);
+  assert.deepEqual(view().cuts, {});
+  set(setAtlas([west.id]));
+  assert.equal(Object.keys(view().atlas).length, 1);
+  assert.ok(extent()[1] < hexToWorld(12, 0)[0]); // stops at the border
+  assert.deepEqual(names(), ['NOM-OUEST', 'NOM-VAEL']);
+  const leak = new RegExp(`NOM-EST|NOM-ILE|NOM-ORM|${east.id}|${isle.id}|${orm.id}`);
+  assert.doesNotMatch(JSON.stringify(view()), leak);
+  // Exploring there shows the ground, still not whose land it is.
+  set(setFog(group.doc, [...biomeCells(21, -9), ...biomeCells(60, 0)], FOG.EXPLORED));
+  assert.doesNotMatch(JSON.stringify(view()), leak);
+  assert.equal(Object.keys(view().atlas).length, 1);
+});
+
+test('terres jointes : la coupure est transmise, le long de la frontière seulement ; entre terres connues il n’y en a pas', () => {
+  const { set, view, west, east, isle } = setup();
+  set(setAtlas([west.id]));
+  const cuts = Object.values(view().cuts);
+  assert.equal(cuts.length, 1);
+  const xs = cuts[0].filter((_, i) => i % 2 === 0).map((x) => x / ATLAS_UNIT);
+  assert.ok(Math.min(...xs) > hexToWorld(8, 0)[0] && Math.max(...xs) < hexToWorld(13, 0)[0]);
+  set(setAtlas([west.id, east.id]));
+  assert.deepEqual(view().cuts, {});
+  set(setAtlas([isle.id])); // the sea all around
+  assert.deepEqual([Object.keys(view().atlas).length, view().cuts], [1, {}]);
+});
+
+test('un isthme d’une seule case reste une coupure, pas un rivage', () => {
+  const alone = createStore(createWorld('x'));
+  const a = { ...createPoi(0, 0, 'continent'), name: 'A' }, b = { ...createPoi(0, 0, 'continent'), name: 'B' };
+  Object.assign(alone.doc.pois, { [a.id]: a, [b.id]: b });
+  alone.transact('t', placeBiome(alone.doc, 0, 0, 'p'));
+  alone.transact('t', paintTerritory(alone.doc, 'continents', biomeCells(0, 0), a.id));
+  alone.transact('t', paintTerritory(alone.doc, 'continents', [[3, 0]], b.id));
+  assert.equal(Object.keys(buildAtlas(alone.doc, [a.id]).cuts).length, 1);
+});
+
+test('un pays à cheval : nommé sur la partie connue, jamais à l’endroit d’un continent ignoré', () => {
+  const { store, set, view, west, east, vael, orm } = setup();
+  const at = (id) => { const p = view().pois[id]; return p && [p.q, p.r]; };
+  assert.deepEqual(at(vael.id), [14, -6]); // written on the East
+  set(setAtlas([west.id]));
+  assert.deepEqual(at(vael.id), [7, -3]);
+  set(setAtlas([east.id]));
+  assert.deepEqual(at(vael.id), [14, -6]);
+  // Shown on purpose: still on the known part if there is one, otherwise where the GM wrote it.
+  set([...setAtlas([west.id]), ...setRevealed(vael.id, true), ...setRevealed(orm.id, true)]);
+  assert.deepEqual([at(vael.id), at(orm.id)], [[7, -3], [21, -9]]);
+  set(setRevealed(vael.id, false));
+  assert.equal(at(vael.id), undefined);
+  // A country written over a continent it does not lie on.
+  store.doc.pois[orm.id] = { ...store.doc.pois[orm.id], q: 0, r: 0 };
+  set(setRevealed(orm.id, undefined));
+  assert.equal(at(orm.id), undefined);
+});
+
+test('un pays sans cases suit le continent sous son nom', () => {
+  const { store, set, names, west, east } = setup();
+  const bare = { ...createPoi(1, 0, 'country'), name: 'NOM-NU' };
+  store.doc.pois[bare.id] = bare;
+  set(setAtlas([west.id])); assert.ok(names().includes('NOM-NU'));
+  set(setAtlas([east.id])); assert.ok(!names().includes('NOM-NU'));
+});
+
+test('« toutes les terres » comprend celles sans continent et celles à venir ; une liste, non', () => {
+  const { store, group, set, view, names, west, east, isle } = setup();
+  set(giveLand(store.doc, group.doc, isle.id, false)); // from "all": the others stay
+  assert.deepEqual([...group.doc.atlas].sort(), [west.id, east.id].sort());
+  assert.equal(hasLand(group.doc, isle.id), false);
+  set(giveLand(store.doc, group.doc, isle.id, true));
+  assert.equal(Object.keys(view().atlas).length, 2); // West and East in one piece, the island; not the nameless land
+  store.doc.pois.nouveau1 = { ...createPoi(0, 40, 'continent'), id: 'nouveau1', name: 'NOM-NEUF' };
+  assert.ok(!names().includes('NOM-NEUF'));
+  set(giveLand(store.doc, group.doc, isle.id, true)); // twice: no duplicate
+  assert.equal(group.doc.atlas.length, 3);
+  set(setAtlas('all'));
+  assert.ok(names().includes('NOM-NEUF'));
+  assert.equal(Object.keys(view().atlas).length, 3);
+});
+
+test('explorer un continent sans sa carte est signalé ; l’apercevoir de loin, non', () => {
+  const { store, group, set, west, east } = setup();
+  const found = () => [...unmappedLands(store.doc, group.doc)];
+  set(setFog(group.doc, [[0, 0], [21, -9]], FOG.EXPLORED));
+  assert.deepEqual(found(), []); // it has every map
+  set(setAtlas([west.id]));
+  assert.deepEqual(found(), [east.id]);
+  set(setFog(group.doc, [[21, -9]], FOG.GLIMPSED));
+  assert.deepEqual(found(), []);
+  set(setAtlas([]));
+  assert.deepEqual(found(), [west.id]);
+});
+
+test('campagne de version 2 : la carte devient « toutes » ou « aucune » ; une valeur illisible ne donne rien', () => {
+  const { group, west, store, edit, set, view } = setup();
+  const read = (patch) => parseDocument(JSON.stringify({ ...group.doc, ...patch })).atlas;
+  assert.deepEqual([read({ version: 2, atlas: true }), read({ version: 2, atlas: undefined }), read({ version: 2, atlas: false })], ['all', 'all', []]);
+  assert.equal(read({ version: 1, atlas: true }), 'all');
+  assert.deepEqual([read({ atlas: 'all' }), read({ atlas: [west.id, west.id, 'constructor', 3] }), read({ atlas: true }), read({ atlas: { x: 1 } })], ['all', [west.id], [], []]);
+  set(setAtlas([west.id]));
+  edit(removePoi(store.doc, west.id)); // a dead reference has no effect
+  assert.deepEqual([view().atlas, view().cuts], [{}, {}]);
+});
+
+test('retirer puis rendre un continent : le joueur retrouve exactement la vue', () => {
+  const { set, view, west } = setup();
+  const before = view(), copy = structuredClone(before);
+  set(setAtlas([west.id]));
+  const partial = view();
+  applyViewPatch(copy, structuredClone(diffViews(before, partial)));
+  assert.deepEqual(copy, partial);
+  set(setAtlas('all'));
+  applyViewPatch(copy, structuredClone(diffViews(partial, view())));
+  assert.deepEqual(copy, before);
+});
+
+test('les calculs gardés en mémoire par le MJ donnent la même vue que ceux refaits', () => {
+  const { store, group, set, view, west, vael } = setup();
+  set(setAtlas([west.id]));
+  const spans = spansFor(store.doc, group.doc);
+  assert.deepEqual(projectForPlayers(store.doc, group.doc, { outline: buildAtlas(store.doc, group.doc.atlas), spans }), view());
+  assert.equal(isPoiVisible(vael, group.doc, store.doc, spans), true);
+});

@@ -1,15 +1,16 @@
 /** The GM's application: one open world, its campaigns, and the room if there is one. */
 import { BaseApp } from './base-app.js';
-import { FOG, KNOWN, cellsToReveal, createCampaign, knownLevel, setAtlas, setFogAreas, setKnown, setMoved, setRevealed } from '../core/campaign.js';
+import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, knownLevel, setAtlas, setFogAreas, setKnown, setMoved, setRevealed, unmappedLands } from '../core/campaign.js';
 import { buildAtlas } from '../core/atlas.js';
-import { isPoiVisible, keepKnowledge, projectForPlayers } from '../core/projection.js';
+import { isPoiVisible, keepKnowledge, projectForPlayers, spansFor } from '../core/projection.js';
 import { poiType } from '../core/poi-types.js';
 import { createStore } from '../core/store.js';
 import { parseKey } from '../core/chunks.js';
+import { hexToWorld } from '../core/hex.js';
 import { chunksTouching, findBiome } from '../core/biomes.js';
 import { editBiome, moveBiome, putAnnotation, putPoi, removeAnnotation, removeBiome, removePoi, retypePoi } from '../core/world.js';
 import { MAX_ICONS, createIcons, putIcons, removeIcon } from '../core/custom-icons.js';
-import { listTerritories, territoryTones } from '../core/territories.js';
+import { followTerrain, layerOf, listTerritories, strayLand, territoryTones } from '../core/territories.js';
 import { HostSession } from '../net/host-session.js';
 import { getTransport } from '../net/transports.js';
 import { randomId, randomRoomCode } from '../core/ids.js';
@@ -19,6 +20,7 @@ import { tr } from '../core/i18n.js';
 
 const SAVE_DELAY = 400;
 const ATLAS_DELAY = 1500;
+const STRAY_DELAY = 250;
 
 export class GmApp extends BaseApp {
   role = 'gm'; userName = tr('MJ');
@@ -29,8 +31,10 @@ export class GmApp extends BaseApp {
   saveState = 'saved';
   carried = null;      // key of the biome being moved
   discoveries = [];    // tokens the party has just seen without knowing what they are (ids)
+  landfalls = [];      // continents the party has just set foot on without owning their map (ids)
+  stray = { count: 0, at: null }; // land without a continent, known while the Territory tool is in use
   proposal = null;     // fog to lift around a token: { id, q, r, name, explore, glimpse }
-  #worldStore = null; #campaignStore = null; #scenes = {}; #group = null; #atlas = { value: null }; #pending = new Map(); #timer = 0; #release = null; #inView = new Set();
+  #worldStore = null; #campaignStore = null; #scenes = {}; #group = null; #atlas = { value: null }; #spans = null; #pending = new Map(); #timer = 0; #release = null; #inView = new Set(); #trodden = new Set(); #strayTimer = 0;
 
   /** notify(message, kind): shows a message; provided by the interface, which this module knows nothing about. */
   constructor(renderer, library, notify) {
@@ -55,13 +59,15 @@ export class GmApp extends BaseApp {
   get canUndo() { return Boolean(this.#store?.canUndo); }
   get canRedo() { return Boolean(this.#store?.canRedo); }
   /** What the party sees: the very projection sent to the players. */
-  get groupView() { return (this.#group ??= projectForPlayers(this.world, this.campaign, this.#currentAtlas())); }
+  get groupView() {
+    return (this.#group ??= projectForPlayers(this.world, this.campaign, { outline: this.#currentAtlas(), spans: (this.#spans ??= spansFor(this.world, this.campaign)) }));
+  }
 
   /** Rebuilding the outline of a huge world takes a while: at most once per ATLAS_DELAY while painting. */
   #currentAtlas() {
-    const a = this.#atlas;
-    if (!a.value || (a.dirty && performance.now() - a.at > ATLAS_DELAY)) {
-      this.#atlas = { value: buildAtlas(this.world), dirty: false, at: performance.now(), timer: 0 };
+    const a = this.#atlas, given = this.campaign.atlas;
+    if (!a.value || a.given !== given || (a.dirty && performance.now() - a.at > ATLAS_DELAY)) {
+      this.#atlas = { value: buildAtlas(this.world, given), given, dirty: false, at: performance.now(), timer: 0 };
     } else if (a.dirty && !a.timer) {
       a.timer = setTimeout(() => {
         a.timer = 0;
@@ -80,6 +86,8 @@ export class GmApp extends BaseApp {
     await this.flush();
     this.#claim(world.id);
     this.#atlas = { value: null };
+    this.#spans = null;
+    this.stray = { count: 0, at: null };
     this.#worldStore = createStore(world);
     this.#worldStore.subscribe((ops) => this.#changed(ops, this.#worldStore));
     this.campaigns = (await this.library.all()).filter((d) => d.worldId === world.id).sort((a, b) => a.name.localeCompare(b.name));
@@ -106,12 +114,14 @@ export class GmApp extends BaseApp {
 
   #loadCampaign(doc) {
     this.#propose(null);
-    this.#group = null;
+    this.#group = this.#spans = null;
     if (doc.legacy) { keepKnowledge(this.world, doc); this.#save(doc); }
     this.#campaignStore = createStore(doc);
     this.#campaignStore.subscribe((ops) => this.#changed(ops, this.#campaignStore));
     this.#setDiscoveries([]);
     this.#watchDiscoveries(false);
+    this.landfalls = [];
+    this.#watchLands(false);
   }
 
   async useCampaign(id) {
@@ -155,18 +165,43 @@ export class GmApp extends BaseApp {
   }
 
   // ——— Territories ———
-  /** Territory to paint: an id, null to detach, undefined if this world has none. */
+  /** What the tool paints: { layer, id }, id null to erase; null if this world has no territory. */
   get territory() {
-    const { territory: chosen } = this.ui;
-    if (chosen === null || this.world.pois[chosen]) return chosen;
-    return listTerritories(this.world)[0]?.poi.id;
+    const { territory: chosen } = this.ui, { continents, countries } = listTerritories(this.world);
+    if (chosen && (chosen.id ? layerOf(this.world.pois[chosen.id]) === chosen.layer : continents.length + countries.length)) return chosen;
+    const [first] = [...continents, ...countries];
+    return first ? { layer: layerOf(first), id: first.id } : null;
   }
-  territoryTone(id) { return territoryTones(this.world).get(id) ?? '#ffffff'; }
+  territoryTone() { return territoryTones(this.world).get(this.territory?.id) ?? '#ffffff'; }
   setTool(tool) { super.setTool(tool); this.#markTerritories(); }
-  /** The Territory tool tints the biomes; it and the Name tool show the large names at every zoom. */
+  setUi(patch) { super.setUi(patch); if ('territory' in patch) this.#markTerritories(); }
+  /** Opens the tool, ready to paint this territory. */
+  drawTerritory(poi) {
+    if (poi) this.ui.territory = { layer: layerOf(poi), id: poi.id };
+    this.select(null);
+    this.setTool('territory');
+  }
+  /** Counting goes through the whole world: only while the tool is in use, and once the gesture settles. */
+  #countStray() {
+    clearTimeout(this.#strayTimer);
+    this.#strayTimer = setTimeout(() => {
+      if (!this.renderer.zones) return;
+      const { count } = this.stray;
+      this.stray = strayLand(this.world);
+      if (this.stray.count !== count) this.emit('ui');
+    }, STRAY_DELAY);
+  }
+  goToStray() {
+    if (!this.stray.at) return;
+    const [x, y] = hexToWorld(...this.stray.at);
+    this.renderer.camera.flyTo({ x, y, s: Math.max(this.renderer.camera.s, 14) });
+    this.renderer.invalidate();
+  }
+  /** The Territory tool colours the cells; it and the Name tool show the large names at every zoom. */
   #markTerritories() {
     const { tool } = this.ui, world = this.mode === 'world';
-    this.renderer.zoneTones = world && tool === 'territory' ? territoryTones(this.world) : null;
+    this.renderer.zones = world && tool === 'territory' ? { tones: territoryTones(this.world), active: this.territory?.layer } : null;
+    if (this.renderer.zones) this.#countStray();
     this.renderer.focus = { ...this.renderer.focus, names: world && (tool === 'territory' || tool === 'label') };
     this.renderer.invalidate('marks');
   }
@@ -174,22 +209,26 @@ export class GmApp extends BaseApp {
   // ——— Edits ———
   #changed(ops, store) {
     this.#group = null;
-    if (ops.some((op) => op.path[0] === 'biomes' || op.path[0] === 'cells')) this.#atlas.dirty = true;
+    const touches = (...names) => ops.some((op) => names.includes(op.path[0]));
+    if (touches('biomes', 'cells') || (touches('continents') && this.#atlas.given !== 'all')) this.#atlas.dirty = true;
+    if (touches('continents', 'countries', 'atlas')) this.#spans = null;
     this.#checkProposal();
-    const keys = ops.flatMap(({ path: [name, id] }) => (name === 'biomes' ? chunksTouching(...parseKey(id)) : name === 'cells' || name === 'fog' ? [id] : []));
+    const keys = ops.flatMap(({ path: [name, id] }) => (name === 'biomes' ? chunksTouching(...parseKey(id)) : ['cells', 'fog', 'continents', 'countries'].includes(name) ? [id] : []));
     // Giving or withdrawing a country's name moves the borders the party sees.
-    const renamed = this.view === 'group' && this.mode === 'campaign' && ops.some((op) => op.path[0] === 'atlas' || op.path[0] === 'revealed');
-    if (this.renderer.zoneTones) this.#markTerritories();
+    const renamed = this.view === 'group' && this.mode === 'campaign' && touches('atlas', 'revealed');
+    if (this.renderer.zones) this.#markTerritories();
     if (renamed) this.renderer.refresh();
     else if (keys.length) this.renderer.refresh([...new Set(keys)], store === this.#campaignStore); else this.renderer.invalidate('marks');
     this.#save(store.doc);
     this.room?.session.sync();
     this.#watchDiscoveries(store === this.#campaignStore);
+    if (touches('fog', 'atlas', 'continents')) this.#watchLands(touches('fog'));
     this.updateSelectionMark();
     this.emit('data');
     if (store === this.#worldStore && ops.some((op) => op.path[0] === 'name')) this.#copyWorldName();
   }
-  editWorld(label, ops, merge) { return this.#worldStore.transact(label, ops, { merge }); }
+  /** The territories follow the terrain within the same step: undoing one undoes the other. */
+  editWorld(label, ops, merge) { return this.#worldStore.transact(label, [...ops, ...followTerrain(this.world, ops)], { merge }); }
   editCampaign(label, ops, merge) { return this.#campaignStore.transact(label, ops, { merge }); }
   undo() { const label = this.#store?.undo(); if (label) this.notify(tr('Annulé : {label}', { label })); }
   redo() { const label = this.#store?.redo(); if (label) this.notify(tr('Rétabli : {label}', { label })); }
@@ -228,7 +267,9 @@ export class GmApp extends BaseApp {
     this.setTool('select');
     this.select({ kind: 'cell', q: spot[0], r: spot[1] });
   }
-  shareAtlas(on) { this.editCampaign(tr('Carte des continents'), setAtlas(on)); }
+  /** on: the whole map, lands without a continent and those to come included; off: nothing. */
+  shareAtlas(on) { this.editCampaign(tr('Carte des continents'), setAtlas(on ? 'all' : [])); }
+  shareLand(id, on) { this.editCampaign(tr('Carte des continents'), giveLand(this.world, this.campaign, id, on)); }
   /** level: KNOWN.NOTHING, TYPE or ALL, for the open party */
   identify(poiId, level) { this.editCampaign(tr('Informations données'), setKnown(poiId, level)); }
   /** state: true (shown), false (hidden) or undefined (automatic), for the open party */
@@ -289,7 +330,7 @@ export class GmApp extends BaseApp {
   #watchDiscoveries(announce) {
     if (!this.campaign) return;
     const now = new Set(Object.values(this.world.pois)
-      .filter((p) => !poiType(p.type).label && isPoiVisible(p, this.campaign)).map((p) => p.id));
+      .filter((p) => !poiType(p.type).label && isPoiVisible(p, this.campaign, this.world)).map((p) => p.id));
     const unknown = (id) => now.has(id) && knownLevel(this.world.pois[id], this.campaign) === KNOWN.NOTHING;
     const fresh = announce ? [...now].filter((id) => !this.#inView.has(id) && unknown(id) && !this.discoveries.includes(id)) : [];
     this.#inView = now;
@@ -301,6 +342,25 @@ export class GmApp extends BaseApp {
     this.emit('proposal');
   }
   dismissDiscoveries() { this.#setDiscoveries([]); }
+  /** Exploring a continent does not give its map: that is for the GM to decide. Asked once, when the party first sets foot there. */
+  #watchLands(announce) {
+    if (!this.campaign) return;
+    const now = unmappedLands(this.world, this.campaign);
+    const fresh = announce ? [...now].filter((id) => !this.#trodden.has(id)) : [];
+    this.#trodden = now;
+    this.#setLandfalls([...this.landfalls.filter((id) => now.has(id) && !fresh.includes(id)), ...fresh]);
+  }
+  #setLandfalls(list) {
+    if (list.join() === this.landfalls.join()) return;
+    this.landfalls = list;
+    this.emit('proposal');
+  }
+  /** Answers the first question asked. */
+  settleLandfall(give) {
+    const [id, ...rest] = this.landfalls;
+    this.#setLandfalls(rest);
+    if (give) this.shareLand(id, true);
+  }
   /** Opens a reported token, from any mode. */
   openDiscovery(id) {
     if (this.mode !== 'campaign') this.setMode('campaign');

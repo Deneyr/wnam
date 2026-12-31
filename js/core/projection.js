@@ -4,34 +4,37 @@
  *
  * chunks: per tile, { s: 37 characters, o?: 37 base-36 digits, a?: aliases };
  *         s: '.' unknown, lower case = terrain only, UPPER CASE = explored; o[i] = rank of the biome's alias in a, plus one.
- * biomes: { alias: { n?, z? } }, known name and territory. The alias links the known cells of one biome, to draw its outline,
+ *         continents?, countries?: territories of the known cells whose name the party knows, stored as in the world.
+ *         An unknown one is neither named nor hinted at: its cells look like those that have none.
+ * biomes: { alias: { n } }, known name. The alias links the known cells of one biome, to draw its outline,
  *         without telling where its centre is or how many cells remain hidden.
- *         z: the smallest territory whose name the party knows. An unknown country is neither named nor hinted at.
  * icons:  { id: image } of the fully identified tokens only.
+ * atlas, cuts: outlines of the continents whose map the party owns; see atlas.js. Of the others, not even their existence is told:
+ *         at most, a cut says that the land goes on.
  * meta.lands: the GM uses territories in this world; says neither which ones nor where.
  */
 import { buildAtlas } from './atlas.js';
 import { CHUNK_CELLS, cellToChunk, chunkKey, parseKey } from './chunks.js';
 import { indexBiomes, readChunk } from './biomes.js';
-import { FOG, KNOWN, inSight, knownLevel, placePoi } from './campaign.js';
+import { FOG, KNOWN, hasLand, inSight, knownLevel, placePoi } from './campaign.js';
 import { poiType, unknownType } from './poi-types.js';
-import { territoryChain } from './territories.js';
+import { LAYERS, countrySpans, hasZones, readZones, writeZones, zoneAt } from './territories.js';
 
-export const emptyView = () => ({ meta: { name: '' }, atlas: {}, chunks: {}, biomes: {}, pois: {}, icons: {}, annotations: {} });
-const COLLECTIONS = ['atlas', 'chunks', 'biomes', 'pois', 'icons', 'annotations'];
+export const emptyView = () => ({ meta: { name: '' }, atlas: {}, cuts: {}, chunks: {}, biomes: {}, pois: {}, icons: {}, annotations: {} });
+const COLLECTIONS = ['atlas', 'cuts', 'chunks', 'biomes', 'pois', 'icons', 'annotations'];
 
-/** @param atlas outline already computed, so as not to rebuild it on every change */
-export function projectForPlayers(world, campaign, atlas = null) {
+/** outline (buildAtlas) and spans (countrySpans): already computed, so as not to go through the whole world on every change */
+export function projectForPlayers(world, campaign, { outline = null, spans = null } = {}) {
   const view = emptyView();
   view.meta.name = campaign.name;
-  if (campaign.atlas) view.atlas = atlas ?? buildAtlas(world);
+  Object.assign(view, outline ?? buildAtlas(world, campaign.atlas));
+  spans ??= spansFor(world, campaign);
 
-  if (Object.values(world.biomes).some((b) => b.z)) view.meta.lands = true;
-  const knows = (poi) => isPoiVisible(poi, campaign);
-  const zones = new Map();
-  const knownZone = (z) => {
-    if (!zones.has(z)) zones.set(z, territoryChain(world.pois, z).filter(knows).at(-1)?.id ?? null);
-    return zones.get(z);
+  if (hasZones(world)) view.meta.lands = true;
+  const named = new Map();
+  const isNamed = (id) => {
+    if (!named.has(id)) named.set(id, Boolean(world.pois[id]) && isPoiVisible(world.pois[id], campaign, world, spans));
+    return named.get(id);
   };
 
   const index = indexBiomes(world.biomes);
@@ -46,20 +49,21 @@ export function projectForPlayers(world, campaign, atlas = null) {
       const alias = aliasOf(world.id, own[i]);
       if (!aliases.includes(alias)) aliases.push(alias);
       owners += aliases.indexOf(alias) + 1;
-      const { n: name, z } = world.biomes[own[i]];
-      const zone = z ? knownZone(z) : null;
-      if (zone) view.biomes[alias] ??= { z: zone };
-      if (name && state === FOG.EXPLORED) (view.biomes[alias] ??= {}).n = name;
+      const { n: name } = world.biomes[own[i]];
+      if (name && state === FOG.EXPLORED) view.biomes[alias] = { n: name };
     }
-    view.chunks[key] = aliases.length ? { s: cells, o: owners, a: aliases } : { s: cells };
+    const seen = view.chunks[key] = aliases.length ? { s: cells, o: owners, a: aliases } : { s: cells };
+    for (const layer of LAYERS) {
+      const tile = world[layer][key];
+      const zones = tile && writeZones(readZones(tile).map((id, i) => (id && Number(fog[i]) !== FOG.UNKNOWN && isNamed(id) ? id : null)));
+      if (zones) seen[layer] = zones;
+    }
   }
 
   for (const source of Object.values(world.pois)) {
-    const poi = placePoi(source, campaign);
-    if (!isPoiVisible(poi, campaign)) continue;
+    const poi = seenAt(source, campaign, world, spans);
+    if (!poi) continue;
     const seen = view.pois[poi.id] = describe(poi, knownLevel(poi, campaign));
-    const parent = world.pois[poi.continent];
-    if (parent && knows(parent)) seen.continent = parent.id;
     if (seen.icon) view.icons[seen.icon] = world.icons[seen.icon].src;
   }
 
@@ -90,21 +94,44 @@ function describe({ id, q, r, type, name, desc, rank, icon }, level) {
 /** A campaign from before the "?" tokens: what the party had discovered stays identified. Modifies the campaign. */
 export function keepKnowledge(world, campaign) {
   for (const poi of Object.values(world.pois)) {
-    if (isPoiVisible(poi, { ...campaign, annotations: {} })) campaign.known[poi.id] ??= KNOWN.ALL; // no token: out-of-range ones included
+    if (isPoiVisible(poi, { ...campaign, annotations: {} }, world)) campaign.known[poi.id] ??= KNOWN.ALL; // no token: out-of-range ones included
   }
   delete campaign.legacy;
 }
 
-export function isPoiVisible(poi, campaign) {
+/** Only a party that has part of the map needs to know where the countries lie. */
+export const spansFor = (world, { atlas }) => (atlas === 'all' || !atlas.length ? new Map() : countrySpans(world));
+
+export const isPoiVisible = (poi, campaign, world, spans) => Boolean(seenAt(poi, campaign, world, spans));
+
+/** The token where the party sees it, or null if it does not. spans: see spansFor(). */
+function seenAt(source, campaign, world, spans) {
+  const poi = placePoi(source, campaign), type = poiType(poi.type);
+  const mapped = () => (poi.type === 'continent' ? hasLand(campaign, poi.id) && poi : countryOnMap(poi, campaign, world, spans)) || null;
   const choice = campaign.revealed[poi.id]; // the GM's decision for this party overrides everything
-  if (choice !== undefined) return choice;
-  if (poi.secret) return false;
-  if (poiType(poi.type).atlas) return campaign.atlas; // without the map, exploring is not enough to learn the continent's name
-  const { q, r } = placePoi(poi, campaign);
-  const { a, b, i } = cellToChunk(q, r);
-  if (Number(campaign.fog[chunkKey(a, b)]?.[i] ?? 0) !== FOG.EXPLORED) return false;
+  if (choice !== undefined) return choice ? (type.atlas && mapped()) || poi : null;
+  if (poi.secret) return null;
+  if (type.atlas) return mapped(); // without the map, exploring is not enough to learn the continent's name
+  const { a, b, i } = cellToChunk(poi.q, poi.r);
+  if (Number(campaign.fog[chunkKey(a, b)]?.[i] ?? 0) !== FOG.EXPLORED) return null;
   // A discovered place stays known; a character is only visible while the party has it in sight.
-  return !poiType(poi.type).mobile || inSight(campaign, q, r);
+  return !type.mobile || inSight(campaign, poi.q, poi.r) ? poi : null;
+}
+
+/**
+ * A country is known through the continents it lies on. Its name must not point at one the party ignores:
+ * if that is where the GM wrote it, it is sent in the middle of the part on the map.
+ */
+function countryOnMap(poi, campaign, world, spans = spansFor(world, campaign)) {
+  if (campaign.atlas === 'all') return poi;
+  const parts = spans.get(poi.id);
+  const known = [...(parts ?? [])].filter(([id]) => id && hasLand(campaign, id)).map(([, part]) => part);
+  if (parts && !known.length) return null;
+  const under = zoneAt(world, 'continents', poi.q, poi.r);
+  if (under && hasLand(campaign, under)) return poi;
+  if (!known.length) return null;
+  const [q, r] = known.reduce((best, part) => (part.count > best.count ? part : best)).at;
+  return { ...poi, q, r };
 }
 
 /** Minimal difference between two views, or null if nothing changed. */
@@ -133,9 +160,5 @@ export function applyViewPatch(view, patch) {
     for (const id of patch.del?.[name] ?? []) delete view[name][id];
   }
   if (patch.meta) view.meta = patch.meta;
-  const keys = new Set([...Object.keys(patch.set?.chunks ?? {}), ...(patch.del?.chunks ?? [])]);
-  // A biome that changes territory moves a border without touching its cells.
-  const biomes = new Set([...Object.keys(patch.set?.biomes ?? {}), ...(patch.del?.biomes ?? [])]);
-  if (biomes.size) for (const [key, { a }] of Object.entries(view.chunks)) if (a?.some((alias) => biomes.has(alias))) keys.add(key);
-  return [...keys];
+  return [...Object.keys(patch.set?.chunks ?? {}), ...(patch.del?.chunks ?? [])];
 }

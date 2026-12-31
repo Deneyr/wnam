@@ -40,7 +40,7 @@ Trois canvas superposés : terrain, brume, marques. Rien n'est redessiné sans r
 ### Brouillard
 Trois états par case : inconnue, terrain seul, explorée. Les données inconnues ne sont pas envoyées, donc il n'y a rien à trouver dans les outils du navigateur.
 
-Visibilité d'un lieu, dans l'ordre : décision du MJ pour ce groupe (Montré ou Caché), puis « secret », puis règle automatique (case explorée ; carte des continents pour les noms de continents et de pays). Un personnage doit en plus être à portée d'exploration du pion du groupe : un lieu découvert reste connu, un personnage se perd de vue. Sans pion sur la carte, la case explorée suffit.
+Visibilité d'un lieu, dans l'ordre : décision du MJ pour ce groupe (Montré ou Caché), puis « secret », puis règle automatique (case explorée ; carte du continent pour les noms de continents et de pays). Un personnage doit en plus être à portée d'exploration du pion du groupe : un lieu découvert reste connu, un personnage se perd de vue. Sans pion sur la carte, la case explorée suffit.
 
 ### Biomes dans la vue d'un groupe
 Un joueur doit voir la limite entre deux biomes connus, mais pas apprendre où un biome s'arrête sous la brume. Il reçoit donc, pour ses seules cases connues, un alias par biome : ni centre, ni nombre de cases cachées. Son navigateur dessine un hexagone entier si les 37 cases sont connues, sinon les cases une par une.
@@ -49,11 +49,15 @@ Un joueur doit voir la limite entre deux biomes connus, mais pas apprendre où u
 Voir un pion et savoir ce que c'est sont deux choses distinctes. `knownLevel()` (`core/campaign.js`) donne le savoir du groupe : rien, le type, ou tout. À « rien », la projection remplace le type par `unknown-place` ou `unknown-character` et vide le nom et la description : un joueur ne peut rien déduire des données reçues, sauf s'il s'agit d'un lieu ou d'un personnage. Le savoir est enregistré dans la campagne, donc un personnage perdu de vue puis retrouvé est reconnu.
 
 ### Territoires
-Un biome désigne un seul territoire (`z`) : un pays, qui connaît son continent, ou directement un continent (`core/territories.js`). Prendre le nom le plus proche aurait évité cette saisie, mais se trompe près des frontières. Supprimer un nom, ou en faire une région, détache dans la même étape tout ce qui le désignait.
+Chaque case a un continent et un pays, dans deux couches indépendantes rangées par tuile (`core/territories.js`). Jusqu'à la 1.5, un territoire se donnait par biome : les terres retouchées n'en avaient pas, et une frontière suivait forcément le bord d'un biome. Un pays n'est pas lié à un continent : les cases font foi, donc il peut en couvrir deux.
 
-Pour un groupe, la projection remplace le territoire par le plus petit dont il connaît le nom. Un pays inconnu se confond donc avec le reste de son continent, et l'encart dit « Terre inconnue » qu'il n'y ait pas de nom ou que le groupe l'ignore : distinguer les deux serait un indice.
+Le remplissage se propage aux cases de même territoire que la case cliquée. Il traverse les lacs, pas la mer, les hauts-fonds, les archipels ni les pics infranchissables ; un pays s'arrête aussi où le continent change. Un massif bordé par ce seul territoire le rejoint, sinon il ferait un trou.
 
-Les frontières sont tracées par territoire, car trois peuvent se rejoindre en un point. Les terres retouchées hors de tout biome n'en font pas, sinon chaque côte en serait bordée ; l'encart leur prête le territoire du biome connu le plus proche.
+`followTerrain()` complète toute retouche du terrain, dans la même étape d'annulation : la mer efface, une terre nouvelle rejoint le continent voisin s'il n'y en a qu'un. Entre deux, le site ne choisit pas : l'outil signale les terres sans continent. Supprimer un nom, ou en faire une région, libère ses cases ; changer un pays en continent les emporte.
+
+Un groupe ne reçoit le territoire que des cases qu'il connaît, et seulement s'il en connaît le nom. Un pays inconnu se confond donc avec le reste de son continent, et l'encart dit « Terre inconnue » qu'il n'y ait pas de nom ou que le groupe l'ignore : distinguer les deux serait un indice.
+
+Les frontières sont tracées par territoire, car trois peuvent se rejoindre en un point. Les couleurs n'existent que dans l'outil Territoire (`render/layer-zones.js`) : de près, un bord pour le continent et un cœur pour le pays ; de loin, un aplat et un contour. Ce calque est gardé en image, pour que le survol reste fluide.
 
 ### Icônes importées
 Le fichier du MJ n'est jamais gardé : il est redessiné en une image de 96 × 96 (`storage/icon-file.js`). Un SVG ne peut donc rien exécuter, et le monde reste léger. Un portrait en dit autant qu'un nom : il n'est envoyé qu'au dernier degré d'identification.
@@ -63,6 +67,10 @@ Le français est écrit dans le code et sert de clé ; `tr()` et `plural()` (`co
 
 ### Carte des continents
 `core/atlas.js` calcule une silhouette grossière sans terrain. Les petits lacs et les îlots en sont absents, pour ne pas trahir une île secrète. Sur un grand monde, le calcul est espacé pendant que le MJ peint.
+
+Un groupe peut n'avoir la carte que de certains continents (`campaign.atlas`). Une terre se reconnaît au continent de ses cases, pas à son contour, qui change à chaque retouche. Les autres ne sont pas envoyées du tout ; une terre sans continent non plus, puisque rien ne dit à qui elle est. Là où un continent connu touche un continent caché, `cuts` donne la ligne de coupure et `render/layer-atlas.js` y efface la terre en dégradé : un trait de côte serait un mensonge, une coupure nette un indice trop précis.
+
+Un pays est connu s'il s'étend sur un continent connu. Si son nom est écrit sur un continent caché, il est envoyé au milieu de sa partie connue : sa position trahirait l'autre. Explorer ne donne jamais la carte ; `unmappedLands()` repère les continents foulés sans carte, et le MJ décide.
 
 ### Rooms
 Le navigateur du MJ héberge la partie en WebRTC ; PeerJS ne sert qu'à la mise en relation. `HostSession` fait autorité, sans DOM ni stockage. Le transport est un petit contrat (`net/transports.js`) : `peer`, ou `local` entre onglets pour essayer sans réseau (`js/config.js`).

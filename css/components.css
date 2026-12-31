@@ -61,8 +61,13 @@ button.brand:hover { background: var(--frame-raised); }
 .swatch i.none { background: var(--line); }
 .swatch[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .swatch[aria-pressed="true"] i { transform: scale(1.1); color: var(--ink); }
-.swatches.single { grid-template-columns: 1fr; max-height: 300px; overflow-y: auto; }
-.swatch[data-depth="1"] { margin-left: 22px; }
+.swatches.single { grid-template-columns: 1fr; }
+.swatches h3 { padding: 0 5px; font-size: 14px; font-weight: 700; color: var(--ink-soft); }
+.zone-list { display: grid; gap: 12px; max-height: 340px; overflow-y: auto; }
+.atlas { display: grid; gap: 8px; }
+.atlas h3 { font-size: 14px; font-weight: 700; color: var(--ink-soft); }
+.atlas .zone-list { gap: 6px; max-height: 190px; }
+.stray { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .icon-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; max-height: 158px; overflow-y: auto; padding: 2px; }
 .icon-grid button { display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%; background: var(--mist); overflow: hidden; }
 .icon-grid button:hover { background: var(--line); }

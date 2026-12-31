@@ -2,22 +2,21 @@
  * Scene: what the renderer knows how to read. The renderer does not know where the data comes from
  * (the GM's file or the view a player received), so both are drawn identically.
  *
- * A "chunk" = a tile: { a, b, key, t: terrain[37], st: fog[37], main, land, known, name }
+ * A "chunk" = a tile: { a, b, key, t: terrain[37], st: fog[37], own: biome[37], continents[37], countries[37], zones[37], land, known… }
  */
 import { CHUNK_CELLS, OFFSETS, cellToChunk, chunkCenter, chunkKey, parseKey } from '../core/chunks.js';
 import { indexBiomes, readChunk, worldChunks } from '../core/biomes.js';
-import { hexDisk, hexDistance, hexToWorld } from '../core/hex.js';
+import { hexToWorld } from '../core/hex.js';
 import { EMPTY_FOG, knownLevel, placePoi } from '../core/campaign.js';
-import { isPoiVisible } from '../core/projection.js';
+import { isPoiVisible, spansFor } from '../core/projection.js';
 import { HAS_ISLES, IS_LAND, isOpenSea, terrainIndex } from '../core/terrain.js';
-import { territoryChain } from '../core/territories.js';
+import { readZones } from '../core/territories.js';
 
-/** Neighbouring cells, from nearest to farthest. */
-const NEARBY = hexDisk(0, 0, 3).sort((a, b) => hexDistance(...a) - hexDistance(...b));
 const ALL_KNOWN = new Uint8Array(CHUNK_CELLS).fill(2);
 
-/** own[i]: id of the cell's biome, or null. isles: number of archipelago cells. loose: dominant terrain of the land outside any biome, or -1. */
-function makeChunk(key, t, st, own) {
+/** own[i]: id of the cell's biome, or null. isles: number of archipelago cells. loose: dominant terrain of the land outside any biome, or -1.
+ * zones[i]: the smallest territory of the cell, which the borders follow. source: whatever holds the two layers of territories. */
+function makeChunk(key, t, st, own, source) {
   const [a, b] = parseKey(key);
   const votes = new Map();
   let land = 0, known = 0, isles = 0;
@@ -28,7 +27,9 @@ function makeChunk(key, t, st, own) {
     land++;
     if (!own[i]) votes.set(t[i], (votes.get(t[i]) ?? 0) + 1);
   }
-  return { a, b, key, t, st, own, loose: dominant(votes), land, known, isles };
+  const continents = readZones(source?.continents), countries = readZones(source?.countries);
+  const zones = source?.continents || source?.countries ? countries.map((id, i) => id ?? continents[i]) : null;
+  return { a, b, key, t, st, own, continents, countries, zones, loose: dominant(votes), land, known, isles };
 }
 const dominant = (votes) => {
   let main = -1, best = 0;
@@ -37,10 +38,10 @@ const dominant = (votes) => {
 };
 
 /**
- * zoneOf(biome): a biome's territory, or null · poi(id): token or name, undecorated · iconSrc(id): image of an imported icon
+ * places(): the tokens by id · poi(id): token or name, undecorated · iconSrc(id): image of an imported icon
  * nowhere(where): what to say where no territory is known ('sea' | 'unknown'); null to say nothing
  */
-function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName, zoneOf, places, iconSrc, nowhere, reset = () => {}, atlas = () => null }) {
+function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName, places, iconSrc, nowhere, reset = () => {}, atlas = () => null, cuts = () => ({}) }) {
   let cache = new Map();
   const chunk = (key) => {
     let c = cache.get(key);
@@ -56,24 +57,19 @@ function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName,
     *chunks() { for (const key of keys()) yield chunk(key); },
     keys,
     biomes: (visible) => biomes(visible, chunk),
-    biomeName, zoneOf, iconSrc,
+    biomeName, iconSrc,
     /** Where we are: { names: [continent, country], where? }, or null if there is nothing to say about it. */
     placeAt(q, r) {
-      const at = (x, y) => { const { a, b, i } = cellToChunk(x, y); const c = chunk(chunkKey(a, b)); return { known: c.st[i] > 0, own: c.own[i], t: c.t[i] }; };
-      const here = at(q, r);
-      if (!here.known) return nowhere('unknown');
-      let zone = zoneOf(here.own);
-      if (!here.own && IS_LAND[here.t]) { // coast retouched outside any biome: it follows the nearest known biome
-        const near = NEARBY.map(([dq, dr]) => at(q + dq, r + dr)).find((c) => c.known && c.own);
-        zone = near ? zoneOf(near.own) : null;
-      }
-      const names = territoryChain(places(), zone);
-      return names.length ? { names } : nowhere(!here.own && isOpenSea(here.t) ? 'sea' : 'unknown');
+      const { a, b, i } = cellToChunk(q, r);
+      const c = chunk(chunkKey(a, b));
+      if (!c.st[i]) return nowhere('unknown');
+      const names = [c.continents[i], c.countries[i]].map((id) => places()[id]).filter(Boolean);
+      return names.length ? { names } : nowhere(isOpenSea(c.t[i]) ? 'sea' : 'unknown');
     },
     pois,
     annotations,
-    /** Outline of the continents, in a party's view. */
-    atlas,
+    /** Outline of the continents, in a party's view, and where it is lost in the fog. */
+    atlas, cuts,
     /** Without an argument: everything is read again. fogOnly: neither biomes nor terrain have changed. */
     invalidate(changed, fogOnly = false) {
       reset(fogOnly);
@@ -86,37 +82,38 @@ function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName,
 
 /** "God" view. With a campaign, the party's fog is known and can be overlaid. */
 export function createGodScene(getWorld, getCampaign) {
-  let index = null, keys = null;
+  let index = null, keys = null, spans = null;
   const biomeIndex = () => (index ??= indexBiomes(getWorld().biomes));
   return createScene({
     hasFog: () => Boolean(getCampaign()),
-    reset(fogOnly) { keys = null; if (!fogOnly) index = null; },
+    reset(fogOnly) { keys = null; if (!fogOnly) index = spans = null; },
     keys: () => (keys ??= new Set([...worldChunks(getWorld()), ...Object.keys(getCampaign()?.fog ?? {})])),
     read(key) {
-      const { code, own } = readChunk(getWorld(), biomeIndex(), ...parseKey(key));
-      const chunk = makeChunk(key, Uint8Array.from(code, terrainIndex), ALL_KNOWN, own);
+      const world = getWorld();
+      const { code, own } = readChunk(world, biomeIndex(), ...parseKey(key));
+      const chunk = makeChunk(key, Uint8Array.from(code, terrainIndex), ALL_KNOWN, own, { continents: world.continents[key], countries: world.countries[key] });
       const campaign = getCampaign();
       chunk.fog = campaign ? Uint8Array.from(campaign.fog[key] ?? EMPTY_FOG, Number) : ALL_KNOWN;
       return chunk;
     },
     biomes: (visible) => visible.flatMap(({ key }) => biomeIndex().get(key) ?? []).map(({ q, r, biome }) => {
       const [x, y] = hexToWorld(q, r);
-      return { x, y, t: terrainIndex(biome.t), name: biome.n, zone: biome.z, whole: true };
+      return { x, y, t: terrainIndex(biome.t), name: biome.n, whole: true };
     }),
     biomeName: (id) => getWorld().biomes[id]?.n,
-    zoneOf: (id) => getWorld().biomes[id]?.z ?? null,
     places: () => getWorld().pois,
     iconSrc: (id) => getWorld().icons[id]?.src,
     nowhere: () => null, // the GM knows where nothing has been attached
     pois() {
       const campaign = getCampaign();
+      if (campaign && spans?.atlas !== campaign.atlas) spans = { atlas: campaign.atlas, map: spansFor(getWorld(), campaign) };
       return Object.values(getWorld().pois)
         .map((source) => {
           const poi = campaign ? placePoi(source, campaign) : source;
           // hidden: the party does not see it. withheld: because the GM holds it back, not because of the fog.
           if (!campaign) return poi.secret ? { ...poi, withheld: true } : poi;
           // known: what the party knows about it, for the GM's "?" badge.
-          if (isPoiVisible(poi, campaign)) return { ...poi, known: knownLevel(poi, campaign) };
+          if (isPoiVisible(poi, campaign, getWorld(), spans.map)) return { ...poi, known: knownLevel(poi, campaign) };
           return { ...poi, hidden: true, withheld: poi.secret || campaign.revealed[poi.id] === false };
         });
     },
@@ -168,7 +165,7 @@ export function createPlayerScene(getView) {
           own[i] = data.a?.[Number(data.o[i]) - 1] ?? null;
         }
       }
-      const chunk = makeChunk(key, t, st, own);
+      const chunk = makeChunk(key, t, st, own, data);
       chunk.fog = st;
       return chunk;
     },
@@ -178,12 +175,12 @@ export function createPlayerScene(getView) {
         .map((g) => ({ ...g, name: getView().biomes[g.id]?.n }));
     },
     biomeName: (id) => getView().biomes[id]?.n,
-    zoneOf: (id) => getView().biomes[id]?.z ?? null,
     places: () => getView().pois,
     iconSrc: (id) => getView().icons[id],
     // Same answer whether there is no country or the party is unaware of it: the difference would be a clue.
     nowhere: (where) => (getView().meta.lands ? { names: [], where } : null),
     atlas: () => getView().atlas,
+    cuts: () => getView().cuts,
     pois: () => Object.values(getView().pois),
     annotations: () => Object.values(getView().annotations).map((a) => ({ ...a, scope: 'campaign' })),
   });

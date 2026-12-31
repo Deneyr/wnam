@@ -3,7 +3,7 @@
  * It refers to a world by worldId and copies nothing from it.
  *   fog         { "a,b": 37 digits } — 0 unknown, 1 glimpsed (terrain only), 2 explored
  *   revealed    { poiId: true | false } — true: shown even in the fog; false: hidden even in sight; absent: automatic
- *   atlas       true if the party owns the continent map (outlines and names)
+ *   atlas       continents whose map the party owns (outline and names): 'all', land without a continent included, or a list of ids
  *   known       { poiId: 0 | 1 | 2 } — what the party knows about a token: nothing ("?"), its type, everything
  *   moved       { poiId: { q, r } } — a character's position for this party; without an entry, the world's
  *   annotations { id: annotation } — shared with the party, unless gmOnly
@@ -12,9 +12,10 @@ import { CHUNK_CELLS, chunkKey, cellToChunk } from './chunks.js';
 import { hexDisk, hexDistance } from './hex.js';
 import { poiType } from './poi-types.js';
 import { randomId } from './ids.js';
+import { listTerritories, readZones } from './territories.js';
 
 export const CAMPAIGN_FORMAT = 'hexmonde/campaign';
-export const CAMPAIGN_VERSION = 2;
+export const CAMPAIGN_VERSION = 3;
 export const KNOWN = { NOTHING: 0, TYPE: 1, ALL: 2 };
 export const FOG = { UNKNOWN: 0, GLIMPSED: 1, EXPLORED: 2 };
 export const EMPTY_FOG = '0'.repeat(CHUNK_CELLS);
@@ -22,7 +23,7 @@ export const EMPTY_FOG = '0'.repeat(CHUNK_CELLS);
 export const createCampaign = (world, name) => ({
   format: CAMPAIGN_FORMAT, version: CAMPAIGN_VERSION, id: randomId(), name,
   worldId: world.id, worldName: world.name,
-  atlas: true, fog: {}, revealed: {}, known: {}, moved: {}, annotations: {},
+  atlas: 'all', fog: {}, revealed: {}, known: {}, moved: {}, annotations: {},
 });
 
 export function fogAt(campaign, q, r) {
@@ -86,6 +87,25 @@ export function knownLevel(poi, campaign) {
 }
 export const setKnown = (poiId, level) => [{ path: ['known', poiId], value: level }];
 
-export const setAtlas = (on) => [{ path: ['atlas'], value: on }];
+/** value: 'all' or a list of continents; an empty one takes everything back */
+export const setAtlas = (value) => [{ path: ['atlas'], value }];
+export const hasLand = ({ atlas }, continentId) => atlas === 'all' || atlas.includes(continentId);
+/** Gives or takes back the map of one continent. Coming from 'all', the party keeps the others. */
+export function giveLand(world, campaign, continentId, on) {
+  const { atlas } = campaign;
+  const others = (atlas === 'all' ? listTerritories(world).continents.map((p) => p.id) : atlas).filter((id) => id !== continentId);
+  return setAtlas(on ? [...others, continentId] : others);
+}
+/** Continents the party has explored without owning their map. */
+export function unmappedLands(world, campaign) {
+  const found = new Set();
+  if (campaign.atlas === 'all') return found;
+  for (const [key, fog] of Object.entries(campaign.fog)) {
+    const tile = world.continents[key];
+    if (!tile || tile.ids.every((id) => hasLand(campaign, id))) continue;
+    readZones(tile).forEach((id, i) => { if (id && Number(fog[i]) === FOG.EXPLORED && !hasLand(campaign, id)) found.add(id); });
+  }
+  return found;
+}
 /** state: true (shown), false (hidden) or undefined (automatic) */
 export const setRevealed = (poiId, state) => [{ path: ['revealed', poiId], value: state }];

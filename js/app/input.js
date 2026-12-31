@@ -44,7 +44,7 @@ export function bindInput(app, surface) {
     if (pointers.size === 2) { gesture = { type: 'pinch', ...pinch() }; renderer.dragging = null; return; }
     if (pointers.size > 2) return;
     const wantsPan = e.button === 1 || e.button === 2 || app.spaceHeld;
-    if (!wantsPan && tool().paint) {
+    if (!wantsPan && tool().paint && (tool().grips?.(app, ...cellAt(p)) ?? true)) {
       gesture = { type: 'paint', stroke: `geste-${++strokes}`, last: null };
       // With a finger, wait a little: the gesture may be a two-finger zoom.
       if (e.pointerType === 'touch') gesture.pending = p; else paintTo(p, e);
@@ -131,6 +131,7 @@ export function bindInput(app, surface) {
     if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); app.spaceHeld = true; surface.style.cursor = 'grab'; return; }
     if (app.proposal && e.key === 'Escape') { app.dismissProposal(); return; }
     if (app.proposal && e.key === 'Enter' && !e.target.closest?.('button')) { app.acceptProposal(); return; }
+    if (app.landfalls?.length && e.key === 'Escape' && !app.selection) { app.settleLandfall(false); return; }
     if (app.discoveries?.length && e.key === 'Escape' && !app.selection) { app.dismissDiscoveries(); return; }
     if (e.key === 'Escape') { app.select(null); app.setTool('select'); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { app.deleteSelection(); return; }

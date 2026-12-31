@@ -1,5 +1,5 @@
 /** Tools shared by the example worlds. Everything is computed, nothing is downloaded: an example weighs a few KB of code. */
-import { hexDisk, hexToWorld, worldToHex } from '../hex.js';
+import { DIRS, hexDisk, hexToWorld, worldToHex } from '../hex.js';
 import { FOG, setFog } from '../campaign.js';
 import { randomId } from '../ids.js';
 import { createPoi, paintCells, terrainAt } from '../world.js';
@@ -33,6 +33,30 @@ export function landNear(world, x, y) {
   const [ox, oy] = hexToWorld(q, r);
   const far = ([a, b]) => { const [wx, wy] = hexToWorld(a, b); return Math.hypot(wx - ox, wy - oy); };
   return hexDisk(q, r, 9).filter((c) => isLand(world, ...c)).sort((p, s) => far(p) - far(s))[0] ?? [q, r];
+}
+
+/**
+ * Shares land out between seeds, each cell going to whoever reaches it at the least cost: borders settle by themselves on what is hard to cross.
+ * seeds: [[q, r, owner, head start = 0], …] · cost(q, r): price of entering a cell, Infinity if impossible. Returns (q, r) => owner or undefined.
+ */
+export function spread(seeds, cost) {
+  const STEP = 4; // cells wait in lists, one per quarter of a unit of cost: no need to sort them
+  const waiting = [], owner = new Map(), prices = new Map();
+  const keyOf = (q, r) => (q + 2048) * 4096 + r + 2048;
+  const wait = (at, cell) => { (waiting[Math.round(at * STEP)] ??= []).push(cell); };
+  for (const [q, r, id, start = 0] of seeds) wait(start, [q, r, id]);
+  for (let at = 0; at < waiting.length; at++) for (const [q, r, id] of waiting[at] ?? []) {
+    const key = keyOf(q, r);
+    if (owner.has(key)) continue;
+    owner.set(key, id);
+    for (const [dq, dr] of DIRS) {
+      const next = keyOf(q + dq, r + dr);
+      if (owner.has(next)) continue;
+      if (!prices.has(next)) prices.set(next, Math.max(1 / STEP, cost(q + dq, r + dr)));
+      if (prices.get(next) < Infinity) wait(at / STEP + prices.get(next), [q + dq, r + dr, id]);
+    }
+  }
+  return (q, r) => owner.get(keyOf(q, r));
 }
 
 /** The examples' tables are in French: their texts are translated here, on creation. */

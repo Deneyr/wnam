@@ -272,7 +272,7 @@ test('recolorer garde les retouches ; effacer un biome les emporte', () => {
 test('monde de version 1 : chaque case garde son terrain, chaque biome son nom', () => {
   const old = JSON.parse(readFileSync(new URL('fixtures/monde-v1.json', import.meta.url)));
   const world = parseDocument(structuredClone(old));
-  assert.equal(world.version, 3);
+  assert.equal(world.version, 4);
   let cells = 0;
   for (const [key, biome] of Object.entries(old.biomes)) {
     const [a, b] = key.split(',').map(Number);

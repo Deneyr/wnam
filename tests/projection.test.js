@@ -70,7 +70,7 @@ test('carte des continents : une silhouette sans terrain, que le MJ peut retirer
   assert.deepEqual([view().biomes, view().chunks], [{}, {}]);
   world.cells['5,5'] = `p${'.'.repeat(36)}`; // islet: too small, it remains to be discovered
   assert.equal(Object.keys(view().atlas).length, 1);
-  set(setAtlas(false));
+  set(setAtlas([]));
   assert.deepEqual(view().atlas, {});
 });
 
@@ -84,9 +84,9 @@ test('noms de continents et de pays : donnés avec la carte, sauf ceux tenus sec
   assert.doesNotMatch(JSON.stringify(view()), /SECRET/);
   set(setRevealed(lost.id, true));
   assert.ok(view().pois[lost.id]);
-  set(setAtlas(false));
+  set(setAtlas([]));
   assert.equal(view().pois[land.id], undefined);
-  assert.equal(store.doc.atlas, false);
+  assert.deepEqual(store.doc.atlas, []);
 });
 
 test('visibilité au zoom : transmise au groupe, sans jamais révéler un lieu inconnu', () => {
@@ -130,11 +130,11 @@ test('personnage déplacé : pour ce groupe seulement, et soumis à la brume de 
 test('naufragés : sans carte des continents, explorer n’apprend ni le continent ni le pays', () => {
   const { view, set, store, world } = setup();
   for (const type of ['continent', 'country']) { const p = { ...createPoi(0, 0, type), name: `NOM-${type}` }; world.pois[p.id] = p; }
-  set(setAtlas(false));
+  set(setAtlas([]));
   set(setFog(store.doc, [[0, 0]], FOG.EXPLORED));
   assert.doesNotMatch(JSON.stringify(view()), /NOM-/);
   assert.deepEqual(view().atlas, {});
-  assert.equal(parseDocument(JSON.stringify(store.doc)).atlas, false);
+  assert.deepEqual(parseDocument(JSON.stringify(store.doc)).atlas, []);
 });
 
 test('identifiants : un nom hérité d’Object est refusé', () => {

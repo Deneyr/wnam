@@ -25,10 +25,10 @@ console.table(await page.evaluate(async () => {
   const { createPoi } = await import('/js/core/world.js');
   const lands = Array.from({ length: 9 }, () => createPoi(0, 0, 'country'));
   for (const p of lands) world.pois[p.id] = p;
-  for (const [key, biome] of Object.entries(world.biomes)) {
-    const [q, r] = key.split(',').map(Number);
-    biome.z = lands[(((Math.floor(q / 45) % 3) + 3) % 3) * 3 + (((Math.floor(r / 45) % 3) + 3) % 3)].id;
-  }
+  const { assignLand, territoryTones } = await import('/js/core/territories.js');
+  const mainland = createPoi(0, 0, 'continent');
+  world.pois[mainland.id] = mainland;
+  Object.assign(world, assignLand(world, (q, r) => [mainland.id, lands[(((Math.floor(q / 45) % 3) + 3) % 3) * 3 + (((Math.floor(r / 45) % 3) + 3) % 3)].id]));
   const root = document.createElement('div');
   root.style.cssText = 'position:fixed;inset:0;z-index:99';
   document.body.append(root);
@@ -36,7 +36,9 @@ console.table(await page.evaluate(async () => {
   await new Promise((ok) => setTimeout(ok, 100));
   renderer.setScene(createGodScene(() => world, () => null));
   const rows = [];
-  for (const s of [1.5, 2.8, 4, 6, 10, 14, 26]) {
+  // Then again with the Territory tool open.
+  for (const [s, tool] of [1.5, 2.8, 4, 6, 10, 14, 26].map((s) => [s, false]).concat([[1.5, true], [4, true], [10, true], [14, true]])) {
+    renderer.zones = tool ? { tones: territoryTones(world), active: 'countries' } : null;
     renderer.camera.jumpTo({ x: 0, y: 0, s }); renderer.invalidate();
     await new Promise((ok) => setTimeout(ok, 300));
     const times = [];
@@ -50,7 +52,7 @@ console.table(await page.evaluate(async () => {
       };
       renderer.invalidate();
     });
-    rows.push({ 'px par case': s, dessiné: `${renderer.stats.count} ${renderer.stats.unit}`, 'ms par image': Math.round(times.sort((x, y) => x - y)[12]) });
+    rows.push({ 'px par case': s, territoires: tool ? 'oui' : '', dessiné: `${renderer.stats.count} ${renderer.stats.unit}`, 'ms par image': Math.round(times.sort((x, y) => x - y)[12]) });
   }
   return rows;
 }));

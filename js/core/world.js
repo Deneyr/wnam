@@ -1,9 +1,10 @@
 /**
  * "World" file: the source, as the GM sees it. Common to all parties.
- *   biomes      { "q,r": { t: terrain, n?: name, note?: GM note, z?: territory } } — the key is the centre cell
+ *   biomes      { "q,r": { t: terrain, n?: name, note?: GM note } } — the key is the centre cell
  *   cells       { "a,b": 37 characters } — cell-by-cell retouches, per tile (chunks.js); '.' = no retouch
- *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious?, icon?, continent? } } — rank overrides the type's visibility;
- *               obvious: recognised at first sight by every party; icon: see custom-icons.js; continent: see territories.js
+ *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious?, icon? } } — rank overrides the type's visibility;
+ *               obvious: recognised at first sight by every party; icon: see custom-icons.js
+ *   continents, countries: territory of each cell, per tile; see territories.js
  *   icons       { id: { id, name, src } } — imported icons
  *   annotations { id: annotation }  — for the GM only, never sent
  * A cell's terrain: its retouch, otherwise its biome, otherwise the sea.
@@ -13,15 +14,15 @@ import { CHUNK_CELLS, cellToChunk, chunkKey, parseKey } from './chunks.js';
 import { biomeCells, biomeKey, findBiome, fits } from './biomes.js';
 import { randomId } from './ids.js';
 import { SEA } from './terrain.js';
-import { isTerritory, unlinkTerritory } from './territories.js';
+import { LAYERS, layerOf, setZones, unlinkTerritory, zoneAt } from './territories.js';
 
 export const WORLD_FORMAT = 'hexmonde/world';
-export const WORLD_VERSION = 3;
+export const WORLD_VERSION = 4;
 export const NO_TOUCH = '.'.repeat(CHUNK_CELLS);
 
 export const createWorld = (name) => ({
   format: WORLD_FORMAT, version: WORLD_VERSION, id: randomId(), name,
-  biomes: {}, cells: {}, pois: {}, icons: {}, annotations: {},
+  biomes: {}, cells: {}, continents: {}, countries: {}, pois: {}, icons: {}, annotations: {},
 });
 
 const touchAt = (world, q, r) => {
@@ -59,7 +60,7 @@ export function placeBiome(world, q, r, terrain) {
 export const recolorBiome = (world, key, terrain) => [setBiome(key, { ...world.biomes[key], t: terrain })];
 export const removeBiome = (world, key) => [setBiome(key, undefined), ...untouch(world, biomeCells(...parseKey(key)))];
 
-/** Moves a biome with everything in it: retouches, places and world annotations. */
+/** Moves a biome with everything in it: retouches, territories, places and world annotations. */
 export function moveBiome(world, key, q, r) {
   const [q0, r0] = parseKey(key);
   const dq = q - q0, dr = r - r0;
@@ -70,11 +71,15 @@ export function moveBiome(world, key, q, r) {
     .map((x) => ({ path: [name, x.id], value: { ...x, q: x.q + dq, r: x.r + dr } }));
   // First empty the old spot, then fill the new one: the two may overlap.
   const touches = [...cells.map(([x, y]) => [x, y, '.']), ...cells.map(([x, y]) => [x + dq, y + dr, touchAt(world, x, y)])];
-  return [setBiome(key, undefined), setBiome(biomeKey(q, r), world.biomes[key]), ...touchCells(world, touches), ...carry('pois'), ...carry('annotations')];
+  const zones = LAYERS.flatMap((layer) => {
+    const own = cells.map(([x, y]) => [x + dq, y + dr, zoneAt(world, layer, x, y)]).filter(([, , id]) => id);
+    return own.length ? setZones(world, layer, [...cells.map(([x, y]) => [x, y, null]), ...own]) : [];
+  });
+  return [setBiome(key, undefined), setBiome(biomeKey(q, r), world.biomes[key]), ...touchCells(world, touches), ...zones, ...carry('pois'), ...carry('annotations')];
 }
 
 export const editBiome = (world, key, patch) => [setBiome(key, tidyBiome({ ...world.biomes[key], ...patch }))];
-export const tidyBiome = ({ t, n, note, z }) => ({ t, ...(n && { n }), ...(note && { note }), ...(z && { z }) });
+export const tidyBiome = ({ t, n, note }) => ({ t, ...(n && { n }), ...(note && { note }) });
 
 /** Paints cells. terrain = null gives each cell back the terrain of its biome. */
 export const paintCells = (world, cells, terrain) => touchCells(world, cells.map(([q, r]) => {
@@ -83,13 +88,12 @@ export const paintCells = (world, cells, terrain) => touchCells(world, cells.map
 }));
 
 export const putPoi = (poi) => [{ path: ['pois', poi.id], value: poi }];
-export const removePoi = (world, id) => [...(isTerritory(world.pois[id]) ? unlinkTerritory(world, id) : []), { path: ['pois', id], value: undefined }];
-/** Changes a token's type. A territory that no longer is one, or that changes rank, is detached from whatever pointed to it. */
+export const removePoi = (world, id) => [...(layerOf(world.pois[id]) ? unlinkTerritory(world, id) : []), { path: ['pois', id], value: undefined }];
+/** Changes a token's type. A country that becomes a continent, or the reverse, takes its cells along; a name that is no longer a territory loses them. */
 export function retypePoi(world, poi, type) {
-  const { continent, ...rest } = poi;
-  const next = { ...rest, type };
-  const links = isTerritory(poi) && type !== poi.type ? unlinkTerritory(world, poi.id, { biomes: !isTerritory(next) }) : [];
-  return [...links, ...putPoi(type === 'country' && continent ? { ...next, continent } : next)];
+  const next = { ...poi, type };
+  const moved = layerOf(poi) && layerOf(next) !== layerOf(poi) ? unlinkTerritory(world, poi.id, layerOf(next)) : [];
+  return [...moved, ...putPoi(next)];
 }
 export const createPoi = (q, r, type) => ({ id: randomId(), q, r, type, name: '', desc: '', note: '', secret: false });
 export const putAnnotation = (ann) => [{ path: ['annotations', ann.id], value: ann }];

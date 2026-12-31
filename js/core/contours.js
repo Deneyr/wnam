@@ -13,11 +13,10 @@ const vertexKey = (X, Y) => (X + SHIFT) * SPAN + (Y + SHIFT);
 
 /**
  * @param chunks  iterable of { a, b, t, st, fog }. `st` says what the data contains,
- *                `fog` what the party knows (the two differ only in the GM's view).
+ *                `fog` what the party knows (the two differ only in the GM's view). `zones`: territory of each cell, for the borders; optional.
  * @param getChunk (key) => chunk
- * @param zoneOf   (biome) => territory or null; without it, no borders
  */
-export function buildContours(chunks, getChunk, zoneOf = null) {
+export function buildContours(chunks, getChunk) {
   const land = new Map();
   const coast = new Map();
   const known = new Map();
@@ -45,10 +44,10 @@ export function buildContours(chunks, getChunk, zoneOf = null) {
         const landEdge = self && !isKnownLand(other, j);
         const knownEdge = seen && !other.fog[j];
         let zone = null;
-        // Retouched land outside any biome lines the coasts: it does not make a border.
-        if (zoneOf && self && !landEdge && other.own[j] && chunk.own[i] !== other.own[j]) {
-          const mine = zoneOf(chunk.own[i]), theirs = zoneOf(other.own[j]);
-          if (mine && mine !== theirs && !(theirs && theirs < mine)) zone = mine; // only once per border
+        const mine = chunk.zones?.[i];
+        if (mine && self && !landEdge) {
+          const theirs = other.zones?.[j];
+          if (mine !== theirs && !(theirs && theirs < mine)) zone = mine; // only once per border
         }
         if (!landEdge && !knownEdge && !zone) continue;
         cell ??= chunkCell(chunk.a, chunk.b, i);

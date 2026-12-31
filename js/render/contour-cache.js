@@ -12,7 +12,7 @@ export class ContourCache {
 
   get(scene, camera) {
     if (scene !== this.#scene || scene.version !== this.#version) {
-      this.#raw = buildContours(scene.chunks(), (key) => scene.chunk(key), scene.zoneOf);
+      this.#raw = buildContours(scene.chunks(), (key) => scene.chunk(key));
       this.#tiers.clear(); this.#soft.clear(); this.#window = null;
       this.#scene = scene; this.#version = scene.version;
     }

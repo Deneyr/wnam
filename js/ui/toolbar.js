@@ -1,12 +1,12 @@
 /** Tool rail and options of the active tool. */
 import { ANNOTATION_COLORS } from '../core/annotations.js';
-import { FOG } from '../core/campaign.js';
+import { FOG, hasLand } from '../core/campaign.js';
 import { CHARACTERS, LABELS, PLACES } from '../core/poi-types.js';
 import { SEA, TERRAINS } from '../core/terrain.js';
 import { listTerritories, territoryTones } from '../core/territories.js';
 import { TOOLS, TOOLSETS } from '../app/tools.js';
 import { button, h, icon, segmented, toggle } from './dom.js';
-import { tr } from '../core/i18n.js';
+import { plural, tr } from '../core/i18n.js';
 
 const SIZES = [{ id: 0, name: tr('1 case') }, { id: 1, name: '7' }, { id: 2, name: '19' }];
 
@@ -21,10 +21,14 @@ export function mountToolbar(app, rail, panel) {
     const options = OPTIONS[tool]?.(app) ?? [];
     panel.hidden = tool === 'select'; // every other tool shows at least its instructions
     const help = (app.role === 'player' && TOOLS[tool].playerHelp) || TOOLS[tool].help;
+    const scrolled = panel.querySelector('.zone-list')?.scrollTop;
     panel.replaceChildren(h('h2', {}, TOOLS[tool].name), ...options, h('p', { class: 'hint' }, help));
+    const list = panel.querySelector('.zone-list');
+    if (list && scrolled) list.scrollTop = scrolled; // choosing a territory must not send the list back to the top
   };
   /** What the options show of a document, and which may therefore change without them, undo included. */
-  const content = () => (app.ui.tool === 'territory' ? listTerritories(app.world).map(({ poi, depth }) => [poi.id, poi.name, depth]).join() : app.campaign?.atlas);
+  const names = () => Object.values(listTerritories(app.world)).map((l) => l.map((p) => [p.id, p.name]));
+  const content = () => (app.ui.tool === 'territory' ? JSON.stringify(names()) : app.ui.tool === 'fog' ? JSON.stringify([app.campaign?.atlas, names()]) : '');
   let last = content();
   app.onChange((reason) => {
     const now = content(), flipped = reason === 'data' && last !== now;
@@ -49,16 +53,35 @@ export const colorPicker = (value, onpick) => h('div', { class: 'colors', role: 
 export const KINDS = [{ id: 'note', name: tr('Note'), iconName: 'sticky-note' }, { id: 'token', name: tr('Pion'), iconName: 'user' }];
 
 function territories(app) {
-  const list = listTerritories(app.world);
-  if (!list.length) {
+  const { continents, countries } = listTerritories(app.world);
+  if (!continents.length && !countries.length) {
     return [h('p', {}, tr('Ce monde n’a encore ni continent ni pays. Écris d’abord leurs noms sur la carte.')),
       h('div', {}, button(tr('Écrire un nom'), () => app.setTool('label'), { iconName: 'type' }))];
   }
   const tones = territoryTones(app.world);
-  const row = (id, depth, mark, name) => h('button', { type: 'button', class: 'swatch', 'data-depth': depth, 'aria-pressed': String(app.territory === id), onclick: () => app.setUi({ territory: id }) }, mark, name);
-  return [h('div', { class: 'swatches single' },
-    list.map(({ poi, depth }) => row(poi.id, depth, h('i', { style: { '--c': tones.get(poi.id) } }), poi.name || (poi.type === 'country' ? tr('Pays sans nom') : tr('Continent sans nom')))),
-    row(null, 0, h('i', { class: 'none' }, icon('eraser', 14)), tr('Aucun territoire')))];
+  const chosen = app.territory;
+  const row = (layer, id, mark, name) => h('button', { type: 'button', class: 'swatch', 'aria-pressed': String(chosen.layer === layer && chosen.id === id), onclick: () => app.setUi({ territory: { layer, id } }) }, mark, name);
+  const group = (layer, list, title, unnamed, eraser) => list.length > 0 && h('div', { class: 'swatches single', role: 'group', 'aria-label': title }, h('h3', {}, title),
+    list.map((poi) => row(layer, poi.id, h('i', { style: { '--c': tones.get(poi.id) } }), poi.name || unnamed)),
+    row(layer, null, h('i', { class: 'none' }, icon('eraser', 14)), eraser));
+  const { territoryMode: mode, territorySize } = app.ui, { count } = app.stray;
+  return [
+    segmented(tr('Façon de peindre'), [{ id: 'fill', name: tr('Remplir'), iconName: 'paint-bucket' }, { id: 'brush', name: tr('Pinceau'), iconName: 'brush' }], mode, (territoryMode) => app.setUi({ territoryMode })),
+    mode === 'brush' && segmented(tr('Taille du pinceau'), [...SIZES, { id: 'biome', name: tr('Biome') }], territorySize, (size) => app.setUi({ territorySize: size })),
+    h('div', { class: 'zone-list' },
+      group('continents', continents, tr('Continents'), tr('Continent sans nom'), tr('Retirer du continent')),
+      group('countries', countries, tr('Pays'), tr('Pays sans nom'), tr('Retirer du pays'))),
+    continents.length > 0 && count > 0 && h('p', { class: 'stray' }, plural(count, '{n} case de terre sans continent', '{n} cases de terre sans continent'), button(tr('Voir'), () => app.goToStray(), { kind: 'quiet' })),
+  ].filter(Boolean);
+}
+
+/** Which continents this party has the map of. */
+function atlas(app) {
+  const { continents } = listTerritories(app.world);
+  return h('div', { class: 'atlas', role: 'group', 'aria-label': tr('Carte des continents') }, h('h3', {}, tr('Carte des continents')),
+    toggle(tr('Toutes les terres'), app.campaign.atlas === 'all', (on) => app.shareAtlas(on), tr('En dézoomant, le groupe voit leur silhouette et leurs noms. Sinon, coche celles qu’il connaît.')),
+    continents.length > 0 && h('div', { class: 'zone-list' }, continents.map((poi) =>
+      toggle(poi.name || tr('Continent sans nom'), hasLand(app.campaign, poi.id), (on) => app.shareLand(poi.id, on)))));
 }
 
 const OPTIONS = {
@@ -75,7 +98,7 @@ const OPTIONS = {
       { id: FOG.UNKNOWN, name: tr('Cacher'), iconName: 'eye-off' },
     ], app.ui.fogState, (fogState) => app.setUi({ fogState }), 'stack'),
     segmented(tr('Taille du pinceau'), [...SIZES, { id: 'biome', name: tr('Biome') }], app.ui.fogSize, (fogSize) => app.setUi({ fogSize })),
-    toggle(tr('Carte des continents'), app.campaign.atlas, (on) => app.shareAtlas(on), tr('En dézoomant, le groupe voit la silhouette des terres et leurs noms.')),
+    atlas(app),
   ],
   annotation: (app) => [
     segmented(tr('Type'), KINDS, app.ui.annotationKind, (annotationKind) => app.setUi({ annotationKind })),

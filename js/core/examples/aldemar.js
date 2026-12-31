@@ -4,10 +4,11 @@
  */
 import { CHUNK_CELLS, chunkCell, chunkCenter, chunkKey } from '../chunks.js';
 import { biomeCells, biomeKey, findBiome, findSpot } from '../biomes.js';
+import { assignLand } from '../territories.js';
 import { createCampaign } from '../campaign.js';
 import { hexDisk, hexLine, hexToWorld, worldToHex } from '../hex.js';
-import { NO_TOUCH, createWorld, placeBiome } from '../world.js';
-import { addPoi, annotate, explore, fbm, hash, isLand, know, landNear, paint, run } from './tools.js';
+import { NO_TOUCH, createWorld, placeBiome, terrainAt } from '../world.js';
+import { addPoi, annotate, explore, fbm, hash, isLand, know, landNear, paint, run, spread } from './tools.js';
 import { tr } from '../i18n.js';
 
 /** Land masses: [x, y, radius, strength]. A negative strength carves a gulf. */
@@ -47,6 +48,14 @@ const PEOPLE = [
   [-30, 9, 'npc', 'Maëlle la passeuse', 'Connaît chaque gué du royaume.'], [-26, -4, 'enemy', 'Meute de l’Échine'],
   [62, -12, 'legend', 'Vharn, dragon de cendre', '', true], [-50, 6, 'npc', 'Marchand égaré'], [40, 40, 'enemy', 'Pillards du sel'],
 ];
+
+/** Seats from which the realms spread: [x, y, head start]. The Giants' moor answers to no country. */
+const SEATS = {
+  vael: [[-68, 16, 0], [-16, 26, 0], [6, 34, 8]], orm: [[56, -58, 0], [40, -44, 0]], salt: [[44, 48, 0], [48, 24, 0]],
+  shore: [[94, 2, 0]], giants: [[-10, -48, 0]], north: [[-112, -50, 0]], isle: [[108, 84, 0]],
+};
+/** What it costs a realm to cross a cell of this terrain. Rivers and ranges make the borders. */
+const TOLL = { l: 26, x: 60, t: 7, n: 2.4, v: 5, m: 2, c: 1.5, f: 1.3, j: 1.6 };
 
 const toRidge = (x, y) => Math.min(...RIDGE.slice(1).map(([x1, y1], i) => {
   const [x0, y0] = RIDGE[i];
@@ -111,20 +120,25 @@ export function createAldemar() {
   }
   const label = (x, y, type, name) => ({ x, y, poi: addPoi(world, landNear(world, x, y), type, name) });
   const continents = [label(6, -2, 'continent', 'Aldémar'), label(-112, -56, 'continent', 'Norrhal'), label(108, 84, 'continent', 'Ysmère')];
-  const countries = [label(-56, 4, 'country', 'Royaume de Vael'), label(50, -44, 'country', 'Marches d’Orm'), label(46, 36, 'country', 'Ligue du Sel')];
-  for (const { poi } of countries) poi.continent = continents[0].poi.id;
-  // Each biome goes to the nearest country; beyond that, the free lands answer only to the continent.
-  for (const [key, biome] of Object.entries(world.biomes)) {
-    const [x, y] = hexToWorld(...key.split(',').map(Number));
-    const nearest = (list) => list.map((l) => ({ ...l, d: Math.hypot(l.x - x, l.y - y) + (fbm(x / 16, y / 16, 80) - 0.5) * 14 })).sort((p, q) => p.d - q.d)[0];
-    const home = x < -80 && y < -30 ? continents[1] : x > 82 && y > 60 ? continents[2] : null;
-    const country = nearest(countries);
-    biome.z = (home ?? (country.d < 46 ? country : continents[0])).poi.id;
-  }
+  const countries = [label(-56, 4, 'country', 'Royaume de Vael'), label(50, -44, 'country', 'Marches d’Orm'), label(46, 36, 'country', 'Ligue du Sel'), label(92, 10, 'country', 'Franc-Rivage')];
+  const [main, north, isle] = continents.map((l) => l.poi.id);
+  const [vael, orm, salt, shore] = countries.map((l) => l.poi.id);
+  /** Uneven ground makes a border wind; land near the coast costs more, so that a border settles in a neck of land. */
+  const toll = (q, r) => {
+    const code = terrainAt(world, q, r);
+    if (!isLand(world, q, r) && code !== 'l') return Infinity;
+    const [x, y] = hexToWorld(q, r);
+    return (TOLL[code] ?? 1) * Math.exp((fbm(x / 12, y / 12, 80) - 0.5) * 5) + 40 * Math.max(0, 0.2 - height(x, y));
+  };
+  // Ysmère is surrounded by the sea; Norrhal holds to Aldémar by a neck of land.
+  const owners = { north: [north, null], isle: [isle, null], vael: [main, vael], orm: [main, orm], salt: [main, salt], shore: [main, shore], giants: [main, null] };
+  const ownerAt = spread(Object.entries(SEATS).flatMap(([name, seats]) => seats.map(([x, y, start]) => [...landNear(world, x, y), owners[name], start])), toll);
+  Object.assign(world, assignLand(world, (q, r) => ownerAt(q, r) ?? [main, null]));
   annotate(world, landNear(world, -26, 0), 'note', 'Embuscade prévue ici', '#7c4bb0', { author: 'MJ' });
 
   const at = (x, y) => landNear(world, x, y);
   const first = createCampaign(world, tr('Les Corbeaux gris'));
+  first.atlas = [main]; // of Norrhal and Ysmère, these know nothing: the land north-west is lost in the fog
   explore(first, [at(-44, 18), at(-39, 14), at(-35, 9), at(-32, 6), at(-28, 12), at(-23, 17), at(-19, 23)], 2);
   know(world, first, { Ormeval: 2, Clairgué: 2, 'Maëlle la passeuse': 1 });
   annotate(first, at(-29, 7), 'token', 'Corbeaux', '#d8432f', { sight: 3 });

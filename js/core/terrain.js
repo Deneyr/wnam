@@ -1,7 +1,8 @@
 /**
  * Terrains. `code` is written in the files: never change or reuse it.
  * To add a terrain: one line here (and, if needed, a motif in render/motifs.js).
- * `water`: never counted as land, neither on coasts nor on continents. `about`: extra detail shown to the user.
+ * `water`: never counted as land, neither on coasts nor on continents. `wall`: cannot be crossed.
+ * `about`: extra detail shown to the user.
  */
 import { tr } from './i18n.js';
 
@@ -16,7 +17,7 @@ export const TERRAINS = [
   { code: 'm', name: tr('Marais'), color: '#6f8f72' },
   { code: 'c', name: tr('Collines'), color: '#b3b757' },
   { code: 't', name: tr('Montagne'), color: '#8e8a94' },
-  { code: 'x', name: tr('Pics infranchissables'), color: '#5b6478', about: tr('Trop haut et trop raide : on ne passe pas.') },
+  { code: 'x', name: tr('Pics infranchissables'), color: '#5b6478', wall: true, about: tr('Trop haut et trop raide : on ne passe pas.') },
   { code: 'n', name: tr('Neige'), color: '#e6ecf1' },
   { code: 'd', name: tr('Désert'), color: '#ecc873' },
   { code: 'a', name: tr('Aride'), color: '#cf8f5f', about: tr('Canyons et terre rocheuse.') },
@@ -32,5 +33,10 @@ export const isTerrain = (code) => INDEX.has(code);
 export const terrainByCode = (code) => TERRAINS[terrainIndex(code)];
 export const IS_LAND = TERRAINS.map((t) => !t.water);
 export const HAS_ISLES = TERRAINS.map((t) => Boolean(t.isles));
+/** What a territory meets: it spreads over LAND (lakes included), never over SEA (shallows included). */
+export const GROUND = { SEA: 0, LAND: 1, ISLES: 2, PEAKS: 3 };
+const GROUNDS = TERRAINS.map((t, i) => (t.isles ? GROUND.ISLES : t.wall ? GROUND.PEAKS : isOpenSea(i) ? GROUND.SEA : GROUND.LAND));
+export const groundOf = (code) => GROUNDS[terrainIndex(code)];
+
 /** Open sea: whatever is neither land, nor lake, nor archipelago. */
-export const isOpenSea = (index) => TERRAINS[index].code === SEA || TERRAINS[index].code === 'h';
+export function isOpenSea(index) { return TERRAINS[index].code === SEA || TERRAINS[index].code === 'h'; }

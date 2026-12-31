@@ -2,10 +2,10 @@
 import { MAX_SIGHT, MAX_TEXT } from '../core/annotations.js';
 import { MAX_ICONS } from '../core/custom-icons.js';
 import { cellToChunk } from '../core/chunks.js';
-import { FOG, KNOWN, fogAt, knownLevel } from '../core/campaign.js';
+import { FOG, KNOWN, fogAt, hasLand, knownLevel } from '../core/campaign.js';
 import { CHARACTERS, LABELS, PLACES, isUnknown, poiType } from '../core/poi-types.js';
 import { TERRAINS, terrainByCode } from '../core/terrain.js';
-import { assignTerritory, isContinent, listTerritories } from '../core/territories.js';
+import { LAYERS, isTerritory, listTerritories, zoneAt } from '../core/territories.js';
 import { FileError } from '../core/schema.js';
 import { pickIcons } from '../storage/icon-file.js';
 import { toast } from './dialogs.js';
@@ -60,12 +60,9 @@ function cellPanel(app, { q, r }) {
     return [terrain, note, h('p', { class: 'state' }, icon(fogAt(app.campaign, q, r) ? 'eye' : 'eye-off', 18), FOG_NAMES[fogAt(app.campaign, q, r)]),
       biome?.n && paragraph(tr('Biome : {name}', { name: biome.n })), paragraph(biome?.note), list];
   }
-  if (!biome) return [terrain, note, h('p', { class: 'hint' }, tr('Cette case n’appartient à aucun biome. Tu peux la retoucher avec l’outil Case.')), list];
-  const lands = listTerritories(app.world);
-  return [terrain, note,
-    lands.length > 0 && field(tr('Territoire'), h('select', { onchange: (e) => app.editWorld(tr('Territoire'), assignTerritory(app.world, [key], e.target.value || null)) },
-      h('option', { value: '' }, tr('Aucun')),
-      lands.map(({ poi, depth }) => h('option', { value: poi.id, selected: poi.id === biome.z }, `${depth ? '\u2003' : ''}${poi.name || poiType(poi.type).name}`)))),
+  const zones = territoryRow(app, q, r);
+  if (!biome) return [terrain, note, zones, h('p', { class: 'hint' }, tr('Cette case n’appartient à aucun biome. Tu peux la retoucher avec l’outil Case.')), list];
+  return [terrain, note, zones,
     field(tr('Nom du biome'), text('input', biome?.n ?? '', (n) => app.editBiome(key, { n }), { maxLength: 80, placeholder: tr('Les Marches grises') }), tr('Montré au groupe dès qu’il explore une case du biome.')),
     field(tr('Note du MJ'), text('textarea', biome?.note ?? '', (note) => app.editBiome(key, { note }), { maxLength: 2000, rows: 4 }), tr('Jamais montrée aux joueurs.')),
     h('span', {}, button(tr('Déplacer ce biome'), () => app.carryBiome(key), { iconName: 'hexagon' })),
@@ -83,7 +80,7 @@ function poiPanel(app, poi) {
       field(tr('Nom'), text('input', poi.name, (name) => app.editPoi(poi = current(app, 'poi', poi), { name }), { maxLength: 80 })),
       field(tr('Type'), h('select', { onchange: (e) => app.editPoi(poi = current(app, 'poi', poi), { type: e.target.value }) },
         typeOptions(type.label ? LABELS : type.mobile ? CHARACTERS : PLACES, poi))),
-      poi.type === 'country' && continentField(app, poi),
+      isTerritory(poi) && h('span', {}, button(tr('Peindre son territoire'), () => app.drawTerritory(poi), { iconName: 'flag' })),
       !type.label && iconField(app, poi, type),
       !type.label && field(tr('Visible jusqu’au zoom'), h('select', { onchange: (e) => app.editPoi(poi = current(app, 'poi', poi), { rank: Number(e.target.value) || undefined }) },
         h('option', { value: '' }, tr('Par défaut ({zoom})', { zoom: ZOOMS[type.rank] })),
@@ -101,17 +98,20 @@ function poiPanel(app, poi) {
   return [poi.name || type.name,
     h('p', { class: 'state' }, icon(poi.hidden ? 'eye-off' : 'eye', 18), poi.hidden ? tr(type.label ? tr('Le groupe ne voit pas ce nom') : type.mobile ? tr('Le groupe ne voit pas ce personnage') : tr('Le groupe ne voit pas ce lieu')) : tr(type.label ? tr('Le groupe voit ce nom') : type.mobile ? tr('Le groupe voit ce personnage') : tr('Le groupe voit ce lieu'))),
     !type.label && knowledge(app, poi),
+    poi.type === 'continent' && toggle(tr('Carte de ce continent'), hasLand(app.campaign, poi.id), (on) => app.shareLand(poi.id, on), tr('Sa silhouette, que le groupe voit en dézoomant. Explorer ne la donne pas.')),
     visibility(app, poi, type),
     type.mobile && h('p', { class: 'hint' }, tr('Glisse ce personnage pour le déplacer. Sa position ne change que pour {name}.', { name: app.campaign.name })),
     type.mobile && app.campaign.moved[poi.id] && button(tr('Remettre à sa position du monde'), () => app.moveCharacter(poi.id)),
     paragraph(poi.desc), poi.note && field(tr('Note du MJ'), h('div', { class: 'prose' }, poi.note))];
 }
 
-function continentField(app, poi) {
-  const continents = listTerritories(app.world).map((t) => t.poi).filter(isContinent);
-  return field(tr('Continent'), h('select', { onchange: (e) => app.editPoi(current(app, 'poi', poi), { continent: e.target.value || undefined }) },
-    h('option', { value: '' }, continents.length ? tr('Aucun') : tr('Aucun dans ce monde')),
-    continents.map((c) => h('option', { value: c.id, selected: c.id === poi.continent }, c.name || tr('Continent sans nom')))), tr('Ses biomes se choisissent avec l’outil Territoire.'));
+/** Continent and country of a cell, with a way to change them. Nothing in a world without territories. */
+function territoryRow(app, q, r) {
+  const all = listTerritories(app.world);
+  if (!all.continents.length && !all.countries.length) return null;
+  const names = LAYERS.map((layer) => app.world.pois[zoneAt(app.world, layer, q, r)]).filter(Boolean).map((p) => p.name || poiType(p.type).name);
+  return h('div', { class: 'field' }, h('strong', {}, tr('Territoire')), h('p', {}, names.join(' › ') || tr('Aucun')),
+    h('span', {}, button(tr('Changer les territoires'), () => app.drawTerritory(), { iconName: 'flag' })));
 }
 
 /** The type's icon, or one of those imported into this world. */
@@ -148,7 +148,7 @@ function visibility(app, poi, type) {
   const choice = app.campaign.revealed[poi.id];
   const auto = poi.secret ? tr('Lieu secret : caché tant que tu ne choisis pas « Montré ».')
     : type.mobile ? (app.groupPawn ? tr('Visible tant qu’il est à portée d’exploration du groupe, sur une case explorée.') : tr('Visible sur une case explorée. Avec un pion du groupe sur la carte, seulement à sa portée.'))
-    : type.atlas ? tr('Suit la carte des continents du groupe.') : tr('Apparaît quand le groupe explore sa case.');
+    : poi.type === 'continent' ? tr('Connu avec la carte de ce continent.') : type.atlas ? tr('Connu avec la carte d’un continent où il s’étend.') : tr('Apparaît quand le groupe explore sa case.');
   const hints = { auto, shown: type.mobile ? tr('Visible où qu’il aille, même loin du groupe.') : tr('Visible même dans la brume, comme une rumeur.'), kept: type.mobile ? tr('Caché même sous les yeux du groupe. À toi de le lever.') : tr('Caché même si le groupe explore sa case. À toi de le lever.') };
   const now = choice === undefined ? 'auto' : choice ? 'shown' : 'kept';
   return h('div', { class: 'field' }, h('strong', {}, tr('Quand le voit-il ?')),

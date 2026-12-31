@@ -2,7 +2,7 @@
  * Conductor of the rendering: three stacked canvases (terrain, fog, marks),
  * redrawn only when necessary.
  */
-import { CHUNK_CELLS, OFFSETS, chunkCell, chunkCenter } from '../core/chunks.js';
+import { CHUNK_CELLS, chunkCell, chunkCenter } from '../core/chunks.js';
 import { BIOME_CORNERS, biomeCells } from '../core/biomes.js';
 import { CORNERS, DIRS, hexToWorld } from '../core/hex.js';
 import { Camera } from './camera.js';
@@ -12,6 +12,7 @@ import { FOG_CELL_SCALE, FogLayer } from './layer-fog.js';
 import { iconImage } from './icon-image.js';
 import { drawBiomes, drawBorders, drawCells, drawCoast, drawLand } from './layer-map.js';
 import { drawMarks } from './layer-marks.js';
+import { ZoneLayer } from './layer-zones.js';
 import { currentLevel, levelWeights } from './lod.js';
 import { visibleChunks } from './visible.js';
 import { tr } from '../core/i18n.js';
@@ -24,12 +25,12 @@ export class Renderer {
   camera = new Camera();
   /** Set by the application. */
   brush = null; selection = null; selectedBiome = null; proposal = null; dragging = null; showGrid = true;
-  /** Territory tool: Map territory → colour, to tint the biomes; null otherwise. focus: see drawMarks. */
-  zoneTones = null; focus = {};
+  /** Territory tool: { tones: Map territory → colour, active: layer being painted }; null otherwise. focus: see drawMarks. */
+  zones = null; focus = {};
   stats = { level: 0, count: 0, unit: 'cases', ms: 0 };
   onFrame = () => {};
 
-  #map; #fog; #marks; #scene = null; #fogLayer = new FogLayer(); #contours = new ContourCache();
+  #map; #fog; #marks; #scene = null; #fogLayer = new FogLayer(); #contours = new ContourCache(); #zoneLayer = new ZoneLayer();
   #dirty = { map: true, fog: true, marks: true };
   #effects = []; #hits = []; #frame = 0; #timer = 0; #dpr = 1;
   #still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -226,8 +227,8 @@ export class Renderer {
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, 0, 0);
     ctx.clearRect(0, 0, camera.width, camera.height);
     const atlas = scene.atlas();
-    if (atlas && weights.continents > 0) drawAtlas(ctx, { atlas, camera, contours: contours(), alpha: weights.continents, ratio: this.#dpr });
-    if (this.zoneTones) this.#drawZones(ctx, scene.biomes(around()));
+    if (atlas && weights.continents > 0) drawAtlas(ctx, { atlas, cuts: scene.cuts(), camera, contours: contours(), alpha: weights.continents, ratio: this.#dpr });
+    if (this.zones) this.#zoneLayer.draw(ctx, { ...this.zones, scene, camera, visible: around, contours, ratio: this.#dpr });
     if (this.selectedBiome && level < 2) this.#outlineBiome(ctx, this.selectedBiome);
     if (this.selection && level < 2) this.#outline(ctx, [this.selection], '#ffffff', 3);
     // Same colours for what is offered and for the token's preview: both at once would blend together.
@@ -237,19 +238,6 @@ export class Renderer {
     this.#hits = drawMarks(ctx, { scene, camera, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus,
       imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
     for (const e of this.#effects) this.#drawEffect(ctx, e, (now - e.t0) / e.life);
-  }
-
-  /** Tints each biome according to its territory, with its true shape when close enough. */
-  #drawZones(ctx, biomes) {
-    ctx.globalAlpha = 0.72;
-    for (const { x, y, zone } of biomes) {
-      const tone = this.zoneTones.get(zone);
-      if (!tone) continue;
-      if (this.camera.s < 12) this.#polygon(ctx, x, y, BIOME_CORNERS, 1);
-      else { ctx.beginPath(); for (const cell of OFFSETS) { const [dx, dy] = hexToWorld(...cell); this.#polygon(ctx, x + dx, y + dy, CORNERS, 1, true); } }
-      ctx.fillStyle = tone; ctx.fill();
-    }
-    ctx.globalAlpha = 1;
   }
 
   /** Ranges of the party token, or cells the GM can reveal in one go: amber = exploration, white = terrain only. */

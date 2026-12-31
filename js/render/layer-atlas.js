@@ -2,13 +2,16 @@
 import { ATLAS_UNIT } from '../core/atlas.js';
 
 const paths = new WeakMap();
-function pathOf(atlas) {
+/** Width (world units) and strength of each stroke that erases the land around a cut, from the faintest to the heart. */
+const FADE = [[18, 0.22], [15, 0.25], [12, 0.3], [9, 0.4], [6, 0.6], [3.5, 1]];
+
+function pathOf(atlas, open = false) {
   if (!paths.has(atlas)) {
     const path = new Path2D();
     for (const p of Object.values(atlas)) {
       path.moveTo(p[0] / ATLAS_UNIT, p[1] / ATLAS_UNIT);
       for (let i = 2; i < p.length; i += 2) path.lineTo(p[i] / ATLAS_UNIT, p[i + 1] / ATLAS_UNIT);
-      path.closePath();
+      if (!open) path.closePath();
     }
     paths.set(atlas, path);
   }
@@ -16,7 +19,7 @@ function pathOf(atlas) {
 }
 
 /** ctx: the marks canvas, still empty. */
-export function drawAtlas(ctx, { atlas, camera, contours, alpha, ratio }) {
+export function drawAtlas(ctx, { atlas, cuts, camera, contours, alpha, ratio }) {
   const [ox, oy] = camera.toScreen(0, 0);
   const k = camera.s * ratio;
   const path = pathOf(atlas);
@@ -30,6 +33,9 @@ export function drawAtlas(ctx, { atlas, camera, contours, alpha, ratio }) {
   ctx.fillStyle = '#efe9d6'; ctx.fill(path, 'evenodd');
   ctx.strokeStyle = '#5d7482'; ctx.lineWidth = 1.6 / camera.s; ctx.stroke(path);
   ctx.globalCompositeOperation = 'destination-out';
+  ctx.lineCap = 'round';
+  const lost = pathOf(cuts, true);
+  for (const [width, strength] of FADE) { ctx.globalAlpha = strength; ctx.lineWidth = width; ctx.stroke(lost); }
   ctx.globalAlpha = 1;
   ctx.fill(contours.knownPath, 'evenodd');
   ctx.restore();

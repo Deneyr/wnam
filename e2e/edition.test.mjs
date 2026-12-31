@@ -141,20 +141,20 @@ test('glisser le pion du groupe : ses deux portées ont chacune leur couleur', a
 test('carte des continents : réglage gardé pour chaque groupe après rechargement', async () => {
   const p = await newPage();
   await openDemo(p);
-  const box = '.toggle:has-text("Carte des continents")';
+  const box = '.toggle:has-text("Toutes les terres")', main = '.atlas .toggle:has-text("Aldémar") input';
   await p.click('.topbar >> text=Campagne'); await p.keyboard.press('f');
   const first = await p.inputValue('.group select');
   await p.click(box); await settle(p);
   await p.reload(); await p.waitForSelector('.rail .tool');
   await p.click('.topbar >> text=Campagne'); await p.keyboard.press('f');
   await p.selectOption('.group select', first); await settle(p, 300);
-  assert.equal(await p.isChecked(`${box} input`), false);
+  assert.deepEqual([await p.isChecked(`${box} input`), await p.isChecked(main)], [false, false]);
   await p.selectOption('.group select', { index: 1 }); await settle(p, 300);
-  assert.equal(await p.isChecked(`${box} input`), true);
+  assert.deepEqual([await p.isChecked(`${box} input`), await p.isChecked(main)], [false, true]); // this one has the map of Aldémar alone
   noErrors(p);
 });
 
-/** Paints two neighbouring biomes, names a continent and a country, then gives the first biome to the country and the other to the continent. */
+/** Paints two neighbouring biomes, names a continent and a country, fills the land with the continent, then paints the first biome with the country. */
 async function realm(p) {
   await newWorld(p);
   await p.keyboard.press('b');
@@ -166,8 +166,10 @@ async function realm(p) {
     await p.keyboard.type(name); await p.keyboard.press('Escape');
   }
   await p.keyboard.press('t');
-  await p.click('.options .swatch:has-text("Vael")'); await p.mouse.click(...await cell(p, 1, 1));
   await p.click('.options .swatch:has-text("Aldémar")'); await p.mouse.click(...await cell(p, 8, -3));
+  await p.click('.options .swatch:has-text("Vael")');
+  await p.click('.options button:has-text("Pinceau")'); await p.click('.options [aria-label="Taille du pinceau"] button:has-text("Biome")');
+  await p.mouse.click(...await cell(p, 1, 1));
   await settle(p);
 }
 
@@ -176,16 +178,88 @@ test('territoires : peindre, lire l’encart, et ne rien apprendre à un groupe 
   await realm(p);
   const w = await world(p);
   const id = (name) => Object.values(w.pois).find((x) => x.name === name).id;
-  assert.deepEqual([w.biomes['0,0'].z, w.biomes['7,-3'].z, w.pois[id('Vael')].continent], [id('Vael'), id('Aldémar'), id('Aldémar')]);
+  const cells = (layer, name) => Object.values(w[layer]).reduce((n, { ids, cells: c }) => n + [...c].filter((x) => ids[Number(x) - 1] === id(name)).length, 0);
+  assert.deepEqual([cells('continents', 'Aldémar'), cells('countries', 'Vael')], [74, 37]);
   assert.match(await p.textContent('.place'), /Aldémar›Vael/);
   await newGroup(p);
   await p.keyboard.press('g'); await p.mouse.click(...await cell(p, 0, 0)); await p.keyboard.press('Enter');
   await p.click('text=Vue du groupe'); await settle(p, 300);
   assert.match(await p.textContent('.place'), /Aldémar›Vael/);
-  await p.keyboard.press('f'); await p.click('.toggle:has-text("Carte des continents")'); await settle(p, 300);
+  await p.keyboard.press('f'); await p.click('.toggle:has-text("Toutes les terres")'); await settle(p, 300);
   assert.equal(await p.textContent('.place'), 'Terre inconnue');
   await p.click('.steps button:nth-child(2)'); await settle(p, 900);
   assert.equal(await p.isHidden('.place'), true);
+  noErrors(p);
+});
+
+test('territoires à la case : terre orpheline signalée, remplissage en une étape, clic en mer expliqué', async () => {
+  const p = await newPage();
+  await realm(p);
+  const zones = async () => { const w = await world(p); return JSON.stringify([w.continents, w.countries]); };
+  assert.equal(await p.locator('.stray').count(), 0);
+  // An island at sea: no neighbour to join, hence reported.
+  await p.keyboard.press('c'); await p.click('.swatch:has-text("Plaine")'); await p.mouse.click(...await cell(p, -6, 5)); await settle(p);
+  await p.keyboard.press('t');
+  await p.waitForSelector('.stray:has-text("1 case de terre sans continent")');
+  await p.click('.stray button'); await settle(p, 900); // the island is now at the centre of the screen
+  await p.click('.options button:has-text("Remplir")'); await p.click('.options .swatch:has-text("Aldémar")');
+  const before = await zones();
+  await p.mouse.click(...await cell(p, 0, 0)); await settle(p);
+  await p.waitForSelector('.stray', { state: 'detached' });
+  const after = await zones();
+  assert.notEqual(after, before);
+  await p.mouse.click(...await cell(p, -2, 0)); await p.waitForSelector('text=rien à remplir en mer');
+  await p.keyboard.press('Control+z'); await settle(p);
+  assert.equal(await zones(), before);
+  // From the panel of a cell, straight to the tool.
+  await p.keyboard.press('v'); await p.mouse.click(...await cell(p, 0, 0)); await settle(p);
+  await p.click('.inspector button:has-text("Changer les territoires")');
+  assert.equal(await p.textContent('.options h2'), 'Territoire');
+  noErrors(p);
+});
+
+test('outil Territoire : glisser déplace la carte, sauf au pinceau sur une terre', async () => {
+  const p = await newPage();
+  await realm(p); // leaves the brush in hand
+  const painted = async () => { const w = await world(p); return JSON.stringify([w.continents, w.countries]); };
+  const before = await painted();
+  const print = () => p.evaluate(() => { const c = document.querySelector('#map canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 404) h = (h * 31 + d[i]) | 0; return h; });
+  let image = await print();
+  const slid = async () => { const now = await print(), moved = now !== image; image = now; return moved; };
+  await drag(p, await cell(p, -9, 9), [0, -40]); // from the sea
+  assert.deepEqual([await slid(), await painted()], [true, before]);
+  await p.click('.options button:has-text("Remplir")');
+  const [x, y] = await cell(p, 8, -3);
+  await drag(p, [x, y - 40], [60, 40]); // from the land, but filling only takes a click
+  assert.deepEqual([await slid(), await painted()], [true, before]);
+  await p.click('.options button:has-text("Pinceau")'); await p.click('.options [aria-label="Taille du pinceau"] button:has-text("1 case")');
+  await drag(p, [x + 60, y], [33, 0]);
+  assert.notEqual(await painted(), before);
+  noErrors(p);
+});
+
+test('continents cachés : cochés un par un, et proposés au MJ quand le groupe y met le pied', async () => {
+  const p = await newPage();
+  await realm(p); await newGroup(p);
+  await p.keyboard.press('f');
+  const land = '.atlas .toggle:has-text("Aldémar") input', all = '.atlas .toggle:has-text("Toutes les terres") input';
+  const atlas = async () => (await campaign(p)).atlas;
+  assert.equal(await p.isChecked(land), true);
+  await p.click(land); await settle(p);
+  assert.deepEqual([await atlas(), await p.isChecked(all)], [[], false]);
+  await p.keyboard.press('g'); await p.mouse.click(...await cell(p, 0, 0)); await p.keyboard.press('Enter');
+  await p.waitForSelector('.reveal:has-text("Les Loups explore Aldémar")');
+  await p.click('.reveal button:has-text("Pas maintenant")'); await settle(p);
+  assert.equal(await p.isHidden('.reveal'), true);
+  await p.mouse.click(...await cell(p, 3, 0)); await p.keyboard.press('Enter'); await settle(p); // already asked: no nagging
+  assert.equal(await p.isHidden('.reveal'), true);
+  for (let i = 0; i < 4; i++) await p.keyboard.press('Control+z');
+  await settle(p);
+  await p.keyboard.press('g'); await p.mouse.click(...await cell(p, 0, 0)); await p.keyboard.press('Enter');
+  await p.click('.reveal button:has-text("Donner la carte")'); await settle(p);
+  assert.equal((await atlas()).length, 1);
+  await p.keyboard.press('f');
+  assert.deepEqual([await p.isChecked(land), await p.isChecked(all)], [true, false]);
   noErrors(p);
 });
 

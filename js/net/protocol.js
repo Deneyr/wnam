@@ -4,7 +4,7 @@
  *  GM → player : welcome { v, view, you } · patch { patch } · peers { list } · ping { q, r, by, color } · alive
  *                refused { reason } · bye
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 7;
 export const HEARTBEAT_MS = 10000;
 export const SILENCE_MS = 70000;
 export const MAX_MESSAGE = 20000; // largest size accepted from a player, in characters

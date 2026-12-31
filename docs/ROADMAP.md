@@ -8,17 +8,13 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 - [ ] **Dossier de sauvegarde avec un vrai dossier**, y compris synchronisé dans le cloud.
 - [ ] **Firefox et Safari**, côté joueur au moins, puis un vrai téléphone.
 
-## 1.5 : la découverte du monde
+## 1.8 : la suite de la découverte
 
-- [ ] **Donner les continents un par un.** Aujourd'hui, la carte des continents est tout ou rien. Un groupe échoué sur une plage devrait pouvoir découvrir son île sans apprendre que le reste du monde existe.
-  - Remplacer le booléen `campaign.atlas` par « tout », « rien » ou une liste de continents. C'est un changement de sens : version 3 du format campagne et migration.
-  - Difficulté : identifier une terre de façon stable quand le MJ la retouche. Piste : la désigner par son continent, que les biomes connaissent depuis la 1.4 (`core/territories.js`), plutôt que par son contour.
-  - Interface : la liste des continents dans l'outil Brouillard, et « Donner la carte de ce continent » dans le panneau de son nom.
 - [ ] **Frontières sur la carte des continents.** Depuis la 1.4, un groupe ne voit une frontière qu'entre des cases qu'il connaît, même s'il a la carte. À trancher : la carte devrait-elle aussi les montrer ?
 - [ ] **Terrains infranchissables.** « Archipel » et « Pics infranchissables » sont indicatifs : le site n'empêche pas d'y poser le pion. À relier à la mesure de distance, si elle se fait.
 - [ ] **Trajet du pion.** Écarté pour l'instant. Si le besoin revient : proposer aussi les cases traversées, en option par pion, avec `hexLine()`.
 
-## 1.6 : le confort en partie
+## 1.9 : le confort en partie
 
 - [ ] **Gérer la room** : exclure un joueur, la verrouiller, choisir qui peut annoter.
 - [ ] **Encadrer le pion du groupe.** Un joueur le déplace librement : choix assumé pour l'instant (31 décembre 2026), à revoir si une table en abuse.
@@ -43,7 +39,7 @@ Le site reste statique ; seules les rooms passent par un serveur. La room survit
 ## Technique
 
 - [ ] **Halos de côte** : le poste le plus lourd aux zooms Biomes et Continents depuis la 1.2. Mesurer avec `npm run perf` sur une machine avec carte graphique avant d'optimiser.
-- [ ] **Nettoyer les références mortes** des campagnes quand un lieu est supprimé (`revealed`, `known`, `moved`).
+- [ ] **Nettoyer les références mortes** des campagnes quand un lieu est supprimé (`revealed`, `known`, `moved`, `atlas`).
 - [ ] **Revalider côté joueur** les données reçues de l'hôte.
 - [ ] **`app/gm-app.js` et `render/renderer.js`** sont les deux plus gros fichiers. Sortir la room du premier et les effets du second à la prochaine évolution qui les touche.
 - [ ] **Accessibilité** : la carte se déplace au clavier, mais on ne peut pas y choisir une case sans souris.

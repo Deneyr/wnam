@@ -3,6 +3,7 @@
  * A tool may define:
  *   brush(app, q, r)          preview under the cursor: { cells } or { biome }, plus color; or a token's ranges, { explore, glimpse }
  *   paint(app, cells, stroke, event, gesture) called continuously; stroke identifies the gesture, gesture keeps its state
+ *   grips(app, q, r)          optional: does paint have anything to do from this cell? If not, dragging moves the map
  *   click(app, q, r)          called on a plain click
  * help speaks to the GM (French "tu"); a tool for players also has playerHelp (French "vous").
  */
@@ -12,9 +13,9 @@ import { FOG, pawnReach, setFog } from '../core/campaign.js';
 import { hexDisk, hexToWorld } from '../core/hex.js';
 import { randomId } from '../core/ids.js';
 import { poiType } from '../core/poi-types.js';
-import { SEA, terrainByCode } from '../core/terrain.js';
-import { assignTerritory, continentAt } from '../core/territories.js';
-import { createPoi, paintCells, placeBiome, putPoi, recolorBiome, removeBiome } from '../core/world.js';
+import { GROUND, SEA, groundOf, terrainByCode } from '../core/terrain.js';
+import { fillTerritory, paintTerritory } from '../core/territories.js';
+import { createPoi, paintCells, placeBiome, putPoi, recolorBiome, removeBiome, terrainAt } from '../core/world.js';
 import { tr } from '../core/i18n.js';
 
 const unique = (pairs) => [...new Map(pairs.map((p) => [p.join(), p])).values()];
@@ -23,7 +24,10 @@ const biomeAround = (app, q, r) => { const here = app.biomeAt(q, r); return here
 /** Placing sea amounts to erasing. */
 const biomeTerrain = (app) => (app.ui.terrain === SEA ? null : app.ui.terrain);
 const BLOCKED = '#c8372d';
-const under = (cells, size) => unique(cells.flatMap(([q, r]) => hexDisk(q, r, size)));
+/** Cells under the brush. size: a radius, or 'biome'. */
+const under = (app, cells, size) => (size === 'biome' ? unique(unique(cells.map((c) => biomeAround(app, ...c))).flatMap((c) => biomeCells(...c)))
+  : unique(cells.flatMap(([q, r]) => hexDisk(q, r, size))));
+const brushOf = (app, q, r, size, color) => (size === 'biome' ? { biome: biomeAround(app, q, r), color } : { cells: hexDisk(q, r, size), color });
 
 /** A tool that places a point of interest of the type chosen in ui[option]. */
 const placing = ({ option, ...tool }) => ({
@@ -101,7 +105,7 @@ export const TOOLS = {
     help: tr('Retouche case par case pour dessiner une côte, un lac ou une crique. « Terrain du biome » annule la retouche.'),
     brush: (app, q, r) => ({ cells: hexDisk(q, r, app.ui.size), color: colorOf(app.ui.terrain) }),
     paint(app, cells, stroke) {
-      const list = under(cells, app.ui.size);
+      const list = under(app, cells, app.ui.size);
       if (app.editWorld(tr('Cases'), paintCells(app.world, list, app.ui.terrain), stroke) && list.length < 30) {
         for (const [q, r] of list) app.renderer.effect('cell', ...hexToWorld(q, r));
       }
@@ -121,33 +125,37 @@ export const TOOLS = {
     brush: (app, q, r) => ({ cells: [[q, r]], color: '#ffffff' }),
     click(app, q, r) {
       const poi = createPoi(q, r, app.ui.labelType);
-      const continent = poi.type === 'country' && continentAt(app.world, q, r);
-      if (continent) poi.continent = continent;
       app.editWorld(tr('Nom'), putPoi(poi));
       app.select({ kind: 'poi', id: poi.id, fresh: true });
     },
   },
   territory: {
     name: tr('Territoire'), key: 'T', icon: 'flag', cursor: 'crosshair',
-    help: tr('Choisis un pays ou un continent, puis peins les biomes qui en font partie. Un pays suit son continent : ne peins le continent que là où il n’y a pas de pays.'),
+    help: tr('Une case a un continent et un pays, chacun sa couleur. « Remplir » s’arrête à la mer, aux hauts-fonds, aux archipels et aux pics infranchissables. Pour découper un pays, trace sa frontière au pinceau, puis remplis l’intérieur. Glisse pour te déplacer ; avec le pinceau, pars de la mer ou utilise le clic droit.'),
     brush(app, q, r) {
-      const here = app.biomeAt(q, r);
-      return here ? { biome: [here.q, here.r], color: app.territoryTone(app.territory) } : { cells: [[q, r]], color: '#ffffff' };
+      const fill = app.ui.territoryMode === 'fill';
+      return brushOf(app, q, r, fill ? 0 : app.ui.territorySize, app.territoryTone());
     },
+    // Filling takes a click, so dragging is free to move the map. So it is with the brush, from the sea: nothing to paint there.
+    grips: (app, q, r) => Boolean(app.territory) && app.ui.territoryMode === 'brush' && under(app, [[q, r]], app.ui.territorySize).some((c) => groundOf(terrainAt(app.world, ...c)) !== GROUND.SEA),
     paint(app, cells, stroke) {
-      if (app.territory === undefined) return;
-      const keys = [...new Set(cells.map((c) => app.biomeAt(...c)?.key).filter(Boolean))];
-      app.editWorld(tr('Territoire'), assignTerritory(app.world, keys, app.territory), stroke);
+      const { layer, id } = app.territory;
+      app.editWorld(tr('Territoire'), paintTerritory(app.world, layer, under(app, cells, app.ui.territorySize), id), stroke);
+    },
+    click(app, q, r) {
+      const { layer, id } = app.territory ?? {};
+      if (!layer || app.ui.territoryMode === 'brush') return;
+      const ops = fillTerritory(app.world, layer, q, r, id);
+      if (ops) app.editWorld(tr('Remplissage'), ops);
+      else app.notify(tr('Clique sur une terre : il n’y a rien à remplir en mer.'));
     },
   },
   fog: {
     name: tr('Brouillard'), key: 'F', icon: 'cloud-fog', cursor: 'crosshair',
     help: tr('Peins ce que le groupe connaît. « Terrain seul » montre les cases sans les lieux. Maintiens Alt pour cacher.'),
-    brush: (app, q, r) => (app.ui.fogSize === 'biome'
-      ? { biome: biomeAround(app, q, r), color: '#ffffff' }
-      : { cells: hexDisk(q, r, app.ui.fogSize), color: '#ffffff' }),
+    brush: (app, q, r) => brushOf(app, q, r, app.ui.fogSize, '#ffffff'),
     paint(app, cells, stroke, event) {
-      const list = app.ui.fogSize === 'biome' ? unique(unique(cells.map((c) => biomeAround(app, ...c))).flatMap((c) => biomeCells(...c))) : under(cells, app.ui.fogSize);
+      const list = under(app, cells, app.ui.fogSize);
       app.editCampaign(tr('Brouillard'), setFog(app.campaign, list, event.altKey ? FOG.UNKNOWN : app.ui.fogState), stroke);
     },
   },

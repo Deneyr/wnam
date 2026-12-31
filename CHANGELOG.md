@@ -1,5 +1,24 @@
 # Journal des versions
 
+## 1.7.0 (31 décembre 2026)
+
+- **Continents cachés.** La carte des continents se donne à chaque groupe continent par continent, dans l'outil Brouillard ou dans le panneau du nom. Un groupe ignore jusqu'à l'existence des autres.
+- Si un continent connu touche par la terre un continent caché, la carte se perd dans la brume au lieu de montrer un rivage.
+- Explorer un continent caché ne donne pas sa carte : le site propose au MJ de la donner, une seule fois.
+- Un pays à cheval sur un continent connu et un continent caché est nommé sur la partie connue.
+- **Outil Territoire** : glisser déplace de nouveau la carte. Au pinceau, il faut partir de la mer ou utiliser le clic droit.
+- **Exemple Aldémar** : les frontières suivent les fleuves et les montagnes, et un quatrième pays occupe la côte est. Un de ses groupes ne connaît qu'un continent. Les mondes déjà créés ne changent pas.
+- Format campagne version 3 et protocole des rooms version 7 : le MJ et les joueurs doivent recharger la page.
+
+## 1.6.0 (31 décembre 2026)
+
+- **Territoires à la case.** Chaque case a un continent et un pays, indépendants : un pays peut couvrir deux continents.
+- **Remplir** : un clic donne toute une terre à un continent ou à un pays, jusqu'à la mer, aux hauts-fonds, aux archipels et aux pics infranchissables. Le pinceau va d'une case à un biome entier.
+- **Deux couleurs par case** dans l'outil Territoire, une pour le continent, une pour le pays.
+- Une terre ajoutée contre un continent le rejoint toute seule. Celles qui n'en ont pas sont comptées, avec un bouton pour y aller.
+- Les mondes existants sont convertis à l'ouverture, sans perte. Le continent d'un pays ne se choisit plus dans son panneau : ce sont ses cases qui le disent.
+- Format monde version 4 et protocole des rooms version 6 : le MJ et les joueurs doivent recharger la page.
+
 ## 1.5.1 (31 décembre 2026)
 
 - La langue se change avec un bouton à part, au drapeau de la langue en cours : dans le bandeau, à l'accueil et à l'entrée d'une room.

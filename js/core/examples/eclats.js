@@ -5,6 +5,7 @@
 import { fits } from '../biomes.js';
 import { createCampaign } from '../campaign.js';
 import { DIRS, hexDisk, hexDistance, hexLine, worldToHex } from '../hex.js';
+import { assignLand } from '../territories.js';
 import { createWorld, placeBiome } from '../world.js';
 import { addPoi, annotate, explore, hash, isLand, know, paint, run } from './tools.js';
 import { tr } from '../i18n.js';
@@ -97,16 +98,16 @@ export function createEclats() {
   // One country per arm; the Eye, in the middle, belongs to none.
   const lands = [['Bras de Feu', 'vdcpa'], ['Bras Vert', 'jfmp'], ['Bras Pâle', 'ntrx']].map(([name, terrains], k) => {
     const poi = label(Math.cos(angleOf(k, edge)) * edge * 0.72, Math.sin(angleOf(k, edge)) * edge * 0.72, 'country', name);
-    poi.continent = whole.id;
     return { poi, terrains };
   });
-  for (const [key, biome] of Object.entries(world.biomes)) biome.z = key === place.get('L’Œil').join() ? whole.id : lands[armOf.get(key)].poi.id;
+  const armAt = (q, r) => armOf.get(centres.reduce((best, c) => (hexDistance(q - c[0], r - c[1]) < hexDistance(q - best[0], r - best[1]) ? c : best)).join());
+  Object.assign(world, assignLand(world, (q, r) => [whole.id, lands[armAt(q, r)]?.poi.id ?? null]));
   annotate(world, place.get('Haleine').map((v, i) => v + (i ? -2 : 1)), 'note', 'Le navire pirate arrive au 3e jour', '#7c4bb0', { author: 'MJ' });
 
   // Castaways, without the continent map: they know nothing of the rest of the world.
   const [q, r] = place.get('Liane-Perdue');
   const lost = createCampaign(world, tr('Les Naufragés'));
-  lost.atlas = false;
+  lost.atlas = [];
   explore(lost, [[q - 2, r + 2], [q - 1, r + 1]], 1);
   annotate(lost, [q - 2, r + 2], 'token', 'Naufragés', '#e08a1e', { sight: 1, glimpse: 2 });
   annotate(lost, [q - 1, r + 1], 'note', 'Notre épave', '#2276b8');

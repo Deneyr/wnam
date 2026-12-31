@@ -7,7 +7,8 @@ export class BaseApp {
   ui = {
     tool: 'select', terrain: 'p', size: 0, poiType: 'city', characterType: 'npc', labelType: 'continent',
     annotationKind: 'note', color: ANNOTATION_COLORS[0], fogState: FOG.EXPLORED, fogSize: 1,
-    territory: undefined, // an id, null to detach, undefined while nothing has been chosen
+    territory: null, // { layer, id }: what the Territory tool paints; id null to erase that layer
+    territoryMode: 'fill', territorySize: 0, // 'fill' | 'brush'; 0, 1, 2 or 'biome'
   };
   selection = null;
   spaceHeld = false;

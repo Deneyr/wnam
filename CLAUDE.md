@@ -59,7 +59,7 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 - **Terrain** : une ligne dans `core/terrain.js` (nouveau `code` d'une lettre minuscule), un motif facultatif dans `render/motifs.js`. Augmenter aussi la version du monde et `PROTOCOL_VERSION` : une page plus ancienne effacerait un code qu'elle ne connaît pas.
 - **Type de lieu ou de personnage** : une ligne dans `core/poi-types.js` (`mobile: true` pour un personnage).
 - **Outil** : une entrée dans `app/tools.js`, citée dans `TOOLSETS` ; ses options dans `ui/toolbar.js`.
-- **Référence d'un pion à un autre** (`biome.z`, `poi.continent`, `poi.icon`) : la supprimer dans la même transaction que sa cible, et la vérifier dans `core/schema.js`.
+- **Référence à un pion ou à une icône** (`continents`, `countries`, `poi.icon`) : la supprimer dans la même transaction que sa cible, et la vérifier dans `core/schema.js`.
 - **Réglage par groupe** : champ dans `core/campaign.js`, nettoyage dans `core/schema.js`, effet dans `core/projection.js`, test.
 - **Langue** : un catalogue dans `js/core/locales/`, son entrée dans `core/i18n.js`, son code dans `js/lang.js`, son drapeau dans `assets/flags/`, son message de secours dans `index.html` et `css/layout.css`.
 
@@ -70,7 +70,8 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 - Une source réseau de plus = l'ajouter à la balise CSP d'`index.html`.
 - `renderer.scene.pois()` renvoie des copies décorées (`hidden`, `withheld`, `known`, position du groupe) : retirer ces champs avant d'enregistrer, comme `editPoi`.
 - L'inspecteur n'est pas reconstruit pendant une saisie ; ses gestionnaires relisent l'élément avec `current()`.
-- La vue du MJ en « Vue du groupe » utilise la même scène que les joueurs : ne pas y ajouter d'information réservée.
+- Une transaction qui change le terrain passe par `editWorld` : `followTerrain()` y ajoute la mise à jour des territoires. Un appel direct à `transact()` laisserait des territoires en mer.
+- La vue du MJ en « Vue du groupe » utilise la même scène que les joueurs : ne pas y ajouter d'information réservée.
 - **Le projet s'appelait Hexmonde.** Les identifiants internes gardent ce nom (`hexmonde/world`, bases IndexedDB, clés `hexmonde.*`, préfixe des rooms) : les renommer ferait perdre leurs mondes aux utilisateurs.
 - Version : `package.json` et `js/version.js` ensemble.
 - La langue est fixée avant le chargement des modules (`js/lang.js`) et ne change qu'en rechargeant : les constantes (`TERRAINS`, `TOOLS`…) sont traduites une seule fois. Dans Node, c'est le français.

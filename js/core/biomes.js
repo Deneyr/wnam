@@ -91,6 +91,21 @@ export function indexBiomes(biomes) {
   return index;
 }
 
+/** Same thing, but looks only where asked: cheaper than indexBiomes() to read a few tiles. */
+export function nearIndex(biomes) {
+  const known = new Map();
+  return {
+    get(home) {
+      if (!known.has(home)) {
+        const [cq, cr] = chunkCenter(...parseKey(home));
+        known.set(home, OFFSETS.map(([dq, dr]) => [cq + dq, cr + dr]).filter(([q, r]) => biomes[biomeKey(q, r)])
+          .map(([q, r]) => ({ key: biomeKey(q, r), q, r, biome: biomes[biomeKey(q, r)] })));
+      }
+      return known.get(home);
+    },
+  };
+}
+
 /** Contents of a tile: terrain code and biome key (or null) of each of its cells. */
 export function readChunk(world, index, a, b) {
   const code = new Array(CHUNK_CELLS).fill('o');
