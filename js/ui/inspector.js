@@ -75,7 +75,10 @@ const typeOptions = (types, poi) => types.map((t) => h('option', { value: t.id, 
 function poiPanel(app, poi) {
   const type = poiType(poi.type);
   if (app.mode === 'world') {
+    const elsewhere = type.mobile ? app.displacedFor(poi.id) : [];
     return [poi.name || type.name,
+      elsewhere.length > 0 && h('div', { class: 'field displaced' }, h('strong', {}, tr('Déplacé pour : {names}', { names: elsewhere.join(', ') })),
+        h('p', { class: 'hint' }, tr('Le déplacer ici ne change rien pour ces groupes. Leur position se règle en mode Campagne.'))),
       type.label && h('p', { class: 'hint' }, tr('Tant que ce nom est sélectionné, tu peux le faire glisser sur la carte.')),
       field(tr('Nom'), text('input', poi.name, (name) => app.editPoi(poi = current(app, 'poi', poi), { name }), { maxLength: 80 })),
       field(tr('Type'), h('select', { onchange: (e) => app.editPoi(poi = current(app, 'poi', poi), { type: e.target.value }) },
@@ -101,6 +104,7 @@ function poiPanel(app, poi) {
     poi.type === 'continent' && toggle(tr('Carte de ce continent'), hasLand(app.campaign, poi.id), (on) => app.shareLand(poi.id, on), tr('Sa silhouette, que le groupe voit en dézoomant. Explorer ne la donne pas.')),
     visibility(app, poi, type),
     type.mobile && h('p', { class: 'hint' }, tr('Glisse ce personnage pour le déplacer. Sa position ne change que pour {name}.', { name: app.campaign.name })),
+    poi.home && h('p', { class: 'hint' }, tr('La trace en pointillés marque sa position du monde. Toi seul la vois.')),
     type.mobile && app.campaign.moved[poi.id] && button(tr('Remettre à sa position du monde'), () => app.moveCharacter(poi.id)),
     paragraph(poi.desc), poi.note && field(tr('Note du MJ'), h('div', { class: 'prose' }, poi.note))];
 }

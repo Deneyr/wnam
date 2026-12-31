@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyViewPatch, diffViews, emptyView, keepKnowledge, projectForPlayers } from '../js/core/projection.js';
 import { createWorld, createPoi } from '../js/core/world.js';
-import { FOG, createCampaign, setAtlas, setFog, setKnown, setMoved, setRevealed } from '../js/core/campaign.js';
+import { FOG, createCampaign, homeOf, setAtlas, setFog, setKnown, setMoved, setRevealed } from '../js/core/campaign.js';
+import { createGodScene } from '../js/render/scene.js';
 import { isId } from '../js/core/annotations.js';
 import { parseDocument } from '../js/core/schema.js';
 import { createStore } from '../js/core/store.js';
@@ -125,6 +126,21 @@ test('personnage déplacé : pour ce groupe seulement, et soumis à la brume de 
   assert.doesNotMatch(JSON.stringify(view()), /Maëlle/);
   set(setMoved(city.id, { q: 2, r: 0 })); // a place does not move in a campaign
   assert.equal(view().pois[city.id].q, 0);
+});
+
+test('personnage déplacé : le MJ garde la trace de sa position du monde, le groupe n’en reçoit rien', () => {
+  const { view, set, store, world, city } = setup();
+  const npc = { ...createPoi(-7, 0, 'npc'), name: 'Maëlle' };
+  world.pois[npc.id] = npc;
+  const seen = (id) => createGodScene(() => world, () => store.doc).pois().find((p) => p.id === id);
+  set(setFog(store.doc, [[2, 0]], FOG.EXPLORED));
+  assert.equal('home' in seen(npc.id), false);
+  set([...setMoved(npc.id, { q: 2, r: 0 }), ...setMoved(city.id, { q: 2, r: 0 })]);
+  assert.deepEqual([seen(npc.id).q, seen(npc.id).home], [2, { q: -7, r: 0 }]);
+  assert.equal('home' in seen(city.id), false); // a place has only one position
+  assert.doesNotMatch(JSON.stringify(view()), /home|-7/);
+  world.pois[npc.id] = { ...npc, q: 2 }; // the world catches up with the party: nothing left to show
+  assert.equal(homeOf(world.pois[npc.id], store.doc), null);
 });
 
 test('naufragés : sans carte des continents, explorer n’apprend ni le continent ni le pays', () => {

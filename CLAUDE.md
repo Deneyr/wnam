@@ -68,7 +68,7 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 - **Biome ≠ tuile.** Un biome (`core/biomes.js`) est posé librement ; une tuile (`core/chunks.js`) est un découpage technique invisible. Le brouillard et les retouches sont rangés par tuile. Le réseau des tuiles est inscrit dans les fichiers : ne jamais le changer.
 - Rendu : mesurer avec `npm run perf` avant de croire à un gain. Un essai isolé hors du site a déjà donné une fausse piste.
 - Une source réseau de plus = l'ajouter à la balise CSP d'`index.html`.
-- `renderer.scene.pois()` renvoie des copies décorées (`hidden`, `withheld`, `known`, position du groupe) : retirer ces champs avant d'enregistrer, comme `editPoi`.
+- `renderer.scene.pois()` renvoie des copies décorées (`hidden`, `withheld`, `known`, `home`, position du groupe) : retirer ces champs avant d'enregistrer, comme `editPoi`.
 - L'inspecteur n'est pas reconstruit pendant une saisie ; ses gestionnaires relisent l'élément avec `current()`.
 - Une transaction qui change le terrain passe par `editWorld` : `followTerrain()` y ajoute la mise à jour des territoires. Un appel direct à `transact()` laisserait des territoires en mer.
 - La vue du MJ en « Vue du groupe » utilise la même scène que les joueurs : ne pas y ajouter d'information réservée.

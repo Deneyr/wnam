@@ -72,6 +72,16 @@ test('lieux et personnages : types séparés ; en campagne, seul le personnage b
   await drag(p, [x + 80, y + 60], [u - x, v - y]);
   assert.equal(Object.keys((await campaign(p)).moved).length, 1);
   assert.deepEqual((await world(p)).pois, before);
+  // The gap between the two positions is explained in both modes, and to the GM alone.
+  await p.mouse.click(u + 80, v + 60);
+  await p.waitForSelector('.inspector:has-text("marque sa position du monde")');
+  await p.click('.topbar >> text=Monde'); await p.keyboard.press('v');
+  await p.mouse.click(x + 80, y + 60);
+  await p.waitForSelector('.inspector .displaced:has-text("Les Loups")');
+  await p.click('.topbar >> text=Campagne'); await p.mouse.click(u + 80, v + 60);
+  await p.click('.inspector button:has-text("Remettre à sa position du monde")'); await settle(p);
+  assert.deepEqual((await campaign(p)).moved, {});
+  assert.equal(await p.locator('.inspector:has-text("marque sa position du monde")').count(), 0);
   noErrors(p);
 });
 

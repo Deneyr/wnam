@@ -7,7 +7,7 @@
 import { CHUNK_CELLS, OFFSETS, cellToChunk, chunkCenter, chunkKey, parseKey } from '../core/chunks.js';
 import { indexBiomes, readChunk, worldChunks } from '../core/biomes.js';
 import { hexToWorld } from '../core/hex.js';
-import { EMPTY_FOG, knownLevel, placePoi } from '../core/campaign.js';
+import { EMPTY_FOG, homeOf, knownLevel, placePoi } from '../core/campaign.js';
 import { isPoiVisible, spansFor } from '../core/projection.js';
 import { HAS_ISLES, IS_LAND, isOpenSea, terrainIndex } from '../core/terrain.js';
 import { readZones } from '../core/territories.js';
@@ -113,9 +113,11 @@ export function createGodScene(getWorld, getCampaign) {
           const poi = campaign ? placePoi(source, campaign) : source;
           // hidden: the party does not see it. withheld: because the GM holds it back, not because of the fog.
           if (!campaign) return poi.secret ? { ...poi, withheld: true } : poi;
+          // home: its position in the world, if the party finds it elsewhere.
+          const home = homeOf(source, campaign), seen = home ? { ...poi, home } : poi;
           // known: what the party knows about it, for the GM's "?" badge.
-          if (isPoiVisible(poi, campaign, getWorld(), spans.map)) return { ...poi, known: knownLevel(poi, campaign) };
-          return { ...poi, hidden: true, withheld: poi.secret || campaign.revealed[poi.id] === false };
+          if (isPoiVisible(poi, campaign, getWorld(), spans.map)) return { ...seen, known: knownLevel(poi, campaign) };
+          return { ...seen, hidden: true, withheld: poi.secret || campaign.revealed[poi.id] === false };
         });
     },
     annotations: () => [

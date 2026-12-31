@@ -49,7 +49,9 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
   for (const poi of scene.pois()) {
     const type = poiType(poi.type);
     if (type.label) { regions.push(poi); continue; }
-    if (poiRank(poi) <= 3 - level) place(poi, 'poi');
+    if (poiRank(poi) > 3 - level) continue;
+    place(poi, 'poi');
+    if (poi.home) drawHome(ctx, poi, { camera, s, drag: dragging?.id === poi.id ? dragging : null, linked: focus.id === poi.id });
   }
   for (const ann of scene.annotations()) {
     // The party token shows at every zoom; the others fade out at the continent level.
@@ -115,6 +117,29 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     }
   }
   return hits;
+}
+
+/** Trace of a moved character at its position in the world, for the GM. Only a trace: it can be neither clicked nor dragged. */
+function drawHome(ctx, poi, { camera, s, drag, linked }) {
+  const [x, y] = camera.toScreen(...hexToWorld(poi.home.q, poi.home.r));
+  const r = clamp(s * 0.4, 7, 17), type = poiType(poi.type);
+  ctx.save();
+  if (linked || drag) {
+    const [tx, ty] = drag ? camera.toScreen(drag.x, drag.y) : camera.toScreen(...hexToWorld(poi.q, poi.r));
+    const length = Math.hypot(tx - x, ty - y) || 1;
+    ctx.beginPath(); ctx.moveTo(x + ((tx - x) * r) / length, y + ((ty - y) * r) / length); ctx.lineTo(tx, ty);
+    ctx.lineCap = 'round';
+    for (const [color, width] of [['rgba(251,252,253,.85)', 5], [INK, 2]]) {
+      ctx.setLineDash([7, 7]); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = linked || drag ? 0.9 : 0.6;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = 'rgba(251,252,253,.7)'; ctx.fill();
+  ctx.setLineDash([3, 4]); ctx.lineWidth = 1.8; ctx.strokeStyle = type.tone; ctx.stroke(); ctx.setLineDash([]);
+  const k = (r * 1.2) / 24;
+  ctx.translate(x - 12 * k, y - 12 * k); ctx.scale(k, k);
+  ctx.lineWidth = 2; ctx.lineCap = ctx.lineJoin = 'round'; ctx.stroke(iconPath(type.icon));
+  ctx.restore();
 }
 
 /** The GM's badges, never shown to players. Crossed-out eye: token held back. Orange "?": seen but unknown; white: type only. */

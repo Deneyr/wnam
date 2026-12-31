@@ -4,7 +4,7 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 
 ## À valider d'abord
 
-- [ ] **Une vraie session entre deux connexions internet.** Jamais testée : tout l'a été sur une seule machine. Noter les réseaux qui échouent ; s'ils sont nombreux, le passage au serveur remonte en tête.
+- [ ] **D'autres vraies parties, sur des réseaux variés.** Une première room avec le MJ et deux joueurs a bien marché (décembre 2026). Noter les réseaux qui échouent ; s'ils sont nombreux, le passage au serveur remonte en tête.
 - [ ] **Dossier de sauvegarde avec un vrai dossier**, y compris synchronisé dans le cloud.
 - [ ] **Firefox et Safari**, côté joueur au moins, puis un vrai téléphone.
 

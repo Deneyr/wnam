@@ -78,6 +78,11 @@ export function placePoi(poi, campaign) {
   const at = campaign.moved[poi.id];
   return at && poiType(poi.type).mobile ? { ...poi, q: at.q, r: at.r } : poi;
 }
+/** Where the world puts this character, if this party finds it elsewhere; null otherwise. For the GM only. */
+export function homeOf(source, campaign) {
+  const { q, r } = placePoi(source, campaign);
+  return q === source.q && r === source.r ? null : { q: source.q, r: source.r };
+}
 /** at = undefined: back to the position in the world */
 export const setMoved = (poiId, at) => [{ path: ['moved', poiId], value: at }];
 

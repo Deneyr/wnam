@@ -1,6 +1,6 @@
 /** The GM's application: one open world, its campaigns, and the room if there is one. */
 import { BaseApp } from './base-app.js';
-import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, knownLevel, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRevealed, unmappedLands } from '../core/campaign.js';
+import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, homeOf, knownLevel, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRevealed, unmappedLands } from '../core/campaign.js';
 import { buildAtlas } from '../core/atlas.js';
 import { borderedCountries, isPoiVisible, keepKnowledge, projectForPlayers, spansFor } from '../core/projection.js';
 import { poiType } from '../core/poi-types.js';
@@ -246,7 +246,7 @@ export class GmApp extends BaseApp {
     this.emit('context');
   }
   editPoi(poi, patch) {
-    const { hidden, withheld, known, ...clean } = { ...poi, ...patch };
+    const { hidden, withheld, known, home, ...clean } = { ...poi, ...patch };
     if ('type' in patch) { this.editWorld(tr('Type'), retypePoi(this.world, clean, patch.type)); return; }
     this.editWorld(tr('Lieu'), putPoi(clean), 'q' in patch ? null : `poi-${poi.id}-${Object.keys(patch)}`);
   }
@@ -407,6 +407,8 @@ export class GmApp extends BaseApp {
     else if (hit.kind === 'poi') this.editPoi(item, { q, r }); else this.putAnnotation(item, { q, r });
   }
 
+  /** Names of the parties that find this character elsewhere than in the world. */
+  displacedFor(id) { return this.campaigns.filter((c) => homeOf(this.world.pois[id], c)).map((c) => c.name); }
   /** Moves a character for the open party only. at = undefined: back to its position in the world. */
   moveCharacter(id, at) {
     const home = this.world.pois[id];

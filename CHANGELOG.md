@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.8.1 (31 décembre 2026)
+
+- **Personnage déplacé pendant une partie** : en mode Campagne, une trace en pointillés marque sa position du monde, reliée au pion quand il est sélectionné. Les joueurs ne la voient pas.
+- En mode Monde, son panneau dit pour quels groupes il a été déplacé.
+
 ## 1.8.0 (31 décembre 2026)
 
 - **Frontières sur la carte des continents.** Une option par groupe, dans l'outil Brouillard, éteinte par défaut. La carte montre alors les frontières des pays dont le groupe connaît le nom, sur les seuls continents donnés.
