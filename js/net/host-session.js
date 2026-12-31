@@ -9,6 +9,7 @@ import { HEARTBEAT_MS, MAX_MESSAGE, PROTOCOL_VERSION, SILENCE_MS, decode } from 
 const MAX_PEERS = 24;
 const MAX_ANNOTATIONS = 1000;
 const RATE = { burst: 40, perSecond: 20 };
+const CALM_MS = 1000;
 
 export class HostSession {
   #peers = new Map(); #sent = emptyView(); #wire = null; #flush = 0; #beat = 0;
@@ -26,7 +27,7 @@ export class HostSession {
     this.code = code;
     this.#wire = await this.transport.host(code, {
       open: () => this.deps.onStatus('open'),
-      connect: (id) => this.#peers.set(id, { id, name: null, seen: Date.now(), tokens: RATE.burst, at: Date.now() }),
+      connect: (id) => this.#peers.set(id, { id, name: null, seen: Date.now(), tokens: RATE.burst, at: Date.now(), touched: new Set(), resend: 0 }),
       message: (id, text) => this.#receive(id, text),
       disconnect: (id) => { if (this.#peers.delete(id)) this.#announce(); },
       error: (err) => this.deps.onStatus('error', err),
@@ -44,13 +45,28 @@ export class HostSession {
 
   /** À appeler après toute modification du monde ou de la campagne : regroupe et n'envoie que l'écart. */
   sync() {
-    this.#flush ||= setTimeout(() => {
-      this.#flush = 0;
-      const view = structuredClone(this.deps.getView());
-      const patch = diffViews(this.#sent, view);
-      this.#sent = view;
-      if (patch) this.#broadcast({ t: 'patch', patch });
-    }, 50);
+    this.#flush ||= setTimeout(() => { this.#flush = 0; this.#publish(); }, 50);
+  }
+
+  /** Envoie l'écart à tous, sauf à `except`, puis détrompe les joueurs dont une annotation n'a pas été retenue telle quelle. */
+  #publish(except = null) {
+    const view = structuredClone(this.deps.getView());
+    const patch = diffViews(this.#sent, view);
+    this.#sent = view;
+    const text = patch && JSON.stringify({ t: 'patch', patch });
+    const sent = new Set([...Object.keys(patch?.set.annotations ?? {}), ...(patch?.del.annotations ?? [])]);
+    for (const peer of this.#peers.values()) {
+      if (!peer.name || peer === except) continue;
+      if (text) this.#wire?.send(peer.id, text);
+      const fix = { set: {}, del: {} };
+      for (const id of peer.touched) {
+        if (sent.has(id)) continue; // l'écart vient de lui donner la bonne version
+        if (Object.hasOwn(view.annotations, id)) (fix.set.annotations ??= {})[id] = view.annotations[id];
+        else (fix.del.annotations ??= []).push(id);
+      }
+      peer.touched.clear();
+      if (fix.set.annotations || fix.del.annotations) this.#send(peer.id, { t: 'patch', patch: fix });
+    }
   }
 
   ping(q, r, by, color) {
@@ -63,14 +79,16 @@ export class HostSession {
 
   #receive(id, text) {
     const peer = this.#peers.get(id);
-    if (!peer || !this.#allow(peer)) return;
+    if (!peer) return;
+    if (!this.#allow(peer)) return this.#resendLater(peer);
     const msg = decode(text, MAX_MESSAGE);
     if (!msg) return;
     peer.seen = Date.now();
     if (msg.t === 'hello') return this.#welcome(peer, msg);
     if (!peer.name) return; // rien n'est accepté avant la présentation
-    if (msg.t === 'ann:put') this.#putAnnotation(peer, msg.ann);
+    if (msg.t === 'ann:put') { this.#touch(peer, msg.ann?.id); this.#putAnnotation(peer, msg.ann); }
     else if (msg.t === 'ann:del' && isId(msg.id)) {
+      this.#touch(peer, msg.id);
       const current = this.deps.getAnnotation(msg.id);
       if (current && !current.gmOnly && !current.sight) this.deps.removeAnnotation(msg.id);
     } else if (msg.t === 'ping' && isCoord(msg.q) && isCoord(msg.r)) this.ping(msg.q, msg.r, peer.name, peer.color);
@@ -83,12 +101,24 @@ export class HostSession {
     peer.name = cleanText(msg.name, 30).trim() || 'Joueur';
     peer.color = ANNOTATION_COLORS[this.peers.length % ANNOTATION_COLORS.length];
     // Les envois en attente partent d'abord, pour que chacun reparte de la même base.
-    const view = structuredClone(this.deps.getView());
-    const patch = diffViews(this.#sent, view);
-    this.#sent = view;
-    for (const p of this.#peers.values()) if (patch && p.name && p !== peer) this.#send(p.id, { t: 'patch', patch });
-    this.#send(peer.id, { t: 'welcome', v: PROTOCOL_VERSION, view, you: { name: peer.name, color: peer.color } });
+    this.#sendAll(peer);
     this.#announce();
+  }
+
+  /** Toute la vue à un joueur, à son arrivée ou pour repartir sur de bonnes bases. */
+  #sendAll(peer) {
+    this.#publish(peer);
+    peer.touched.clear();
+    this.#send(peer.id, { t: 'welcome', v: PROTOCOL_VERSION, view: this.#sent, you: { name: peer.name, color: peer.color } });
+  }
+
+  /** Le joueur affiche ses modifications sans attendre : son navigateur renverra donc toujours la version du MJ. */
+  #touch(peer, id) { if (isId(id)) { peer.touched.add(id); this.sync(); } }
+
+  /** Messages écartés sans être lus : on ignore ce qui manque, donc on renvoie tout, une fois la rafale finie. */
+  #resendLater(peer) {
+    clearTimeout(peer.resend);
+    peer.resend = setTimeout(() => { if (peer.name && this.#peers.get(peer.id) === peer) this.#sendAll(peer); }, CALM_MS);
   }
 
   #putAnnotation(peer, raw) {

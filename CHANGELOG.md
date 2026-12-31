@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 1.3.2 (31 décembre 2026)
+
+- Une annotation de joueur que le MJ ne retient pas (campagne pleine, note devenue réservée, envois trop rapides) ne reste plus affichée chez ce joueur : il retrouve la version du MJ.
+- Annuler le changement de nom d'un monde le rétablit aussi dans ses groupes et dans le bandeau.
+- Le joueur est vouvoyé à l'entrée et à la fermeture d'une room, et dans l'aide des outils.
+
 ## 1.3.1 (30 décembre 2026)
 
 - Icône redessinée avec des traits plus épais, lisible en petite taille.

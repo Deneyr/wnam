@@ -56,6 +56,8 @@ Le navigateur du MJ héberge la partie en WebRTC ; PeerJS ne sert qu'à la mise 
 
 L'hôte garde la dernière vue envoyée et ne transmet que l'écart, regroupé toutes les 50 ms.
 
+Un joueur voit ses propres modifications tout de suite, sans attendre l'accord du MJ. L'hôte retient donc les annotations que chacun a touchées : si l'écart ne les contient pas, il renvoie sa version à ce joueur. Après une rafale de messages écartés sans être lus, il lui renvoie toute la vue (`welcome`).
+
 ### Sauvegarde
 IndexedDB est la copie de travail. Le dossier en est un double, écrit 1,5 s après la dernière modification. À la connexion, `storage/reconcile.js` compare les dates : la version la plus récente gagne, l'autre est archivée. Un fichier modifié par un autre programme est archivé avant d'être remplacé.
 

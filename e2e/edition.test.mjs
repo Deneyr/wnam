@@ -19,6 +19,23 @@ test('peindre des biomes, annuler, rétablir', async () => {
   noErrors(p);
 });
 
+test('renommer un monde : ses groupes suivent, y compris en annulant', async () => {
+  const p = await newPage();
+  await newWorld(p, 'Ancien'); await newGroup(p, 'Les Loups');
+  await p.selectOption('.group select', '+');
+  await p.fill('#ask-text', 'Les Ours'); await p.click('dialog button:has-text("Créer")');
+  await p.waitForSelector('.group select option:has-text("Les Ours")', { state: 'attached' });
+  const names = async () => [(await world(p)).name, (await campaign(p, 'Les Loups')).worldName, (await campaign(p, 'Les Ours')).worldName, await p.textContent('.brand strong')];
+  await p.click('.brand'); await p.click('[aria-label="Renommer le monde"]');
+  await p.fill('#ask-text', 'Nouveau'); await p.click('dialog.small button[type=submit]'); await settle(p);
+  assert.deepEqual(await names(), Array(4).fill('Nouveau'));
+  await p.click('dialog.library [aria-label="Fermer"]');
+  await p.click('.topbar >> text=Monde');
+  await p.keyboard.press('Control+z'); await settle(p);
+  assert.deepEqual(await names(), Array(4).fill('Ancien'));
+  noErrors(p);
+});
+
 test('retoucher une case ; un lieu secret ; la visibilité au zoom', async () => {
   const p = await newPage();
   await newWorld(p);

@@ -18,7 +18,8 @@ export function mountToolbar(app, rail, panel) {
     }));
     const options = OPTIONS[tool]?.(app) ?? [];
     panel.hidden = tool === 'select'; // tous les autres outils affichent au moins leur mode d'emploi
-    panel.replaceChildren(h('h2', {}, TOOLS[tool].name), ...options, h('p', { class: 'hint' }, TOOLS[tool].help));
+    const help = (app.role === 'player' && TOOLS[tool].playerHelp) || TOOLS[tool].help;
+    panel.replaceChildren(h('h2', {}, TOOLS[tool].name), ...options, h('p', { class: 'hint' }, help));
   };
   let atlas = app.campaign?.atlas;
   app.onChange((reason) => {

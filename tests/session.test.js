@@ -113,6 +113,59 @@ test('messages invalides et rafales ignorés', async () => {
   r.end(a);
 });
 
+test('modification refusée : le joueur retrouve la version du MJ', async () => {
+  const r = await room();
+  const a = await r.join('Ana');
+  const pawn = Object.values(r.store.doc.annotations).find((x) => x.sight);
+  // Le pion du groupe : ni supprimé, ni changé en simple note.
+  a.removeAnnotation(pawn.id);
+  assert.equal(a.view.annotations[pawn.id], undefined);
+  await wait();
+  assert.deepEqual(a.view, r.getView());
+  a.putAnnotation({ ...pawn, sight: 9 });
+  await wait();
+  assert.deepEqual(a.view, r.getView());
+  // Campagne pleine : la note de trop disparaît aussi chez son auteur.
+  const full = Array.from({ length: 1000 }, (_, i) => ({ id: `plein${i}`, q: i, r: 0, kind: 'note', text: '', color: '#2276b8', author: 'MJ' }));
+  r.store.transact('plein', full.map((ann) => ({ path: ['annotations', ann.id], value: ann })));
+  await wait();
+  a.putAnnotation({ id: 'detrop', q: 0, r: 0, kind: 'note', text: 'x', color: '#2276b8' });
+  assert.ok(a.view.annotations.detrop);
+  await wait();
+  assert.equal(a.view.annotations.detrop, undefined);
+  assert.deepEqual(a.view, r.getView());
+  r.end(a);
+});
+
+test('note passée en « réservée au MJ » pendant qu’un joueur l’écrit : elle disparaît chez lui, sans rien trahir', async () => {
+  const r = await room();
+  const a = await r.join('Ana');
+  const note = { id: 'note33', q: 0, r: 0, kind: 'note', text: 'Vu', color: '#2276b8', author: 'MJ' };
+  r.store.transact('n', [{ path: ['annotations', note.id], value: note }]);
+  await wait();
+  r.store.transact('n', [{ path: ['annotations', note.id], value: { ...note, text: 'Guet-apens', gmOnly: true } }]);
+  await wait();
+  a.putAnnotation({ ...note, text: 'Vu !' });
+  await wait();
+  assert.equal(a.view.annotations.note33, undefined);
+  assert.doesNotMatch(r.transport.log.join(''), /Guet-apens/);
+  r.end(a);
+});
+
+test('rafale : ce qui a été écarté est corrigé une fois le calme revenu', async () => {
+  const r = await room();
+  const a = await r.join('Ana');
+  for (let i = 0; i < 80; i++) a.ping(1, 1);
+  a.putAnnotation({ id: 'note44', q: 0, r: 0, kind: 'note', text: '', color: '#2276b8' });
+  await wait();
+  assert.equal(r.store.doc.annotations.note44, undefined); // perdue : le MJ ne l'a même pas lue
+  assert.ok(a.view.annotations.note44);
+  await wait(1100);
+  assert.deepEqual(a.view, r.getView());
+  assert.equal(a.statuses.at(-1)[0], 'open');
+  r.end(a);
+});
+
 test('code inconnu : fin propre, sans boucle', async () => {
   const r = await room();
   const seen = [];

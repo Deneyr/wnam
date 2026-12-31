@@ -4,6 +4,7 @@
  *   brush(app, q, r)          aperçu sous le curseur : { cells } ou { biome }, plus color
  *   paint(app, cells, stroke, event, gesture) appelé en continu ; stroke identifie le geste, gesture garde son état
  *   click(app, q, r)          appelé au clic simple
+ * help s'adresse au MJ (tutoyé) ; un outil des joueurs a aussi playerHelp (vouvoyé).
  */
 import { cellToChunk, chunkCenter } from '../core/chunks.js';
 import { biomeCells, findSpot, fits } from '../core/biomes.js';
@@ -142,6 +143,7 @@ export const TOOLS = {
   annotation: {
     name: 'Annotation', key: 'A', icon: 'sticky-note', cursor: 'copy',
     help: 'Clique pour poser une note ou un pion libre (monture, repère, allié…). Un pion se glisse ensuite d’une case à l’autre avec l’outil Sélection.',
+    playerHelp: 'Cliquez pour poser une note ou un pion libre (monture, repère, allié…). Un pion se glisse ensuite d’une case à l’autre avec l’outil Sélection.',
     brush: (app, q, r) => ({ cells: [[q, r]], color: app.ui.color }),
     click(app, q, r) {
       const ann = { id: randomId(), q, r, kind: app.ui.annotationKind, text: '', color: app.ui.color, author: app.userName };
@@ -152,6 +154,7 @@ export const TOOLS = {
   ping: {
     name: 'Signal', key: 'P', icon: 'circle-dot', cursor: 'crosshair',
     help: 'Clique pour attirer l’attention de toute la table sur un endroit. Rien n’est enregistré.',
+    playerHelp: 'Cliquez pour attirer l’attention de toute la table sur un endroit. Rien n’est enregistré.',
     click: (app, q, r) => app.ping(q, r),
   },
 };

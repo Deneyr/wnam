@@ -64,7 +64,9 @@ test('une session complète, en WebRTC', async () => {
   assert.match(await gm.textContent('.topbar'), /· 2/);
 
   // L'annotation d'un joueur arrive dans le fichier du groupe, signée.
-  await ana.keyboard.press('a'); await ana.mouse.click(700, 300); await settle(ana, 150);
+  await ana.keyboard.press('a');
+  assert.match(await ana.textContent('.options'), /Cliquez pour poser/); // le joueur est vouvoyé
+  await ana.mouse.click(700, 300); await settle(ana, 150);
   await ana.keyboard.type('Traces suspectes'); await settle(gm, 1000);
   const note = Object.values((await campaign(gm)).annotations).find((a) => a.kind === 'note');
   assert.deepEqual([note.text, note.author], ['Traces suspectes', 'Ana']);

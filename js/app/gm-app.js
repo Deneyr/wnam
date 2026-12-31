@@ -162,15 +162,20 @@ export class GmApp extends BaseApp {
     this.#watchDiscoveries(store === this.#campaignStore);
     this.updateSelectionMark();
     this.emit('data');
+    if (store === this.#worldStore && ops.some((op) => op.path[0] === 'name')) this.#copyWorldName();
   }
   editWorld(label, ops, merge) { return this.#worldStore.transact(label, ops, { merge }); }
   editCampaign(label, ops, merge) { return this.#campaignStore.transact(label, ops, { merge }); }
   undo() { const label = this.#store?.undo(); if (label) this.notify(`Annulé : ${label}`); }
   redo() { const label = this.#store?.redo(); if (label) this.notify(`Rétabli : ${label}`); }
 
-  rename(name) {
-    this.#worldStore.transact('Nom du monde', [{ path: ['name'], value: name }]);
-    for (const c of this.campaigns) { c.worldName = name; this.#save(c); }
+  rename(name) { this.editWorld('Nom du monde', [{ path: ['name'], value: name }]); }
+  /** Chaque campagne rappelle le nom de son monde. Recopié ici, donc aussi quand on annule ou rétablit. */
+  #copyWorldName() {
+    for (const c of this.campaigns) {
+      const store = c === this.campaign ? this.#campaignStore : createStore(c);
+      if (store.transact('Nom du monde', [{ path: ['worldName'], value: this.world.name }], { undoable: false })) this.#save(c);
+    }
     this.emit('context');
   }
   editPoi(poi, patch) {
