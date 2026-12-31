@@ -79,4 +79,10 @@ npm run test:e2e                           # real browser, real rooms
 
 ## Licences
 
-Third-party components: [LICENCES-TIERCES.md](LICENCES-TIERCES.md). No licence has been chosen for WNAM itself yet.
+WNAM is released under the [MIT licence](LICENSE): use it, change it and share it freely, as long as you keep the licence text.
+
+- The logo (`assets/icon.svg`) is a nod to a League of Legends character, and is not covered by this licence: replace it if you publish your own version. WNAM is not affiliated with or endorsed by Riot Games, which owns League of Legends.
+- Third-party components keep their own licences: [LICENCES-TIERCES.md](LICENCES-TIERCES.md).
+- The worlds you create are yours.
+
+Made by Deneyr, developed with Claude.

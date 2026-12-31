@@ -77,4 +77,10 @@ npm run test:e2e                           # vrai navigateur, vraies rooms
 
 ## Licences
 
-Composants tiers : [LICENCES-TIERCES.md](LICENCES-TIERCES.md). Aucune licence n'est encore choisie pour WNAM lui-même.
+WNAM est publié sous [licence MIT](LICENSE) : utilise-le, modifie-le et partage-le librement, à condition de conserver le texte de la licence.
+
+- Le logo (`assets/icon.svg`) est un clin d'œil à un personnage de League of Legends et n'est pas couvert par cette licence : remplace-le si tu publies ta propre version. WNAM n'est ni affilié à Riot Games, propriétaire de League of Legends, ni approuvé par lui.
+- Les composants tiers gardent leurs licences : [LICENCES-TIERCES.md](LICENCES-TIERCES.md).
+- Les mondes que tu crées sont à toi.
+
+Un projet de Deneyr, développé avec Claude.

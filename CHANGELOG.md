@@ -4,6 +4,7 @@
 
 - La langue se change avec un bouton à part, au drapeau de la langue en cours : dans le bandeau, à l'accueil et à l'entrée d'une room.
 - README en anglais ; la version française est dans `README.fr.md`.
+- WNAM est publié sous licence MIT, logo excepté.
 
 ## 1.5.0 (31 décembre 2026)
 

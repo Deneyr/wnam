@@ -2,6 +2,12 @@
 
 Ces composants sont redistribués avec WNAM.
 
+## Logo (assets/icon.svg)
+
+Clin d'œil à un personnage de League of Legends, exclu de la licence MIT de WNAM. WNAM n'est ni affilié à Riot Games, propriétaire de League of Legends, ni approuvé par lui.
+
+The logo is a nod to a League of Legends character and is not covered by WNAM's MIT licence. WNAM is not affiliated with or endorsed by Riot Games, which owns League of Legends.
+
 ## PeerJS 1.5.5 (vendor/peerjs.min.js)
 
 ```text
