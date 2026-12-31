@@ -6,7 +6,7 @@
  *   atlas       continents whose map the party owns (outline and names): 'all', land without a continent included, or a list of ids
  *   frontiers   true: that map also shows the borders of the countries the party knows; false by default
  *   known       { poiId: 0 | 1 | 2 } — what the party knows about a token: nothing ("?"), its type, everything
- *   moved       { poiId: { q, r } } — a character's position for this party; without an entry, the world's
+ *   moved       { poiId: { q, r } } — a character's position for this party; without an entry, the world's. None for a shared one (see world.js)
  *   annotations { id: annotation } — shared with the party, unless gmOnly
  */
 import { CHUNK_CELLS, chunkKey, cellToChunk } from './chunks.js';
@@ -76,12 +76,24 @@ export function inSight(campaign, q, r) {
 /** The place or character where this party finds it. */
 export function placePoi(poi, campaign) {
   const at = campaign.moved[poi.id];
-  return at && poiType(poi.type).mobile ? { ...poi, q: at.q, r: at.r } : poi;
+  return at && !poi.shared && poiType(poi.type).mobile ? { ...poi, q: at.q, r: at.r } : poi;
 }
 /** Where the world puts this character, if this party finds it elsewhere; null otherwise. For the GM only. */
 export function homeOf(source, campaign) {
   const { q, r } = placePoi(source, campaign);
   return q === source.q && r === source.r ? null : { q: source.q, r: source.r };
+}
+/**
+ * Characters from before the shared position: those a party has moved keep one position per party, so that nothing jumps; the others become shared.
+ * A shared one keeps no trace of its former positions. Returns the operations: { world: […], campaigns: [[campaign, […]], …] }.
+ */
+export function settlePositions(world, campaigns) {
+  const characters = Object.values(world.pois).filter((p) => poiType(p.type).mobile);
+  const settled = characters.map((p) => (typeof p.shared === 'boolean' ? p : { ...p, shared: !campaigns.some((c) => homeOf(p, c)) }));
+  return {
+    world: settled.filter((p, i) => p !== characters[i]).map((p) => ({ path: ['pois', p.id], value: p })),
+    campaigns: campaigns.map((c) => [c, settled.filter((p) => p.shared && c.moved[p.id]).flatMap((p) => setMoved(p.id, undefined))]).filter(([, ops]) => ops.length),
+  };
 }
 /** at = undefined: back to the position in the world */
 export const setMoved = (poiId, at) => [{ path: ['moved', poiId], value: at }];

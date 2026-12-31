@@ -29,6 +29,7 @@ Les fichiers sont du JSON. Lecture, migration et nettoyage : `js/core/schema.js`
       "secret": false,
       "rank": 1,                // facultatif : 1 visible jusqu'au zoom continents, 2 biomes, 3 cases
       "obvious": true,          // facultatif : reconnu au premier regard
+      "shared": true,           // personnages : true, une position pour tous les groupes ; false, une par groupe ; absent, décidé à l'ouverture
       "icon": "<iconId>"        // facultatif : icône importée, à la place de celle du type
     }
   },
@@ -58,7 +59,7 @@ Version 3 → 4 : un biome désignait son territoire (`z`), et un pays son conti
   "fog": { "0,0": "0012…" },            // 37 chiffres : 0 inconnue, 1 terrain seul, 2 explorée
   "revealed": { "<poiId>": true },      // true montré, false caché ; absent = automatique
   "known": { "<poiId>": 1 },            // 0 « ? », 1 type, 2 tout ; absent = 0, ou 2 si le pion est obvious
-  "moved": { "<poiId>": { "q": 1, "r": 2 } }, // position d'un personnage pour ce groupe
+  "moved": { "<poiId>": { "q": 1, "r": 2 } }, // position d'un personnage pour ce groupe, s'il n'est pas "shared"
   "annotations": {
     "<id>": {
       "id": "<id>", "q": 0, "r": 0,

@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 1.10.0 (31 décembre 2026)
+
+- Deux nouveaux types de lieu : **Rivière** et **Caverne**.
+
+## 1.9.0 (31 décembre 2026)
+
+- **Même position pour tous les groupes.** Un personnage déplacé pendant une partie l'est désormais pour tous les groupes et dans le monde. L'option est dans son panneau ; décochée, chaque groupe a sa propre position, comme avant.
+- Les personnages déjà déplacés pour un groupe gardent une position par groupe : rien ne bouge sur les cartes existantes. Les autres passent à la position commune.
+- Un déplacement fait en mode Campagne s'annule en mode Campagne, sans toucher aux autres modifications du monde.
+
 ## 1.8.1 (31 décembre 2026)
 
 - **Personnage déplacé pendant une partie** : en mode Campagne, une trace en pointillés marque sa position du monde, reliée au pion quand il est sélectionné. Les joueurs ne la voient pas.

@@ -9,7 +9,7 @@ import { BIOME_SPACING, biomeKey } from './biomes.js';
 import { hexDisk, hexDistance } from './hex.js';
 import { cleanText, isCoord, isId, sanitizeAnnotation } from './annotations.js';
 import { CAMPAIGN_FORMAT, CAMPAIGN_VERSION, EMPTY_FOG } from './campaign.js';
-import { isPoiType } from './poi-types.js';
+import { isPoiType, poiType } from './poi-types.js';
 import { isTerrain } from './terrain.js';
 import { layerOf, readZones, writeZones, zonesFromBiomes } from './territories.js';
 import { MAX_ICONS, isIconSrc } from './custom-icons.js';
@@ -119,6 +119,7 @@ function cleanPois(raw, icons) {
     ...([1, 2, 3].includes(p.rank) && { rank: p.rank }),
     ...(p.obvious === true && { obvious: true }),
     ...(isId(p.icon) && icons[p.icon] && { icon: p.icon }),
+    ...(poiType(p.type).mobile && typeof p.shared === 'boolean' && { shared: p.shared }), // absent: settled on opening by settlePositions()
   } : null));
 }
 

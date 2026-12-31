@@ -2,8 +2,9 @@
  * "World" file: the source, as the GM sees it. Common to all parties.
  *   biomes      { "q,r": { t: terrain, n?: name, note?: GM note } } — the key is the centre cell
  *   cells       { "a,b": 37 characters } — cell-by-cell retouches, per tile (chunks.js); '.' = no retouch
- *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious?, icon? } } — rank overrides the type's visibility;
+ *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious?, icon?, shared? } } — rank overrides the type's visibility;
  *               obvious: recognised at first sight by every party; icon: see custom-icons.js
+ *               shared (characters): true, one position for every party; false, each party may have its own (campaign.moved)
  *   continents, countries: territory of each cell, per tile; see territories.js
  *   icons       { id: { id, name, src } } — imported icons
  *   annotations { id: annotation }  — for the GM only, never sent
@@ -13,6 +14,7 @@
 import { CHUNK_CELLS, cellToChunk, chunkKey, parseKey } from './chunks.js';
 import { biomeCells, biomeKey, findBiome, fits } from './biomes.js';
 import { randomId } from './ids.js';
+import { poiType } from './poi-types.js';
 import { SEA } from './terrain.js';
 import { LAYERS, layerOf, setZones, unlinkTerritory, zoneAt } from './territories.js';
 
@@ -95,6 +97,6 @@ export function retypePoi(world, poi, type) {
   const moved = layerOf(poi) && layerOf(next) !== layerOf(poi) ? unlinkTerritory(world, poi.id, layerOf(next)) : [];
   return [...moved, ...putPoi(next)];
 }
-export const createPoi = (q, r, type) => ({ id: randomId(), q, r, type, name: '', desc: '', note: '', secret: false });
+export const createPoi = (q, r, type) => ({ id: randomId(), q, r, type, name: '', desc: '', note: '', secret: false, ...(poiType(type).mobile && { shared: true }) });
 export const putAnnotation = (ann) => [{ path: ['annotations', ann.id], value: ann }];
 export const removeAnnotation = (id) => [{ path: ['annotations', id], value: undefined }];

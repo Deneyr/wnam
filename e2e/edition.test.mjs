@@ -53,6 +53,41 @@ test('retoucher une case ; un lieu secret ; la visibilité au zoom', async () =>
   noErrors(p);
 });
 
+const SAME_PLACE = '.inspector .toggle:has-text("Même position pour tous les groupes")';
+
+test('personnage à position commune : déplacé pour tous depuis une campagne, annulable là où on l’a fait', async () => {
+  const p = await newPage();
+  await newWorld(p);
+  await p.keyboard.press('p'); await p.mouse.click(...await cell(p, 0, 0)); await p.waitForSelector('.inspector input:focus');
+  await p.keyboard.type('Maëlle'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+  await newGroup(p, 'Les Loups');
+  await p.selectOption('.group select', '+'); await p.fill('#ask-text', 'Les Ours'); await p.click('dialog button:has-text("Créer")');
+  await p.waitForSelector('.group select option:has-text("Les Ours")', { state: 'attached' }); await settle(p);
+  const npc = async () => { await settle(p); const [{ name, q, r, shared }] = Object.values((await world(p)).pois); return [name, q, r, shared]; };
+  const moved = async (name) => Object.values((await campaign(p, name)).moved).map(({ q, r }) => [q, r]);
+  const go = async (from, to) => { const [x, y] = await cell(p, ...from), [u, v] = await cell(p, ...to); await drag(p, [x, y], [u - x, v - y]); await p.keyboard.press('Escape'); };
+  await go([0, 0], [3, 0]);
+  assert.deepEqual([await npc(), await moved('Les Ours')], [['Maëlle', 3, 0, true], []]);
+  await p.keyboard.press('Control+z'); assert.deepEqual(await npc(), ['Maëlle', 0, 0, true]);
+  await p.keyboard.press('Control+Shift+Z'); assert.deepEqual(await npc(), ['Maëlle', 3, 0, true]);
+  // In the world, undoing the name does not undo the move.
+  await p.click('.topbar >> text=Monde'); await p.keyboard.press('Control+z');
+  assert.deepEqual(await npc(), ['', 3, 0, true]);
+  await p.keyboard.press('Control+Shift+Z'); assert.deepEqual(await npc(), ['Maëlle', 3, 0, true]);
+  // One position each, then a single one again: that of the party on screen. Undone in one step.
+  await p.click('.topbar >> text=Campagne');
+  await p.mouse.click(...await cell(p, 3, 0)); await p.click(SAME_PLACE); await p.keyboard.press('Escape');
+  await go([3, 0], [-3, 0]);
+  assert.deepEqual([await npc(), await moved('Les Ours'), await moved('Les Loups')], [['Maëlle', 3, 0, false], [[-3, 0]], []]);
+  await p.selectOption('.group select', { label: 'Les Loups' }); await settle(p);
+  await go([3, 0], [3, -3]);
+  await p.mouse.click(...await cell(p, 3, -3)); await p.click(SAME_PLACE);
+  assert.deepEqual([await npc(), await moved('Les Ours'), await moved('Les Loups')], [['Maëlle', 3, -3, true], [], []]);
+  await p.keyboard.press('Escape'); await p.keyboard.press('Control+z');
+  assert.deepEqual([await npc(), await moved('Les Ours'), await moved('Les Loups')], [['Maëlle', 3, 0, false], [[-3, 0]], [[3, -3]]]);
+  noErrors(p);
+});
+
 test('lieux et personnages : types séparés ; en campagne, seul le personnage bouge, et pour ce groupe seulement', async () => {
   const p = await newPage();
   await newWorld(p);
@@ -63,8 +98,9 @@ test('lieux et personnages : types séparés ; en campagne, seul le personnage b
   await p.keyboard.press('p'); await p.mouse.click(...await cell(p, -2, 0)); await settle(p, 200);
   assert.deepEqual(await types(), ['PNJ', 'Ennemi', 'Légendaire']);
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await settle(p);
-  const before = (await world(p)).pois;
   await newGroup(p);
+  await p.mouse.click(...await cell(p, -2, 0)); await p.click(SAME_PLACE); await p.keyboard.press('Escape'); await settle(p);
+  const before = (await world(p)).pois;
   await drag(p, await cell(p, 2, -2), [80, 60]); // a place: it is the map that slides
   assert.deepEqual((await campaign(p)).moved, {});
   const [x, y] = await cell(p, -2, 0), [u, v] = await cell(p, -4, 3);

@@ -46,6 +46,8 @@ Visibilité d'un lieu, dans l'ordre : décision du MJ pour ce groupe (Montré ou
 Un joueur doit voir la limite entre deux biomes connus, mais pas apprendre où un biome s'arrête sous la brume. Il reçoit donc, pour ses seules cases connues, un alias par biome : ni centre, ni nombre de cases cachées. Son navigateur dessine un hexagone entier si les 37 cases sont connues, sinon les cases une par une.
 
 ### Identification
+Un personnage a par défaut une seule position, celle du monde (`shared`). C'est la seule donnée du monde qu'une partie modifie. Le déplacement s'inscrit dans l'historique du mode où il est fait (`store.record()`), et `store.amend()` met à jour les étapes de l'historique du monde : sans cela, annuler un changement de nom ramènerait aussi le personnage en arrière. Sans `shared`, sa position est dans `campaign.moved`. `settlePositions()` décide pour les mondes d'avant la 1.9.
+
 Voir un pion et savoir ce que c'est sont deux choses distinctes. `knownLevel()` (`core/campaign.js`) donne le savoir du groupe : rien, le type, ou tout. À « rien », la projection remplace le type par `unknown-place` ou `unknown-character` et vide le nom et la description : un joueur ne peut rien déduire des données reçues, sauf s'il s'agit d'un lieu ou d'un personnage. Le savoir est enregistré dans la campagne, donc un personnage perdu de vue puis retrouvé est reconnu.
 
 ### Territoires

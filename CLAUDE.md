@@ -35,7 +35,7 @@ js/app.js     assemble le tout
 3. **Ne rien croire du réseau ni d'un fichier.** Ce qui entre est nettoyé par `core/schema.js` (fichiers) ou `sanitizeAnnotation` (joueurs). Un champ absent du nettoyage est effacé au prochain chargement : tout nouveau champ s'y ajoute.
 4. **Les anciens fichiers s'ouvrent toujours.** Champ facultatif avec valeur par défaut : rien d'autre à faire. Changement de sens ou de structure : augmenter la version et ajouter une étape dans `MIGRATIONS`, avec un test. Les codes de terrain et les `id` de types ne changent jamais.
 5. **Le MJ fait autorité.** Un joueur ne modifie que des annotations, et `HostSession` revérifie tout. Les réglages du pion du groupe (`sight`, `glimpse`, `autoReveal`) appartiennent au MJ.
-6. **Le monde est commun, la campagne est propre au groupe.** Ce qui change pendant une partie va dans la campagne, jamais dans le monde.
+6. **Le monde est commun, la campagne est propre au groupe.** Ce qui change pendant une partie va dans la campagne, jamais dans le monde. Seule exception : la position d'un personnage `shared`, changée par `#editCharacter()` (`gm-app.js`).
 7. **Le nombre d'objets dessinés dépend de l'écran, pas de la taille du monde.** Pas de boucle sur tout le monde à chaque image ; ce qui en a besoin est mis en cache et invalidé.
 8. **Pas de HTML construit avec du texte.** `h()` dans `ui/dom.js` met du texte. Le seul `innerHTML` est celui des icônes, constantes.
 

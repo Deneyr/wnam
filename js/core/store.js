@@ -46,12 +46,29 @@ export function createStore(doc, { historyLimit = 200 } = {}) {
     return true;
   }
 
+  /** Puts in this history a change made elsewhere: undo and redo are left to whoever made it. */
+  function record(label, undoIt, redoIt) {
+    undoStack.push({ label, undoIt, redoIt, forward: [], backward: [], merge: null });
+    if (undoStack.length > historyLimit) undoStack.shift();
+    redoStack.length = 0;
+  }
+
+  /** Changes a few fields of an entry outside this history. The steps already in it learn the new values, so that undoing them does not bring the old ones back. */
+  function amend(label, path, patch) {
+    for (const { forward, backward } of [...undoStack, ...redoStack]) {
+      for (const list of [forward, backward]) list.forEach((op, i) => {
+        if (op.value && op.path[0] === path[0] && op.path[1] === path[1]) list[i] = { ...op, value: { ...op.value, ...patch } };
+      });
+    }
+    return transact(label, [{ path, value: { ...read(path), ...patch } }], { undoable: false });
+  }
+
   function undo() {
     const entry = undoStack.pop();
     if (!entry) return null;
     redoStack.push(entry);
     entry.merge = null;
-    apply(entry.backward, 'undo');
+    if (entry.undoIt) entry.undoIt(); else apply(entry.backward, 'undo');
     return entry.label;
   }
 
@@ -59,7 +76,7 @@ export function createStore(doc, { historyLimit = 200 } = {}) {
     const entry = redoStack.pop();
     if (!entry) return null;
     undoStack.push(entry);
-    apply(entry.forward, 'redo');
+    if (entry.redoIt) entry.redoIt(); else apply(entry.forward, 'redo');
     return entry.label;
   }
 
@@ -67,7 +84,7 @@ export function createStore(doc, { historyLimit = 200 } = {}) {
     get doc() { return doc; },
     get canUndo() { return undoStack.length > 0; },
     get canRedo() { return redoStack.length > 0; },
-    transact, undo, redo,
+    transact, record, amend, undo, redo,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
 }

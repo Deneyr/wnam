@@ -1,6 +1,6 @@
 /** The GM's application: one open world, its campaigns, and the room if there is one. */
 import { BaseApp } from './base-app.js';
-import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, homeOf, knownLevel, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRevealed, unmappedLands } from '../core/campaign.js';
+import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, homeOf, knownLevel, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRevealed, settlePositions, unmappedLands } from '../core/campaign.js';
 import { buildAtlas } from '../core/atlas.js';
 import { borderedCountries, isPoiVisible, keepKnowledge, projectForPlayers, spansFor } from '../core/projection.js';
 import { poiType } from '../core/poi-types.js';
@@ -94,6 +94,7 @@ export class GmApp extends BaseApp {
     this.#worldStore = createStore(world);
     this.#worldStore.subscribe((ops) => this.#changed(ops, this.#worldStore));
     this.campaigns = (await this.library.all()).filter((d) => d.worldId === world.id).sort((a, b) => a.name.localeCompare(b.name));
+    this.#settle(world, this.campaigns);
     this.#campaignStore = null;
     this.#propose(null);
     this.mode = 'world'; this.view = 'god'; this.selection = null; this.ui.tool = 'select';
@@ -102,6 +103,13 @@ export class GmApp extends BaseApp {
     this.renderer.fit(false);
     try { localStorage.setItem('hexmonde.last', world.id); } catch { /* only a convenience */ }
     this.emit('context');
+  }
+
+  #settle(world, campaigns) {
+    const ops = settlePositions(world, campaigns);
+    for (const [doc, list] of [[world, ops.world], ...ops.campaigns]) {
+      if (createStore(doc).transact('', list, { undoable: false })) this.#save(doc);
+    }
   }
 
   /** One world open in two tabs: each would overwrite the other's work. Warn about it. */
@@ -224,7 +232,7 @@ export class GmApp extends BaseApp {
     else if (keys.length) this.renderer.refresh([...new Set(keys)], store === this.#campaignStore); else this.renderer.invalidate('marks');
     this.#save(store.doc);
     this.room?.session.sync();
-    this.#watchDiscoveries(store === this.#campaignStore);
+    this.#watchDiscoveries(store === this.#campaignStore || this.mode === 'campaign'); // a shared character moves in the world
     if (touches('fog', 'atlas', 'continents')) this.#watchLands(touches('fog'));
     this.updateSelectionMark();
     this.emit('data');
@@ -239,11 +247,13 @@ export class GmApp extends BaseApp {
   rename(name) { this.editWorld(tr('Nom du monde'), [{ path: ['name'], value: name }]); }
   /** Each campaign keeps a copy of its world's name. Copied here, so undo and redo are covered too. */
   #copyWorldName() {
-    for (const c of this.campaigns) {
-      const store = c === this.campaign ? this.#campaignStore : createStore(c);
-      if (store.transact(tr('Nom du monde'), [{ path: ['worldName'], value: this.world.name }], { undoable: false })) this.#save(c);
-    }
+    for (const c of this.campaigns) this.#editQuietly(c, [{ path: ['worldName'], value: this.world.name }]);
     this.emit('context');
+  }
+  /** Edits any campaign of this world, open or not, outside its history. */
+  #editQuietly(campaign, ops) {
+    const store = campaign === this.campaign ? this.#campaignStore : createStore(campaign);
+    if (store.transact('', ops, { undoable: false })) this.#save(campaign);
   }
   editPoi(poi, patch) {
     const { hidden, withheld, known, home, ...clean } = { ...poi, ...patch };
@@ -409,11 +419,35 @@ export class GmApp extends BaseApp {
 
   /** Names of the parties that find this character elsewhere than in the world. */
   displacedFor(id) { return this.campaigns.filter((c) => homeOf(this.world.pois[id], c)).map((c) => c.name); }
-  /** Moves a character for the open party only. at = undefined: back to its position in the world. */
+  /** Moves a character in Campaign mode: for every party if its position is shared, otherwise for this one. at = undefined: back to its position in the world. */
   moveCharacter(id, at) {
     const home = this.world.pois[id];
+    if (home.shared) { if (at) this.#editCharacter(tr('Déplacement'), id, { q: at.q, r: at.r }); return; }
     const back = !at || (at.q === home.q && at.r === home.r);
     this.editCampaign(tr('Déplacement'), setMoved(id, back ? undefined : at));
+  }
+
+  /** on: a single position from now on, the one on screen. off: each party may have its own, starting from there. */
+  shareCharacter(id, on) {
+    const { q, r } = this.findItem({ kind: 'poi', id });
+    this.#editCharacter(tr('Position du personnage'), id, on ? { shared: true, q, r } : { shared: false }, on);
+  }
+  /**
+   * Edits a character of the world from either mode. The step goes into the history of the current mode, where the GM will look for it;
+   * the world's own history is only told about it. merged: the positions kept by the parties are dropped, and come back when undone.
+   */
+  #editCharacter(label, id, patch, merged = false) {
+    const poi = this.world.pois[id];
+    const before = Object.fromEntries(Object.keys(patch).map((key) => [key, poi[key]]));
+    if (Object.keys(patch).every((key) => patch[key] === before[key])) return;
+    const kept = merged ? this.campaigns.filter((c) => c.moved[id]).map((c) => [c, c.moved[id]]) : [];
+    const put = (values, positions) => {
+      for (const [c, at] of positions) if (this.campaigns.includes(c)) this.#editQuietly(c, setMoved(id, at));
+      if (this.world.pois[id]) this.#worldStore.amend(label, ['pois', id], values); else this.emit('data');
+    };
+    const redo = () => put(patch, kept.map(([c]) => [c, undefined]));
+    this.#store.record(label, () => put(before, kept), redo);
+    redo();
   }
 
   // ——— Room ———

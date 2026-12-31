@@ -92,6 +92,7 @@ function poiPanel(app, poi) {
       field(tr('Note du MJ'), text('textarea', poi.note, (note) => app.editPoi(poi = current(app, 'poi', poi), { note }), { maxLength: 2000, rows: 3 }), tr('Jamais montrée aux joueurs.')),
       toggle(type.label ? tr('Nom secret') : type.mobile ? tr('Personnage secret') : tr('Lieu secret'), poi.secret, (secret) => app.editPoi(current(app, 'poi', poi), { secret }), type.atlas ? tr('Caché à tous les groupes, jusqu’à ce que tu le montres en mode Campagne.') : tr('Caché à tous les groupes, même sur une case explorée. Tu le montres à un groupe en mode Campagne.')),
       !type.label && toggle(tr('Reconnu au premier regard'), Boolean(poi.obvious), (obvious) => app.editPoi(current(app, 'poi', poi), { obvious: obvious || undefined }), tr('Sinon, un groupe qui le découvre ne voit qu’un « ? » jusqu’à ce que tu le renseignes.')),
+      type.mobile && samePlace(app, poi, elsewhere.length > 0 && tr('Cocher ramène ces groupes à la position du monde.')),
       remove(app, 'poi', poi)];
   }
   if (app.role === 'player' || app.view === 'group') {
@@ -103,11 +104,16 @@ function poiPanel(app, poi) {
     !type.label && knowledge(app, poi),
     poi.type === 'continent' && toggle(tr('Carte de ce continent'), hasLand(app.campaign, poi.id), (on) => app.shareLand(poi.id, on), tr('Sa silhouette, que le groupe voit en dézoomant. Explorer ne la donne pas.')),
     visibility(app, poi, type),
-    type.mobile && h('p', { class: 'hint' }, tr('Glisse ce personnage pour le déplacer. Sa position ne change que pour {name}.', { name: app.campaign.name })),
+    type.mobile && h('p', { class: 'hint' }, poi.shared ? tr('Glisse ce personnage pour le déplacer.') : tr('Glisse ce personnage pour le déplacer. Sa position ne change que pour {name}.', { name: app.campaign.name })),
+    type.mobile && samePlace(app, poi, poi.home && tr('Cocher donne à tous les groupes la position qu’il a ici.')),
     poi.home && h('p', { class: 'hint' }, tr('La trace en pointillés marque sa position du monde. Toi seul la vois.')),
-    type.mobile && app.campaign.moved[poi.id] && button(tr('Remettre à sa position du monde'), () => app.moveCharacter(poi.id)),
+    type.mobile && !poi.shared && app.campaign.moved[poi.id] && button(tr('Remettre à sa position du monde'), () => app.moveCharacter(poi.id)),
     paragraph(poi.desc), poi.note && field(tr('Note du MJ'), h('div', { class: 'prose' }, poi.note))];
 }
+
+/** One position for all the parties, or one each. warning: what ticking it would move. */
+const samePlace = (app, poi, warning) => toggle(tr('Même position pour tous les groupes'), Boolean(poi.shared), (on) => app.shareCharacter(poi.id, on),
+  warning || tr('Quand il bouge, il bouge pour tous. Sinon, chaque groupe a sa propre position.'));
 
 /** Continent and country of a cell, with a way to change them. Nothing in a world without territories. */
 function territoryRow(app, q, r) {

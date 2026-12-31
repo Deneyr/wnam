@@ -13,7 +13,7 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 - [ ] **Terrains infranchissables.** « Archipel » et « Pics infranchissables » sont indicatifs : le site n'empêche pas d'y poser le pion. À relier à la mesure de distance, si elle se fait.
 - [ ] **Trajet du pion.** Écarté pour l'instant. Si le besoin revient : proposer aussi les cases traversées, en option par pion, avec `hexLine()`.
 
-## 1.9 : le confort en partie
+## Ensuite : le confort en partie
 
 - [ ] **Gérer la room** : exclure un joueur, la verrouiller, choisir qui peut annoter.
 - [ ] **Encadrer le pion du groupe.** Un joueur le déplace librement : choix assumé pour l'instant (31 décembre 2026), à revoir si une table en abuse.

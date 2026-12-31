@@ -20,7 +20,7 @@ export function openHelp(role = 'gm') {
   return openDialog({ title: tr('Comment ça marche') }, () => h('div', {},
     h('ul', { class: 'steps-list' },
       step('globe', tr('1. Monde'), tr('Ta carte complète, avec tes secrets. Pose des biomes, retouche les côtes, place des lieux et des personnages, nomme les continents et les pays, puis peins leurs terres avec l’outil Territoire.')),
-      step('cloud-fog', tr('2. Campagne'), tr('Un fichier par groupe : son brouillard et ses annotations. Les personnages s’y déplacent pour lui seul. Le monde reste commun à tous.')),
+      step('cloud-fog', tr('2. Campagne'), tr('Un fichier par groupe : son brouillard, ses annotations et ce qu’il sait des pions. Le monde reste commun à tous, comme la position des personnages, sauf si tu en décides autrement.')),
       step('user', tr('Pion du groupe'), tr('En campagne, pose-le avec l’outil Groupe et règle ce qu’il explore, et jusqu’où il distingue le terrain. Quand il bouge, le site te propose de lever la brume autour de lui.')),
       step('question', tr('Pions inconnus'), tr('Un lieu ou un personnage découvert n’est d’abord qu’un « ? ». Clique dessus pour donner son type, puis tout le reste.')),
       step('radio', tr('3. Room'), tr('Tes joueurs rejoignent avec un lien et ne reçoivent que ce que leur groupe connaît.'))),

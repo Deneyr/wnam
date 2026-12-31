@@ -16,6 +16,8 @@ export const POI_TYPES = [
   { id: 'ruin', name: tr('Ruine'), icon: 'pickaxe', rank: 3, tone: '#5d5a58' },
   { id: 'camp', name: tr('Campement'), icon: 'tent', rank: 3, tone: '#4c6b2f' },
   { id: 'water', name: tr('Lac, source'), icon: 'waves', rank: 3, tone: '#14607a' },
+  { id: 'river', name: tr('Rivière'), icon: 'river', rank: 3, tone: '#14607a' },
+  { id: 'cave', name: tr('Caverne'), icon: 'cave', rank: 3, tone: '#3a2c4d' },
   { id: 'chasm', name: tr('Gouffre, sommet'), icon: 'mountain', rank: 3, tone: '#5d5a58' },
   { id: 'crossing', name: tr('Passage'), icon: 'waypoints', rank: 3, tone: '#14607a' },
   { id: 'magic', name: tr('Zone magique'), icon: 'sparkles', rank: 3, tone: '#6c3fa0' },

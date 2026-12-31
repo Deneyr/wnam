@@ -114,7 +114,7 @@ test('un lieu ordinaire peut être caché à un groupe malgré l’exploration, 
 
 test('personnage déplacé : pour ce groupe seulement, et soumis à la brume de sa nouvelle case', () => {
   const { view, set, store, world, city } = setup();
-  const npc = { ...createPoi(0, 0, 'npc'), name: 'Maëlle' };
+  const npc = { ...createPoi(0, 0, 'npc'), name: 'Maëlle', shared: false };
   world.pois[npc.id] = npc;
   set(setFog(store.doc, [[0, 0], [2, 0]], FOG.EXPLORED));
   set(setMoved(npc.id, { q: 2, r: 0 }));
@@ -130,7 +130,7 @@ test('personnage déplacé : pour ce groupe seulement, et soumis à la brume de 
 
 test('personnage déplacé : le MJ garde la trace de sa position du monde, le groupe n’en reçoit rien', () => {
   const { view, set, store, world, city } = setup();
-  const npc = { ...createPoi(-7, 0, 'npc'), name: 'Maëlle' };
+  const npc = { ...createPoi(-7, 0, 'npc'), name: 'Maëlle', shared: false };
   world.pois[npc.id] = npc;
   const seen = (id) => createGodScene(() => world, () => store.doc).pois().find((p) => p.id === id);
   set(setFog(store.doc, [[2, 0]], FOG.EXPLORED));
@@ -160,7 +160,7 @@ test('identifiants : un nom hérité d’Object est refusé', () => {
 
 test('personnage : perdu de vue hors de portée du pion ; un lieu, lui, reste connu', () => {
   const { view, set, store, world, city } = setup();
-  const npc = { ...createPoi(1, 0, 'npc'), name: 'Maëlle' };
+  const npc = { ...createPoi(1, 0, 'npc'), shared: false, name: 'Maëlle' };
   world.pois[npc.id] = npc;
   const pawnAt = (q, sight = 2) => set([{ path: ['annotations', 'pion'], value: { id: 'pion', q, r: 0, kind: 'token', text: '', color: '#d8432f', author: '', sight } }]);
   const sees = (id) => id in view().pois;
