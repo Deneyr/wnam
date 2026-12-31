@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.4.1 (31 décembre 2026)
+
+- La brume ne glisse plus sur la carte quand on zoome : les nuages grandissent avec elle.
+
 ## 1.4.0 (31 décembre 2026)
 
 - **Territoires** : l'outil Territoire (T) rattache des biomes à un pays ou à un continent. Les frontières se voient aux zooms Continents et Biomes.

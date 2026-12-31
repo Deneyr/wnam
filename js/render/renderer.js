@@ -199,7 +199,7 @@ export class Renderer {
     if (withFog && (this.#dirty.fog || this.#fogLayer.busy)) {
       this.#fogLayer.draw(this.#fog, {
         camera, scene, visible: s >= FOG_CELL_SCALE ? seen() : [], contours, now,
-        ratio: FOG_RATIO, offset: FOG_MARGIN, drift: this.#still.matches ? 0 : now * 0.004,
+        ratio: FOG_RATIO, offset: FOG_MARGIN, drift: this.#still.matches ? 0 : now * 0.0025,
       });
     }
 

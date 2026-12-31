@@ -6,6 +6,9 @@ const CELL_XY = OFFSETS.map(([q, r]) => hexToWorld(q, r));
 const GLIMPSED_HOLE = 0.6;
 const REVEAL_MS = 750;
 export const FOG_CELL_SCALE = 12;
+const TILE = 256;
+const CLOUD_SIZE = 1.15; // agrandissement de la texture, de cette valeur à son double selon le zoom
+const CLOUD_SCALE = 22;  // zoom (px par case) où une nappe est seule visible
 
 export class FogLayer {
   #tile = makeMistTile();
@@ -28,10 +31,23 @@ export class FogLayer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'copy';
     const [ox, oy] = camera.toScreen(0, 0);
-    const pattern = ctx.createPattern(this.#tile, 'repeat');
-    pattern.setTransform(new DOMMatrix().translate((ox + offset) * ratio + drift, (oy + offset) * ratio + drift * 0.4).rotate(27).scale(1.6));
-    ctx.fillStyle = pattern;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Les nuages sont fixés au monde et grandissent avec lui : à taille constante, ils glisseraient sur la carte à chaque zoom.
+    // Quand ils ont doublé, une nappe deux fois plus fine les a remplacés en fondu.
+    const level = Math.log2(camera.s / CLOUD_SCALE), step = Math.floor(level), blend = level - step;
+    const sheet = (n) => {
+      const pattern = ctx.createPattern(this.#tile, 'repeat');
+      pattern.setTransform(new DOMMatrix().translate((ox + offset) * ratio, (oy + offset) * ratio).rotate(27)
+        .scale(CLOUD_SIZE * 2 ** (level - n)).translate(drift % TILE, (drift * 0.4) % TILE)); // la dérive aussi suit l'échelle
+      ctx.fillStyle = pattern;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    };
+    sheet(step);
+    if (blend > 0.01) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = blend * blend * (3 - 2 * blend);
+      sheet(step + 1);
+      ctx.globalAlpha = 1;
+    }
 
     ctx.globalCompositeOperation = 'destination-out';
     const k = camera.s * ratio;
@@ -72,7 +88,7 @@ export class FogLayer {
 }
 
 /** Texture de brume répétable, calculée une fois. */
-function makeMistTile(size = 256) {
+function makeMistTile(size = TILE) {
   const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
   const ctx = canvas.getContext('2d');
   const img = ctx.createImageData(size, size);

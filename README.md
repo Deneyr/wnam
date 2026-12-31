@@ -33,7 +33,7 @@ Ouvrir `index.html` par double-clic ne marche dans aucun navigateur : ils refuse
    ```
    git init -b main
    git add .
-   git commit -m "WNAM 1.4.0"
+   git commit -m "WNAM 1.4.1"
    git remote add origin https://github.com/TON-COMPTE/TON-DEPOT.git
    git push -u origin main
    ```

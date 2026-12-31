@@ -198,6 +198,41 @@ test('icône importée : réduite, portée par le pion, retirée puis rétablie'
   noErrors(p);
 });
 
+test('zoomer agrandit les nuages avec la carte, sans les faire glisser', async () => {
+  const p = await newPage({ reducedMotion: 'reduce' }); // sans dérive : seul le zoom fait bouger la brume
+  await newWorld(p); await newGroup(p);
+  await p.click('text=Vue du groupe'); await settle(p, 400);
+  const box = await p.locator('#map').boundingBox();
+  const at = [box.width * 0.8, box.height * 0.75]; // loin de l'origine du monde, là où le glissement serait le plus fort
+  await p.mouse.move(box.x + at[0], box.y + at[1]);
+  /** Ressemblance (1 = identique) entre l'image d'avant, agrandie autour du curseur, et celle d'après. */
+  const likeness = (factor) => p.evaluate(([[cx, cy], k]) => {
+    const canvas = document.querySelector('.layer-fog'), { width: w, height: h } = canvas;
+    const now = canvas.getContext('2d').getImageData(0, 0, w, h).data, old = window.before;
+    window.before = now;
+    if (!old) return null;
+    const x0 = (cx + 16) / 2, y0 = (cy + 16) / 2, a = [], b = []; // couche à demi-résolution, qui déborde de 16 px
+    for (let y = 4; y < h; y += 5) for (let x = 4; x < w; x += 5) {
+      const u = Math.round(x0 + (x - x0) / k), v = Math.round(y0 + (y - y0) / k);
+      if (u < 0 || v < 0 || u >= w || v >= h) continue;
+      a.push(now[(y * w + x) * 4]); b.push(old[(v * w + u) * 4]);
+    }
+    const mean = (l) => l.reduce((n, i) => n + i, 0) / l.length, ma = mean(a), mb = mean(b);
+    let ab = 0, aa = 0, bb = 0;
+    a.forEach((v, i) => { ab += (v - ma) * (b[i] - mb); aa += (v - ma) ** 2; bb += (b[i] - mb) ** 2; });
+    return ab / Math.sqrt(aa * bb);
+  }, [at, factor]);
+  await likeness(1);
+  const seen = [];
+  for (const delta of [-50, -50, -50, -50, -50, -50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50]) {
+    await p.mouse.wheel(0, delta); await settle(p, 120);
+    seen.push(await likeness(Math.exp(-delta * 0.0022)));
+  }
+  // Le fondu entre deux tailles de nuages coûte un peu ; un glissement ferait tomber à 0,8.
+  assert.ok(Math.min(...seen) > 0.88, seen.map((n) => n.toFixed(2)).join(' '));
+  noErrors(p);
+});
+
 test('même monde dans deux onglets : le second est prévenu', async () => {
   const p = await newPage();
   await newWorld(p);
