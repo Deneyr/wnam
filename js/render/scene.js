@@ -12,6 +12,7 @@ import { isPoiVisible, spansFor } from '../core/projection.js';
 import { HAS_ISLES, IS_LAND, isOpenSea, terrainIndex } from '../core/terrain.js';
 import { readZones } from '../core/territories.js';
 
+const NONE = {};
 const ALL_KNOWN = new Uint8Array(CHUNK_CELLS).fill(2);
 
 /** own[i]: id of the cell's biome, or null. isles: number of archipelago cells. loose: dominant terrain of the land outside any biome, or -1.
@@ -41,7 +42,7 @@ const dominant = (votes) => {
  * places(): the tokens by id · poi(id): token or name, undecorated · iconSrc(id): image of an imported icon
  * nowhere(where): what to say where no territory is known ('sea' | 'unknown'); null to say nothing
  */
-function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName, places, iconSrc, nowhere, reset = () => {}, atlas = () => null, cuts = () => ({}) }) {
+function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName, places, iconSrc, nowhere, reset = () => {}, atlas = () => null, cuts = () => ({}), frontiers = () => ({}) }) {
   let cache = new Map();
   const chunk = (key) => {
     let c = cache.get(key);
@@ -68,8 +69,8 @@ function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName,
     },
     pois,
     annotations,
-    /** Outline of the continents, in a party's view, and where it is lost in the fog. */
-    atlas, cuts,
+    /** Outline of the continents, in a party's view, where it is lost in the fog, and the borders it shows. */
+    atlas, cuts, frontiers,
     /** Without an argument: everything is read again. fogOnly: neither biomes nor terrain have changed. */
     invalidate(changed, fogOnly = false) {
       reset(fogOnly);
@@ -181,6 +182,7 @@ export function createPlayerScene(getView) {
     nowhere: (where) => (getView().meta.lands ? { names: [], where } : null),
     atlas: () => getView().atlas,
     cuts: () => getView().cuts,
+    frontiers: () => getView().borders ?? NONE, // absent from a GM still on 1.7
     pois: () => Object.values(getView().pois),
     annotations: () => Object.values(getView().annotations).map((a) => ({ ...a, scope: 'campaign' })),
   });

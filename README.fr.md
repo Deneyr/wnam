@@ -11,7 +11,7 @@ Site 100 % statique, en JavaScript natif, sans étape de build ni dépendance à
 ## Ce que ça fait
 
 - **Monde** : biomes de 37 cases posés librement à la case près, retouches case par case, lieux, personnages, icônes importées, continents et pays peints à la case ou remplis d'un clic, notes et lieux secrets.
-- **Continents cachés** : chaque groupe reçoit la carte des continents que tu choisis, et ignore jusqu'à l'existence des autres.
+- **Continents cachés** : chaque groupe reçoit la carte des continents que tu choisis, avec ou sans les frontières des pays, et ignore jusqu'à l'existence des autres.
 - **Trois niveaux de zoom** : cases, biomes, continents. Seul ce qui est à l'écran est dessiné.
 - **Campagnes** : un brouillard, des pions à identifier (« ? », puis type, puis tout), des annotations et des positions de personnages propres à chaque groupe, sur un monde commun.
 - **Rooms** : les joueurs rejoignent avec un lien ou un code et ne reçoivent que ce que leur groupe connaît.

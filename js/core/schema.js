@@ -164,6 +164,7 @@ function cleanCampaign(raw) {
     worldId: raw.worldId, worldName: cleanText(raw.worldName, 80),
     // Anything unreadable counts as no map at all: better to give it again than to give a secret away.
     atlas: raw.atlas === 'all' ? 'all' : Array.isArray(raw.atlas) ? [...new Set(raw.atlas.filter(isId))] : [],
+    frontiers: raw.frontiers === true,
     fog: collect(raw.fog, (s, key) => (KEY.test(key) && /^[012]{37}$/.test(s) && s !== EMPTY_FOG ? s : null)),
     revealed: collect(raw.revealed, (on, id) => (typeof on === 'boolean' && isId(id) ? on : null)),
     known: collect(raw.known, (level, id) => ([0, 1, 2].includes(level) && isId(id) ? level : null)),

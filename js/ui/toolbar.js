@@ -28,7 +28,7 @@ export function mountToolbar(app, rail, panel) {
   };
   /** What the options show of a document, and which may therefore change without them, undo included. */
   const names = () => Object.values(listTerritories(app.world)).map((l) => l.map((p) => [p.id, p.name]));
-  const content = () => (app.ui.tool === 'territory' ? JSON.stringify(names()) : app.ui.tool === 'fog' ? JSON.stringify([app.campaign?.atlas, names()]) : '');
+  const content = () => (app.ui.tool === 'territory' ? JSON.stringify(names()) : app.ui.tool === 'fog' ? JSON.stringify([app.campaign?.atlas, app.campaign?.frontiers, names()]) : '');
   let last = content();
   app.onChange((reason) => {
     const now = content(), flipped = reason === 'data' && last !== now;
@@ -77,11 +77,13 @@ function territories(app) {
 
 /** Which continents this party has the map of. */
 function atlas(app) {
-  const { continents } = listTerritories(app.world);
+  const { continents, countries } = listTerritories(app.world);
   return h('div', { class: 'atlas', role: 'group', 'aria-label': tr('Carte des continents') }, h('h3', {}, tr('Carte des continents')),
     toggle(tr('Toutes les terres'), app.campaign.atlas === 'all', (on) => app.shareAtlas(on), tr('En dézoomant, le groupe voit leur silhouette et leurs noms. Sinon, coche celles qu’il connaît.')),
     continents.length > 0 && h('div', { class: 'zone-list' }, continents.map((poi) =>
-      toggle(poi.name || tr('Continent sans nom'), hasLand(app.campaign, poi.id), (on) => app.shareLand(poi.id, on)))));
+      toggle(poi.name || tr('Continent sans nom'), hasLand(app.campaign, poi.id), (on) => app.shareLand(poi.id, on)))),
+    countries.length > 0 && app.campaign.atlas.length > 0 && toggle(tr('Frontières des pays'), app.campaign.frontiers, (on) => app.shareFrontiers(on),
+      tr('Sur les terres données, celles des pays dont le groupe connaît le nom. Sinon, il les découvre en explorant.')));
 }
 
 const OPTIONS = {

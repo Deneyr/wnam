@@ -4,6 +4,7 @@
  *   fog         { "a,b": 37 digits } — 0 unknown, 1 glimpsed (terrain only), 2 explored
  *   revealed    { poiId: true | false } — true: shown even in the fog; false: hidden even in sight; absent: automatic
  *   atlas       continents whose map the party owns (outline and names): 'all', land without a continent included, or a list of ids
+ *   frontiers   true: that map also shows the borders of the countries the party knows; false by default
  *   known       { poiId: 0 | 1 | 2 } — what the party knows about a token: nothing ("?"), its type, everything
  *   moved       { poiId: { q, r } } — a character's position for this party; without an entry, the world's
  *   annotations { id: annotation } — shared with the party, unless gmOnly
@@ -23,7 +24,7 @@ export const EMPTY_FOG = '0'.repeat(CHUNK_CELLS);
 export const createCampaign = (world, name) => ({
   format: CAMPAIGN_FORMAT, version: CAMPAIGN_VERSION, id: randomId(), name,
   worldId: world.id, worldName: world.name,
-  atlas: 'all', fog: {}, revealed: {}, known: {}, moved: {}, annotations: {},
+  atlas: 'all', frontiers: false, fog: {}, revealed: {}, known: {}, moved: {}, annotations: {},
 });
 
 export function fogAt(campaign, q, r) {
@@ -89,6 +90,7 @@ export const setKnown = (poiId, level) => [{ path: ['known', poiId], value: leve
 
 /** value: 'all' or a list of continents; an empty one takes everything back */
 export const setAtlas = (value) => [{ path: ['atlas'], value }];
+export const setFrontiers = (on) => [{ path: ['frontiers'], value: on }];
 export const hasLand = ({ atlas }, continentId) => atlas === 'all' || atlas.includes(continentId);
 /** Gives or takes back the map of one continent. Coming from 'all', the party keeps the others. */
 export function giveLand(world, campaign, continentId, on) {

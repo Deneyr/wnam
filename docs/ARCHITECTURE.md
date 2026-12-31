@@ -72,6 +72,8 @@ Un groupe peut n'avoir la carte que de certains continents (`campaign.atlas`). U
 
 Un pays est connu s'il s'étend sur un continent connu. Si son nom est écrit sur un continent caché, il est envoyé au milieu de sa partie connue : sa position trahirait l'autre. Explorer ne donne jamais la carte ; `unmappedLands()` repère les continents foulés sans carte, et le MJ décide.
 
+Les frontières des pays ne sont sur cette carte que si le MJ l'accorde (`campaign.frontiers`). Elles viennent des cases, avec les seuls pays que le groupe connaît : un pays ignoré compte comme une terre sans pays. Une frontière sur un îlot absent de la silhouette n'est pas envoyée, et une frontière traverse les lacs sans s'interrompre : l'une et l'autre révéleraient ce que la silhouette tait.
+
 ### Rooms
 Le navigateur du MJ héberge la partie en WebRTC ; PeerJS ne sert qu'à la mise en relation. `HostSession` fait autorité, sans DOM ni stockage. Le transport est un petit contrat (`net/transports.js`) : `peer`, ou `local` entre onglets pour essayer sans réseau (`js/config.js`).
 

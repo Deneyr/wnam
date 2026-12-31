@@ -326,6 +326,8 @@ export const EN = {
   'Terrain seul': 'Terrain only',
   'Cacher': 'Hide',
   'Toutes les terres': 'All lands',
+  'Frontières des pays': 'Country borders',
+  'Sur les terres données, celles des pays dont le groupe connaît le nom. Sinon, il les découvre en explorant.': 'On the lands given, those of the countries whose name the party knows. Otherwise, it discovers them by exploring.',
   'En dézoomant, le groupe voit leur silhouette et leurs noms. Sinon, coche celles qu’il connaît.': 'When zooming out, the party sees their outline and names. Otherwise, tick the ones it knows.',
   '{group} explore {land} sans en avoir la carte. La lui donner ?': '{group} is exploring {land} without having its map. Hand it over?',
   'Donner la carte': 'Give the map',

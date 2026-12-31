@@ -19,7 +19,7 @@ function pathOf(atlas, open = false) {
 }
 
 /** ctx: the marks canvas, still empty. */
-export function drawAtlas(ctx, { atlas, cuts, camera, contours, alpha, ratio }) {
+export function drawAtlas(ctx, { atlas, cuts, frontiers, camera, contours, alpha, ratio }) {
   const [ox, oy] = camera.toScreen(0, 0);
   const k = camera.s * ratio;
   const path = pathOf(atlas);
@@ -32,6 +32,11 @@ export function drawAtlas(ctx, { atlas, cuts, camera, contours, alpha, ratio }) 
   }
   ctx.fillStyle = '#efe9d6'; ctx.fill(path, 'evenodd');
   ctx.strokeStyle = '#5d7482'; ctx.lineWidth = 1.6 / camera.s; ctx.stroke(path);
+  ctx.save(); // both lines are simplified on their own: a border may overshoot the coast
+  ctx.clip(path, 'evenodd');
+  const borders = pathOf(frontiers, true);
+  ctx.strokeStyle = '#7a2a22'; ctx.lineWidth = 1.8 / camera.s; ctx.stroke(borders);
+  ctx.restore();
   ctx.globalCompositeOperation = 'destination-out';
   ctx.lineCap = 'round';
   const lost = pathOf(cuts, true);

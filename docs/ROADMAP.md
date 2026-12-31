@@ -8,9 +8,8 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 - [ ] **Dossier de sauvegarde avec un vrai dossier**, y compris synchronisé dans le cloud.
 - [ ] **Firefox et Safari**, côté joueur au moins, puis un vrai téléphone.
 
-## 1.8 : la suite de la découverte
+## Prochaine version : la suite de la découverte
 
-- [ ] **Frontières sur la carte des continents.** Depuis la 1.4, un groupe ne voit une frontière qu'entre des cases qu'il connaît, même s'il a la carte. À trancher : la carte devrait-elle aussi les montrer ?
 - [ ] **Terrains infranchissables.** « Archipel » et « Pics infranchissables » sont indicatifs : le site n'empêche pas d'y poser le pion. À relier à la mesure de distance, si elle se fait.
 - [ ] **Trajet du pion.** Écarté pour l'instant. Si le besoin revient : proposer aussi les cases traversées, en option par pion, avec `hexLine()`.
 

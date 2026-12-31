@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 1.8.0 (31 décembre 2026)
+
+- **Frontières sur la carte des continents.** Une option par groupe, dans l'outil Brouillard, éteinte par défaut. La carte montre alors les frontières des pays dont le groupe connaît le nom, sur les seuls continents donnés.
+- Un pays secret n'est pas trahi : à côté de lui, la frontière est la même qu'au bord d'une terre sans pays.
+- Formats de fichier et protocole des rooms inchangés. Un joueur resté sur la 1.7 ne voit simplement pas ces frontières.
+
 ## 1.7.0 (31 décembre 2026)
 
 - **Continents cachés.** La carte des continents se donne à chaque groupe continent par continent, dans l'outil Brouillard ou dans le panneau du nom. Un groupe ignore jusqu'à l'existence des autres.

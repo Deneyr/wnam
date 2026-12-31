@@ -1,8 +1,8 @@
 /** The GM's application: one open world, its campaigns, and the room if there is one. */
 import { BaseApp } from './base-app.js';
-import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, knownLevel, setAtlas, setFogAreas, setKnown, setMoved, setRevealed, unmappedLands } from '../core/campaign.js';
+import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, knownLevel, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRevealed, unmappedLands } from '../core/campaign.js';
 import { buildAtlas } from '../core/atlas.js';
-import { isPoiVisible, keepKnowledge, projectForPlayers, spansFor } from '../core/projection.js';
+import { borderedCountries, isPoiVisible, keepKnowledge, projectForPlayers, spansFor } from '../core/projection.js';
 import { poiType } from '../core/poi-types.js';
 import { createStore } from '../core/store.js';
 import { parseKey } from '../core/chunks.js';
@@ -60,14 +60,17 @@ export class GmApp extends BaseApp {
   get canRedo() { return Boolean(this.#store?.canRedo); }
   /** What the party sees: the very projection sent to the players. */
   get groupView() {
-    return (this.#group ??= projectForPlayers(this.world, this.campaign, { outline: this.#currentAtlas(), spans: (this.#spans ??= spansFor(this.world, this.campaign)) }));
+    if (this.#group) return this.#group;
+    this.#spans ??= spansFor(this.world, this.campaign);
+    return (this.#group = projectForPlayers(this.world, this.campaign, { outline: this.#currentAtlas(), spans: this.#spans }));
   }
 
   /** Rebuilding the outline of a huge world takes a while: at most once per ATLAS_DELAY while painting. */
   #currentAtlas() {
     const a = this.#atlas, given = this.campaign.atlas;
-    if (!a.value || a.given !== given || (a.dirty && performance.now() - a.at > ATLAS_DELAY)) {
-      this.#atlas = { value: buildAtlas(this.world, given), given, dirty: false, at: performance.now(), timer: 0 };
+    const countries = borderedCountries(this.world, this.campaign, this.#spans), bordered = countries?.join() ?? '';
+    if (!a.value || a.given !== given || a.bordered !== bordered || (a.dirty && performance.now() - a.at > ATLAS_DELAY)) {
+      this.#atlas = { value: buildAtlas(this.world, given, countries), given, bordered, dirty: false, at: performance.now(), timer: 0 };
     } else if (a.dirty && !a.timer) {
       a.timer = setTimeout(() => {
         a.timer = 0;
@@ -210,7 +213,7 @@ export class GmApp extends BaseApp {
   #changed(ops, store) {
     this.#group = null;
     const touches = (...names) => ops.some((op) => names.includes(op.path[0]));
-    if (touches('biomes', 'cells') || (touches('continents') && this.#atlas.given !== 'all')) this.#atlas.dirty = true;
+    if (touches('biomes', 'cells') || (touches('continents') && this.#atlas.given !== 'all') || (touches('countries') && this.#atlas.bordered)) this.#atlas.dirty = true;
     if (touches('continents', 'countries', 'atlas')) this.#spans = null;
     this.#checkProposal();
     const keys = ops.flatMap(({ path: [name, id] }) => (name === 'biomes' ? chunksTouching(...parseKey(id)) : ['cells', 'fog', 'continents', 'countries'].includes(name) ? [id] : []));
@@ -270,6 +273,7 @@ export class GmApp extends BaseApp {
   /** on: the whole map, lands without a continent and those to come included; off: nothing. */
   shareAtlas(on) { this.editCampaign(tr('Carte des continents'), setAtlas(on ? 'all' : [])); }
   shareLand(id, on) { this.editCampaign(tr('Carte des continents'), giveLand(this.world, this.campaign, id, on)); }
+  shareFrontiers(on) { this.editCampaign(tr('Frontières des pays'), setFrontiers(on)); }
   /** level: KNOWN.NOTHING, TYPE or ALL, for the open party */
   identify(poiId, level) { this.editCampaign(tr('Informations données'), setKnown(poiId, level)); }
   /** state: true (shown), false (hidden) or undefined (automatic), for the open party */

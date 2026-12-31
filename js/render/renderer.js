@@ -194,7 +194,7 @@ export class Renderer {
         const n = drawCells(ctx, scene, seen(), { s, alpha: weights.cells, showGrid });
         if (level === 0) { count = n; unit = tr('cases'); }
       }
-      if (level === 2 && scene.atlas()) count += atlasPoints(scene.atlas());
+      if (level === 2 && scene.atlas()) count += atlasPoints(scene.atlas()) + atlasPoints(scene.frontiers());
       this.stats = { level, count, unit, ms: performance.now() - now };
     }
 
@@ -227,7 +227,7 @@ export class Renderer {
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, 0, 0);
     ctx.clearRect(0, 0, camera.width, camera.height);
     const atlas = scene.atlas();
-    if (atlas && weights.continents > 0) drawAtlas(ctx, { atlas, cuts: scene.cuts(), camera, contours: contours(), alpha: weights.continents, ratio: this.#dpr });
+    if (atlas && weights.continents > 0) drawAtlas(ctx, { atlas, cuts: scene.cuts(), frontiers: scene.frontiers(), camera, contours: contours(), alpha: weights.continents, ratio: this.#dpr });
     if (this.zones) this.#zoneLayer.draw(ctx, { ...this.zones, scene, camera, visible: around, contours, ratio: this.#dpr });
     if (this.selectedBiome && level < 2) this.#outlineBiome(ctx, this.selectedBiome);
     if (this.selection && level < 2) this.#outline(ctx, [this.selection], '#ffffff', 3);

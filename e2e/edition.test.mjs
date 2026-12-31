@@ -260,6 +260,14 @@ test('continents cachés : cochés un par un, et proposés au MJ quand le groupe
   assert.equal((await atlas()).length, 1);
   await p.keyboard.press('f');
   assert.deepEqual([await p.isChecked(land), await p.isChecked(all)], [true, false]);
+  // The borders of the countries: a choice of its own, off until the GM makes it.
+  const borders = '.atlas .toggle:has-text("Frontières des pays") input';
+  assert.equal(await p.isChecked(borders), false);
+  await p.click(borders); await settle(p);
+  assert.equal((await campaign(p)).frontiers, true);
+  await p.keyboard.press('Control+z'); await settle(p);
+  assert.deepEqual([(await campaign(p)).frontiers, await p.isChecked(borders)], [false, false]);
+  await p.click(land); await p.waitForSelector(borders, { state: 'detached' }); // no map, no borders to show on it
   noErrors(p);
 });
 

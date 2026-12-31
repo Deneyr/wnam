@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPoi, createWorld, placeBiome, removePoi } from '../js/core/world.js';
+import { createPoi, createWorld, paintCells, placeBiome, removePoi } from '../js/core/world.js';
 import { paintTerritory } from '../js/core/territories.js';
-import { FOG, createCampaign, giveLand, hasLand, setAtlas, setFog, setRevealed, unmappedLands } from '../js/core/campaign.js';
-import { applyViewPatch, diffViews, isPoiVisible, projectForPlayers, spansFor } from '../js/core/projection.js';
+import { FOG, createCampaign, giveLand, hasLand, setAtlas, setFog, setFrontiers, setRevealed, unmappedLands } from '../js/core/campaign.js';
+import { applyViewPatch, borderedCountries, diffViews, isPoiVisible, projectForPlayers, spansFor } from '../js/core/projection.js';
 import { ATLAS_UNIT, buildAtlas } from '../js/core/atlas.js';
 import { parseDocument } from '../js/core/schema.js';
 import { createStore } from '../js/core/store.js';
 import { biomeCells } from '../js/core/biomes.js';
-import { hexToWorld } from '../js/core/hex.js';
+import { hexDistance, hexToWorld } from '../js/core/hex.js';
 
 /** Two continents joined by land, West (two biomes) and East (two biomes), an island further off, and a nameless land. Vael lies on both. */
 function setup() {
@@ -154,4 +154,59 @@ test('les calculs gardés en mémoire par le MJ donnent la même vue que ceux re
   const spans = spansFor(store.doc, group.doc);
   assert.deepEqual(projectForPlayers(store.doc, group.doc, { outline: buildAtlas(store.doc, group.doc.atlas), spans }), view());
   assert.equal(isPoiVisible(vael, group.doc, store.doc, spans), true);
+});
+
+/** Middle of each border sent, in world units along x. */
+const middles = (view) => Object.values(view.borders).map((p) => p.filter((_, i) => i % 2 === 0)).map((xs) => (Math.min(...xs) + Math.max(...xs)) / 2 / ATLAS_UNIT).sort((a, b) => a - b);
+
+test('frontières sur la carte : jamais sans l’accord du MJ, et seulement sur les continents donnés', () => {
+  const { group, set, view, west, east, isle } = setup();
+  assert.deepEqual([group.doc.frontiers, view().borders], [false, {}]);
+  set(setFrontiers(true));
+  const [free, orm, ...others] = middles(view()); // free land | Vael | Orm
+  assert.equal(others.length, 0);
+  assert.ok(free < hexToWorld(7, -3)[0] && orm > hexToWorld(14, -6)[0]);
+  set(setAtlas([west.id])); assert.deepEqual(middles(view()), [free]); // Vael goes on eastwards: the cut says so, no border does
+  set(setAtlas([east.id])); assert.deepEqual(middles(view()), [orm]);
+  set(setAtlas([isle.id])); assert.deepEqual(view().borders, {});
+  set(setAtlas([])); assert.deepEqual(view().borders, {});
+  set([...setAtlas('all'), ...setFrontiers(false)]); assert.deepEqual(view().borders, {});
+});
+
+test('frontières sur la carte : un pays que le groupe ignore ne se distingue pas d’une terre sans pays', () => {
+  const { store, edit, set, view, vael, orm } = setup();
+  set([...setFrontiers(true), ...setRevealed(orm.id, false)]);
+  const hidden = view().borders;
+  edit(removePoi(store.doc, orm.id));
+  assert.deepEqual(hidden, view().borders);
+  assert.equal(Object.keys(hidden).length, 2);
+  set(setRevealed(vael.id, false));
+  assert.deepEqual(view().borders, {});
+});
+
+test('frontières sur la carte : ni un îlot ni un petit lac absents de la carte ne sont trahis', () => {
+  const { store, edit, set, view, vael, orm } = setup();
+  set(setFrontiers(true));
+  const before = view();
+  const islet = [[0, 20], [1, 20], [0, 21], [1, 21], [2, 20]];
+  edit(paintCells(store.doc, islet, 'p'));
+  edit(paintTerritory(store.doc, 'countries', islet.slice(0, 3), vael.id)); edit(paintTerritory(store.doc, 'countries', islet.slice(3), orm.id));
+  // Two cells of lake astride the border between Vael and Orm.
+  const shared = biomeCells(14, -6).flatMap((a) => biomeCells(21, -9).filter((b) => hexDistance(a[0] - b[0], a[1] - b[1]) === 1).map((b) => [a, b]));
+  edit(paintCells(store.doc, shared[Math.floor(shared.length / 2)], 'l'));
+  assert.equal(Object.keys(view().atlas).length, Object.keys(before.atlas).length); // neither of them is on the map
+  assert.deepEqual(view().borders, before.borders);
+});
+
+test('frontières sur la carte : relues du fichier, transmises par différence, identiques avec les calculs gardés', () => {
+  const { store, group, set, view, west } = setup();
+  const read = (frontiers) => parseDocument(JSON.stringify({ ...group.doc, frontiers })).frontiers;
+  assert.deepEqual([read(true), read(false), read(undefined), read('oui')], [true, false, false, false]);
+  const before = view(), copy = structuredClone(before);
+  set([...setAtlas([west.id]), ...setFrontiers(true)]);
+  applyViewPatch(copy, structuredClone(diffViews(before, view())));
+  assert.deepEqual(copy, view());
+  const spans = spansFor(store.doc, group.doc);
+  const outline = buildAtlas(store.doc, group.doc.atlas, borderedCountries(store.doc, group.doc, spans));
+  assert.deepEqual(projectForPlayers(store.doc, group.doc, { outline, spans }), view());
 });

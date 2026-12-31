@@ -11,6 +11,8 @@
  * icons:  { id: image } of the fully identified tokens only.
  * atlas, cuts: outlines of the continents whose map the party owns; see atlas.js. Of the others, not even their existence is told:
  *         at most, a cut says that the land goes on.
+ * borders: on that map, those of the countries whose name the party knows, if the GM grants them (campaign.frontiers).
+ *         Next to an unknown country, the line is the same as next to land that has none.
  * meta.lands: the GM uses territories in this world; says neither which ones nor where.
  */
 import { buildAtlas } from './atlas.js';
@@ -20,15 +22,15 @@ import { FOG, KNOWN, hasLand, inSight, knownLevel, placePoi } from './campaign.j
 import { poiType, unknownType } from './poi-types.js';
 import { LAYERS, countrySpans, hasZones, readZones, writeZones, zoneAt } from './territories.js';
 
-export const emptyView = () => ({ meta: { name: '' }, atlas: {}, cuts: {}, chunks: {}, biomes: {}, pois: {}, icons: {}, annotations: {} });
-const COLLECTIONS = ['atlas', 'cuts', 'chunks', 'biomes', 'pois', 'icons', 'annotations'];
+export const emptyView = () => ({ meta: { name: '' }, atlas: {}, cuts: {}, borders: {}, chunks: {}, biomes: {}, pois: {}, icons: {}, annotations: {} });
+const COLLECTIONS = ['atlas', 'cuts', 'borders', 'chunks', 'biomes', 'pois', 'icons', 'annotations'];
 
 /** outline (buildAtlas) and spans (countrySpans): already computed, so as not to go through the whole world on every change */
 export function projectForPlayers(world, campaign, { outline = null, spans = null } = {}) {
   const view = emptyView();
   view.meta.name = campaign.name;
-  Object.assign(view, outline ?? buildAtlas(world, campaign.atlas));
   spans ??= spansFor(world, campaign);
+  Object.assign(view, outline ?? buildAtlas(world, campaign.atlas, borderedCountries(world, campaign, spans)));
 
   if (hasZones(world)) view.meta.lands = true;
   const named = new Map();
@@ -101,6 +103,10 @@ export function keepKnowledge(world, campaign) {
 
 /** Only a party that has part of the map needs to know where the countries lie. */
 export const spansFor = (world, { atlas }) => (atlas === 'all' || !atlas.length ? new Map() : countrySpans(world));
+
+/** Countries whose borders this party's map shows: a list of ids, or null if it shows none. */
+export const borderedCountries = (world, campaign, spans) => (!campaign.frontiers || !campaign.atlas.length ? null
+  : Object.values(world.pois).filter((poi) => poi.type === 'country' && isPoiVisible(poi, campaign, world, spans)).map((poi) => poi.id));
 
 export const isPoiVisible = (poi, campaign, world, spans) => Boolean(seenAt(poi, campaign, world, spans));
 
