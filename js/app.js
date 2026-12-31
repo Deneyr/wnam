@@ -1,4 +1,4 @@
-/** Point d'entrée : choisit entre l'écran du MJ et celui d'un joueur, puis assemble les modules. */
+/** Entry point: chooses between the GM's screen and a player's, then assembles the modules. */
 import { GmApp } from './app/gm-app.js';
 import { PlayerApp } from './app/player-app.js';
 import { bindInput } from './app/input.js';
@@ -10,15 +10,19 @@ import { openLibrary } from './storage/library.js';
 import { askText, openDialog, toast } from './ui/dialogs.js';
 import { button, h } from './ui/dom.js';
 import { mountInspector } from './ui/inspector.js';
+import { languageButton } from './ui/language.js';
 import { openLibraryPanel } from './ui/library-panel.js';
 import { mountPlaceBanner } from './ui/place-banner.js';
 import { mountRevealPrompt } from './ui/reveal-prompt.js';
 import { mountToolbar } from './ui/toolbar.js';
 import { mountGmTopbar, mountPlayerTopbar } from './ui/topbar.js';
 import { mountZoomBar } from './ui/zoom-bar.js';
+import { tr } from './core/i18n.js';
 
 const $ = (id) => document.getElementById(id);
-$('boot').remove(); // les modules sont chargés : le message de secours n'a plus lieu d'être
+for (const { attributes: { 'aria-label': label } } of document.querySelectorAll('[aria-label]')) label.value = tr(label.value);
+document.querySelector('meta[name=description]').content = tr('Cartes hexagonales et sessions de jeu de rôle avec brouillard de guerre.');
+$('boot').remove(); // the modules are loaded: the fallback message is no longer needed
 const renderer = new Renderer($('map'));
 const frames = [mountZoomBar(renderer, $('zoom')), mountPlaceBanner(renderer, $('place'))];
 renderer.onFrame = () => frames.forEach((update) => update());
@@ -45,11 +49,11 @@ async function startGm() {
   };
 
   let last = null;
-  try { last = localStorage.getItem('hexmonde.last'); } catch { /* confort */ }
+  try { last = localStorage.getItem('hexmonde.last'); } catch { /* a convenience */ }
   const world = last && await library.get(last);
   if (world) return openWorld(world);
 
-  // Première visite : la carte d'exemple dérive doucement derrière l'accueil.
+  // First visit: the example map drifts slowly behind the welcome screen.
   const { world: backdrop } = EXAMPLES[0].create();
   renderer.showGrid = false;
   renderer.setScene(createGodScene(() => backdrop, () => null));
@@ -62,29 +66,29 @@ async function startGm() {
 }
 
 const ENDINGS = {
-  bye: ['Le MJ a fermé la room', 'Vos annotations sont enregistrées dans sa campagne.'],
-  'not-found': ['Room introuvable', 'Vérifiez le code et demandez au MJ si sa room est ouverte.'],
-  full: ['Room complète', 'Demandez au MJ de libérer une place.'],
-  version: ['Versions différentes', 'Rechargez la page, et demandez au MJ d’en faire autant.'],
-  unsupported: ['Navigateur non compatible', 'Essayez avec une version récente de Firefox, Chrome, Edge ou Safari.'],
+  bye: [tr('Le MJ a fermé la room'), tr('Vos annotations sont enregistrées dans sa campagne.')],
+  'not-found': [tr('Room introuvable'), tr('Vérifiez le code et demandez au MJ si sa room est ouverte.')],
+  full: [tr('Room complète'), tr('Demandez au MJ de libérer une place.')],
+  version: [tr('Versions différentes'), tr('Rechargez la page, et demandez au MJ d’en faire autant.')],
+  unsupported: [tr('Navigateur non compatible'), tr('Essayez avec une version récente de Firefox, Chrome, Edge ou Safari.')],
 };
 
 async function startPlayer(code) {
   const leave = () => { location.hash = ''; };
   let name = null;
-  try { name = localStorage.getItem('hexmonde.name'); } catch { /* confort */ }
-  name = await askText({ title: `Rejoindre la room ${code}`, label: 'Votre nom à la table', value: name ?? '', action: 'Entrer', maxLength: 30 });
+  try { name = localStorage.getItem('hexmonde.name'); } catch { /* a convenience */ }
+  name = await askText({ title: tr('Rejoindre la room {code}', { code }), label: tr('Votre nom à la table'), value: name ?? '', action: tr('Entrer'), maxLength: 30, corner: languageButton() });
   if (!name) return leave();
-  try { localStorage.setItem('hexmonde.name', name); } catch { /* confort */ }
+  try { localStorage.setItem('hexmonde.name', name); } catch { /* a convenience */ }
 
   const app = new PlayerApp(renderer, code, name);
   assemble(app);
   mountPlayerTopbar(app, $('topbar'), { leave });
   app.onChange(() => {
     if (app.status !== 'ended' || document.querySelector('dialog.ended')) return;
-    const [title, text] = ENDINGS[app.detail] ?? ['Connexion impossible', 'Certains réseaux d’entreprise ou mobiles bloquent les liaisons directes. Essayez un autre réseau.'];
+    const [title, text] = ENDINGS[app.detail] ?? [tr('Connexion impossible'), tr('Certains réseaux d’entreprise ou mobiles bloquent les liaisons directes. Essayez un autre réseau.')];
     openDialog({ title, cls: 'small ended', closable: false }, () => h('div', {}, h('p', {}, text),
-      h('footer', {}, button('Accueil', leave), button('Réessayer', () => location.reload(), { kind: 'primary' }))));
+      h('footer', {}, button(tr('Accueil'), leave), button(tr('Réessayer'), () => location.reload(), { kind: 'primary' }))));
   });
   app.start();
 }
@@ -94,7 +98,7 @@ addEventListener('hashchange', () => location.reload());
 const code = roomCode();
 (code.length === 6 ? startPlayer(code) : startGm()).catch((error) => {
   console.error(error);
-  openDialog({ title: 'Le site n’a pas pu démarrer', cls: 'small', closable: false }, () => h('div', {},
-    h('p', {}, code.length === 6 ? 'Rechargez la page pour réessayer.' : 'Tes mondes sont toujours sur cet ordinateur. Recharge la page pour réessayer.'),
-    h('footer', {}, button('Recharger', () => location.reload(), { kind: 'primary' }))));
+  openDialog({ title: tr('Le site n’a pas pu démarrer'), cls: 'small', closable: false }, () => h('div', {},
+    h('p', {}, code.length === 6 ? tr('Rechargez la page pour réessayer.') : tr('Tes mondes sont toujours sur cet ordinateur. Recharge la page pour réessayer.')),
+    h('footer', {}, button(tr('Recharger'), () => location.reload(), { kind: 'primary' }))));
 });

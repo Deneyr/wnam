@@ -10,7 +10,7 @@ export function downloadDocument(doc) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-/** Ouvre le sélecteur de fichiers. Renvoie les documents valides ; lève FileError sinon. */
+/** Opens the file picker. Returns the valid documents; throws FileError otherwise. */
 export function pickDocuments() {
   return new Promise((ok, ko) => {
     const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json', multiple: true });

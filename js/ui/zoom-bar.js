@@ -1,22 +1,23 @@
-/** Niveau de zoom : trois paliers cliquables et le nombre d'objets réellement dessinés. */
+/** Zoom level: three clickable steps and the number of objects actually drawn. */
 import { LEVELS } from '../render/lod.js';
 import { h, iconButton } from './dom.js';
+import { currentLanguage, tr } from '../core/i18n.js';
 
-/** Renvoie la fonction à appeler à chaque image. */
+/** Returns the function to call on every frame. */
 
 export function mountZoomBar(renderer, root) {
   const { camera } = renderer;
   const zoom = (factor) => { camera.flyTo({ s: camera.s * factor }, 220); renderer.invalidate(); };
   const steps = LEVELS.map((level) => h('button', { type: 'button', onclick: () => { camera.flyTo({ s: level.scale }); renderer.invalidate(); } }, level.name));
-  const count = h('output', { class: 'count', title: 'Objets dessinés à cet instant. Ce nombre dépend de l’écran, pas de la taille du monde.' });
-  const pawn = iconButton('users', 'Aller au pion du groupe', () => renderer.goToPawn());
-  root.append(iconButton('minus', 'Dézoomer', () => zoom(1 / 1.5)), h('div', { class: 'steps', role: 'group', 'aria-label': 'Niveau de détail' }, steps),
-    iconButton('plus', 'Zoomer', () => zoom(1.5)), iconButton('maximize', 'Tout voir', () => renderer.fit()), pawn, count);
+  const count = h('output', { class: 'count', title: tr('Objets dessinés à cet instant. Ce nombre dépend de l’écran, pas de la taille du monde.') });
+  const pawn = iconButton('users', tr('Aller au pion du groupe'), () => renderer.goToPawn());
+  root.append(iconButton('minus', tr('Dézoomer'), () => zoom(1 / 1.5), { 'data-action': 'zoom' }), h('div', { class: 'steps', role: 'group', 'aria-label': tr('Niveau de détail') }, steps),
+    iconButton('plus', tr('Zoomer'), () => zoom(1.5), { 'data-action': 'zoom' }), iconButton('maximize', tr('Tout voir'), () => renderer.fit()), pawn, count);
   let last = '';
   return () => {
     pawn.hidden = !renderer.findPawn();
     const { level, count: n, unit } = renderer.stats;
-    const text = `${n.toLocaleString('fr-FR')} ${unit}`;
+    const text = `${n.toLocaleString(currentLanguage())} ${unit}`;
     if (last === text + level) return;
     last = text + level;
     count.textContent = text;

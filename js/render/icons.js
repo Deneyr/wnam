@@ -1,6 +1,6 @@
 /**
- * Icônes Lucide (licence ISC, https://lucide.dev). Contenu SVG sur une grille de 24 × 24.
- * Pour en ajouter une : copier l'intérieur du fichier .svg de Lucide.
+ * Lucide icons (ISC licence, https://lucide.dev). SVG content on a 24 × 24 grid.
+ * To add one: copy the inside of Lucide's .svg file.
  */
 export const ICONS = {
   'castle': '<path d="M10 5V3" /><path d="M14 5V3" /><path d="M15 21v-3a3 3 0 0 0-6 0v3" /><path d="M18 3v8" /><path d="M18 5H6" /><path d="M22 11H2" /><path d="M22 9v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9" /><path d="M6 3v8" />',
@@ -51,5 +51,5 @@ export const ICONS = {
   'folder-check': '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /><path d="m9 13 2 2 4-4" />',
   'triangle-alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" />',
   'flag': '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />',
-  'question': '<path d="M7 8.200a5 5 0 0 1 9.800 1.600c0 3.300-4.800 4.300-4.800 7"/><path d="M12 21h.01"/>', // dessinée pour WNAM
+  'question': '<path d="M7 8.200a5 5 0 0 1 9.800 1.600c0 3.300-4.800 4.300-4.800 7"/><path d="M12 21h.01"/>', // drawn for WNAM
 };

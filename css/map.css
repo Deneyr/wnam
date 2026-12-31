@@ -1,5 +1,5 @@
 .map { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; background: var(--sea); }
-/* Reflets : une nappe de lumière glisse sur la mer, sous les canvas. */
+/* Glints: a sheet of light slides over the sea, under the canvases. */
 .map::before { content: ""; position: absolute; inset: -40%; background:
     radial-gradient(38% 30% at 30% 35%, rgb(90 190 205 / .38), transparent 70%),
     radial-gradient(34% 40% at 72% 62%, rgb(9 70 98 / .5), transparent 70%);

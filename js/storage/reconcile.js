@@ -1,8 +1,8 @@
-/** Décide quelle version garder quand le navigateur et le dossier ont chacun la leur. Sans accès au disque. */
+/** Decides which version to keep when the browser and the folder each have their own. No disk access. */
 const content = ({ savedAt, ...doc }) => JSON.stringify(doc);
 
 /**
- * @returns 'same' | 'pull' (le dossier gagne) | 'push' (le navigateur gagne) | 'archive' (supprimé ici entre-temps)
+ * @returns 'same' | 'pull' (the folder wins) | 'push' (the browser wins) | 'archive' (deleted here in the meantime)
  */
 export function reconcile(local, file, fileTime, deletedAt) {
   if (!file) return 'push';

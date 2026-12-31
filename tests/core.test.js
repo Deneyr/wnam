@@ -101,7 +101,7 @@ test('portée d’un pion : seules les cases non explorées sont proposées', ()
   const pawn = { q: 2, r: -1, sight: 2 };
   assert.equal(cellsToReveal(store.doc, pawn).explore.length, 19);
   run(store, setFog(store.doc, hexDisk(2, -1, 2), FOG.GLIMPSED));
-  assert.equal(cellsToReveal(store.doc, pawn).explore.length, 19); // aperçue n'est pas explorée
+  assert.equal(cellsToReveal(store.doc, pawn).explore.length, 19); // glimpsed is not explored
   run(store, setFog(store.doc, hexDisk(2, -1, 1), FOG.EXPLORED));
   assert.equal(cellsToReveal(store.doc, pawn).explore.length, 12);
   assert.equal(cellsToReveal(store.doc, { q: 2, r: -1 }).explore.length, 0);
@@ -132,7 +132,7 @@ test('contours : un biome isolé donne une côte fermée ; un lac en ajoute une'
   let c = contoursOf(scene());
   assert.equal(c.land.length, 1);
   assert.equal(c.land[0].closed, true);
-  assert.equal(c.land[0].points.length / 2, 6 * (2 * 3 + 1)); // périmètre d'un hexagone de rayon 3
+  assert.equal(c.land[0].points.length / 2, 6 * (2 * 3 + 1)); // perimeter of a hexagon of radius 3
   world.cells['0,0'] = NO_TOUCH.split('').map((c, i) => (i === cellToChunk(0, 0).i ? 'l' : c)).join('');
   c = contoursOf(scene());
   assert.deepEqual(c.land.map((l) => l.points.length / 2).sort((a, b) => a - b), [6, 42]);
@@ -173,7 +173,7 @@ test('fichiers : entrées invalides refusées ou nettoyées', () => {
     cells: { '0,0': 'court', '1,1': NO_TOUCH, '2,2': `${'?'.repeat(37)}`, '3,3': `f${NO_TOUCH.slice(1)}` },
     pois: { abcd: { id: 'abcd', q: 'NaN', r: 0, type: 'city' } } };
   const clean = parseDocument(dirty);
-  assert.deepEqual(clean.biomes, { '1,1': { t: 'p' }, '8,1': { t: 'f' } }); // « 3,1 » chevauchait « 1,1 »
+  assert.deepEqual(clean.biomes, { '1,1': { t: 'p' }, '8,1': { t: 'f' } }); // "3,1" overlapped "1,1"
   assert.deepEqual(clean.cells, { '3,3': `f${NO_TOUCH.slice(1)}` });
   assert.deepEqual(clean.pois, {});
 });
@@ -182,7 +182,7 @@ test('découpe : l’aire visible d’un contour est conservée, le reste dispar
   const square = { points: [0, 0, 10, 0, 10, 10, 0, 10], closed: true, x0: 0, y0: 0, x1: 10, y1: 10 };
   const area = (p) => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a / 2); };
   assert.equal(area(clipLoop(square, { x0: 5, y0: 5, x1: 20, y1: 8 })), 15);
-  assert.equal(area(clipLoop(square, { x0: 2, y0: 2, x1: 4, y1: 4 })), 4); // écran entièrement dans les terres
+  assert.equal(area(clipLoop(square, { x0: 2, y0: 2, x1: 4, y1: 4 })), 4); // screen entirely inland
   assert.equal(clipLoop(square, { x0: 20, y0: 0, x1: 30, y1: 9 }).length, 0);
   const seen = [];
   visitVisible(square, { x0: -1, y0: 4, x1: 1, y1: 6 }, (x, y) => seen.push([x, y]));
@@ -196,7 +196,7 @@ test('la version affichée est celle de package.json', async () => {
   assert.equal(pkg.version, VERSION);
 });
 
-/** La carte du MJ : 11 biomes sur la même grille de cases, sans former un pavage. */
+/** The GM's map: 11 biomes on the same cell grid, without forming a tiling. */
 const REAL_MAP = [[0, 0], [-11, 10], [-4, 7], [-15, 17], [-8, 14], [-12, 21], [-4, 17], [0, 20], [-9, 25], [-4, 27], [-13, 32]];
 
 test('biomes libres : la carte réelle du MJ se pose à l’identique', () => {
@@ -204,7 +204,7 @@ test('biomes libres : la carte réelle du MJ se pose à l’identique', () => {
   for (const [q, r] of REAL_MAP) assert.equal(run(store, placeBiome(store.doc, q, r, 'f')), true, `${q},${r}`);
   assert.equal(Object.keys(store.doc.biomes).length, 11);
   assert.deepEqual(parseDocument(JSON.stringify(store.doc)), store.doc);
-  // Lecture par tuiles et lecture case par case donnent le même monde.
+  // Reading by tiles and reading cell by cell give the same world.
   const index = indexBiomes(store.doc.biomes);
   let land = 0;
   for (const key of worldChunks(store.doc)) {
@@ -225,7 +225,7 @@ test('chevauchement interdit ; la place proposée est toujours libre et la plus 
     const free = findSpot(store.doc.biomes, q, r);
     const snapped = findSpot(store.doc.biomes, q, r, { magnet: true });
     assert.ok(fits(store.doc.biomes, ...free) && fits(store.doc.biomes, ...snapped));
-    if (fits(store.doc.biomes, q, r)) assert.deepEqual(free, [q, r]); // exactement sous le curseur
+    if (fits(store.doc.biomes, q, r)) assert.deepEqual(free, [q, r]); // exactly under the cursor
   }
 });
 
@@ -233,7 +233,7 @@ test('aimant (Maj) : à deux cases près, le biome s’emboîte avec son voisin'
   const store = createStore(createWorld('w'));
   run(store, placeBiome(store.doc, 0, 0, 'f'));
   assert.deepEqual(findSpot(store.doc.biomes, 8, -3, { magnet: true }), [7, -3]);
-  assert.deepEqual(findSpot(store.doc.biomes, 30, 0, { magnet: true }), [30, 0]); // rien autour : pas d'aimant
+  assert.deepEqual(findSpot(store.doc.biomes, 30, 0, { magnet: true }), [30, 0]); // nothing around: no magnet
 });
 
 test('déplacer un biome emporte ses lieux et ses retouches, en une seule étape d’annulation', () => {
@@ -244,7 +244,7 @@ test('déplacer un biome emporte ses lieux et ses retouches, en une seule étape
   const inside = createPoi(2, 0, 'city'), outside = createPoi(9, 0, 'city');
   Object.assign(store.doc.pois, { [inside.id]: inside, [outside.id]: outside });
   const before = JSON.stringify(store.doc);
-  run(store, moveBiome(store.doc, '0,0', 2, -1)); // la nouvelle place recouvre en partie l'ancienne
+  run(store, moveBiome(store.doc, '0,0', 2, -1)); // the new spot partly covers the old one
   assert.deepEqual(store.doc.biomes, { '2,-1': { t: 'f', n: 'Bois-Noir' } });
   assert.equal(terrainAt(store.doc, 3, 0), 'l');
   assert.equal(terrainAt(store.doc, 1, 1), 'f');
@@ -255,7 +255,7 @@ test('déplacer un biome emporte ses lieux et ses retouches, en une seule étape
   assert.deepEqual(JSON.parse(JSON.stringify(store.doc)).biomes, JSON.parse(before).biomes);
   assert.equal(terrainAt(store.doc, 1, 1), 'l');
   run(store, placeBiome(store.doc, 7, 0, 'p'));
-  assert.deepEqual(moveBiome(store.doc, '0,0', 2, -1), []); // occupé
+  assert.deepEqual(moveBiome(store.doc, '0,0', 2, -1), []); // taken
 });
 
 test('recolorer garde les retouches ; effacer un biome les emporte', () => {
@@ -289,7 +289,7 @@ test('monde de version 1 : chaque case garde son terrain, chaque biome son nom',
 for (const { name, create } of EXAMPLES) {
   test(`exemple « ${name} » : fichier valide, pions sur des cases différentes, groupes prêts à jouer`, () => {
     const { world, campaigns } = create();
-    assert.deepEqual(parseDocument(JSON.stringify(world)), world); // aucun biome ne se chevauche, sinon il serait écarté
+    assert.deepEqual(parseDocument(JSON.stringify(world)), world); // no biome overlaps another, otherwise it would be dropped
     const marks = Object.values(world.pois);
     assert.equal(new Set(marks.map((p) => `${p.q},${p.r}`)).size, marks.length);
     for (const c of campaigns) {

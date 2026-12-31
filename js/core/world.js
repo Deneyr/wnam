@@ -1,13 +1,13 @@
 /**
- * Fichier « monde » : la source, vue du MJ. Commun à tous les groupes.
- *   biomes      { "q,r": { t: terrain, n?: nom, note?: note MJ, z?: territoire } } — la clé est la case centrale
- *   cells       { "a,b": 37 caractères } — retouches case par case, par tuile (chunks.js) ; '.' = pas de retouche
- *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious?, icon?, continent? } } — rank remplace la visibilité du type ;
- *               obvious : reconnu au premier regard par tous les groupes ; icon : voir custom-icons.js ; continent : voir territories.js
- *   icons       { id: { id, name, src } } — icônes importées
- *   annotations { id: annotation }  — réservées au MJ, jamais envoyées
- * Terrain d'une case : sa retouche, sinon son biome, sinon la mer.
- * Les fonctions ci-dessous sont pures : elles renvoient des opérations pour store.transact().
+ * "World" file: the source, as the GM sees it. Common to all parties.
+ *   biomes      { "q,r": { t: terrain, n?: name, note?: GM note, z?: territory } } — the key is the centre cell
+ *   cells       { "a,b": 37 characters } — cell-by-cell retouches, per tile (chunks.js); '.' = no retouch
+ *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious?, icon?, continent? } } — rank overrides the type's visibility;
+ *               obvious: recognised at first sight by every party; icon: see custom-icons.js; continent: see territories.js
+ *   icons       { id: { id, name, src } } — imported icons
+ *   annotations { id: annotation }  — for the GM only, never sent
+ * A cell's terrain: its retouch, otherwise its biome, otherwise the sea.
+ * The functions below are pure: they return operations for store.transact().
  */
 import { CHUNK_CELLS, cellToChunk, chunkKey, parseKey } from './chunks.js';
 import { biomeCells, biomeKey, findBiome, fits } from './biomes.js';
@@ -33,7 +33,7 @@ export function terrainAt(world, q, r) {
   return touch !== '.' ? touch : findBiome(world.biomes, q, r)?.biome.t ?? SEA;
 }
 
-/** changes : [[q, r, code ou '.'], …] */
+/** changes: [[q, r, code or '.'], …] */
 function touchCells(world, changes) {
   const chunks = new Map();
   for (const [q, r, code] of changes) {
@@ -50,16 +50,16 @@ function touchCells(world, changes) {
 const untouch = (world, cells) => touchCells(world, cells.map(([q, r]) => [q, r, '.']));
 const setBiome = (key, value) => ({ path: ['biomes', key], value });
 
-/** Pose un biome centré sur (q, r). Les retouches qu'il recouvre disparaissent. Sans effet s'il n'y a pas la place. */
+/** Places a biome centred on (q, r). The retouches it covers disappear. No effect if there is not enough room. */
 export function placeBiome(world, q, r, terrain) {
   if (!fits(world.biomes, q, r)) return [];
   return [setBiome(biomeKey(q, r), { t: terrain }), ...untouch(world, biomeCells(q, r))];
 }
-/** Change le terrain d'un biome ; son nom, sa note et ses retouches (la côte, les lacs) restent. */
+/** Changes a biome's terrain; its name, its note and its retouches (coast, lakes) stay. */
 export const recolorBiome = (world, key, terrain) => [setBiome(key, { ...world.biomes[key], t: terrain })];
 export const removeBiome = (world, key) => [setBiome(key, undefined), ...untouch(world, biomeCells(...parseKey(key)))];
 
-/** Déplace un biome avec tout ce qu'il contient : retouches, lieux et annotations du monde. */
+/** Moves a biome with everything in it: retouches, places and world annotations. */
 export function moveBiome(world, key, q, r) {
   const [q0, r0] = parseKey(key);
   const dq = q - q0, dr = r - r0;
@@ -68,7 +68,7 @@ export function moveBiome(world, key, q, r) {
   const inside = new Set(cells.map(([x, y]) => biomeKey(x, y)));
   const carry = (name) => Object.values(world[name]).filter((x) => inside.has(biomeKey(x.q, x.r)))
     .map((x) => ({ path: [name, x.id], value: { ...x, q: x.q + dq, r: x.r + dr } }));
-  // D'abord on vide l'ancienne place, puis on remplit la nouvelle : les deux peuvent se recouvrir.
+  // First empty the old spot, then fill the new one: the two may overlap.
   const touches = [...cells.map(([x, y]) => [x, y, '.']), ...cells.map(([x, y]) => [x + dq, y + dr, touchAt(world, x, y)])];
   return [setBiome(key, undefined), setBiome(biomeKey(q, r), world.biomes[key]), ...touchCells(world, touches), ...carry('pois'), ...carry('annotations')];
 }
@@ -76,7 +76,7 @@ export function moveBiome(world, key, q, r) {
 export const editBiome = (world, key, patch) => [setBiome(key, tidyBiome({ ...world.biomes[key], ...patch }))];
 export const tidyBiome = ({ t, n, note, z }) => ({ t, ...(n && { n }), ...(note && { note }), ...(z && { z }) });
 
-/** Peint des cases. terrain = null rend à chaque case le terrain de son biome. */
+/** Paints cells. terrain = null gives each cell back the terrain of its biome. */
 export const paintCells = (world, cells, terrain) => touchCells(world, cells.map(([q, r]) => {
   const base = findBiome(world.biomes, q, r)?.biome.t ?? SEA;
   return [q, r, terrain === null || terrain === base ? '.' : terrain];
@@ -84,7 +84,7 @@ export const paintCells = (world, cells, terrain) => touchCells(world, cells.map
 
 export const putPoi = (poi) => [{ path: ['pois', poi.id], value: poi }];
 export const removePoi = (world, id) => [...(isTerritory(world.pois[id]) ? unlinkTerritory(world, id) : []), { path: ['pois', id], value: undefined }];
-/** Change le type d'un pion. Un territoire qui n'en est plus un, ou qui change de rang, est détaché de ce qui le désignait. */
+/** Changes a token's type. A territory that no longer is one, or that changes rank, is detached from whatever pointed to it. */
 export function retypePoi(world, poi, type) {
   const { continent, ...rest } = poi;
   const next = { ...rest, type };

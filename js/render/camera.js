@@ -1,4 +1,4 @@
-/** Caméra : (x, y) = point du monde au centre de l'écran, s = taille d'une case en pixels. */
+/** Camera: (x, y) = world point at the centre of the screen, s = size of a cell in pixels. */
 const MIN_SCALE = 0.35;
 const MAX_SCALE = 64;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -11,7 +11,7 @@ export class Camera {
   toScreen(x, y) { return [(x - this.x) * this.s + this.width / 2, (y - this.y) * this.s + this.height / 2]; }
   toWorld(px, py) { return [(px - this.width / 2) / this.s + this.x, (py - this.height / 2) / this.s + this.y]; }
 
-  /** Rectangle visible, en unités monde. */
+  /** Visible rectangle, in world units. */
   bounds(margin = 0) {
     const hw = this.width / 2 / this.s + margin, hh = this.height / 2 / this.s + margin;
     return { x0: this.x - hw, y0: this.y - hh, x1: this.x + hw, y1: this.y + hh };
@@ -38,13 +38,13 @@ export class Camera {
     };
   }
 
-  /** Avance l'animation en cours. Renvoie true tant qu'elle n'est pas finie. */
+  /** Advances the current animation. Returns true until it is over. */
   step(now) {
     const f = this.#flight;
     if (!f) return false;
     const t = clamp((now - f.t0) / f.duration, 0, 1);
     const k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-    this.s = f.from.s * (f.to.s / f.from.s) ** k; // zoom régulier à l'œil
+    this.s = f.from.s * (f.to.s / f.from.s) ** k; // zoom that looks steady to the eye
     this.x = f.from.x + (f.to.x - f.from.x) * k;
     this.y = f.from.y + (f.to.y - f.from.y) * k;
     if (t === 1) this.#flight = null;

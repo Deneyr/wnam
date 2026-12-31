@@ -1,4 +1,4 @@
-/** Lieux, annotations et noms, au-dessus de la brume. Garde la position de chaque marque pour le clic. */
+/** Places, annotations and names, above the fog. Keeps the position of each mark for clicks. */
 import { cellToChunk, chunkKey } from '../core/chunks.js';
 import { hexToWorld } from '../core/hex.js';
 import { poiRank, poiType } from '../core/poi-types.js';
@@ -8,14 +8,14 @@ const INK = '#14233a';
 const TITLE = '"Grenze Gotisch", serif';
 const BODY = '"Alegreya Sans", sans-serif';
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-/** Noms écrits sur la carte. levels : 0 cases, 1 biomes, 2 continents. */
+/** Names written on the map. levels: 0 cells, 1 biomes, 2 continents. */
 const LABELS = {
   continent: { levels: [2], size: (s) => clamp(24 + s * 8, 28, 46), weight: 700, spacing: '2px', color: INK },
   country: { levels: [1, 2], size: (s) => clamp(14 + s * 3.5, 17, 30), weight: 500, spacing: '0.5px', color: '#7a2a22' },
   region: { levels: [0, 1], size: (s) => clamp(10 + s * 3, 16, 26), weight: 500, spacing: '0px', color: '#2f4a5c' },
 };
 
-/** focus : { id, names } — nom sélectionné, et tous les grands noms demandés par l'outil en cours. */
+/** focus: { id, names } — the selected name, and all the large names when the current tool asks for them. */
 export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging, focus = {}, imageOf = () => null }) {
   const { s } = camera;
   const hits = [];
@@ -35,7 +35,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
   };
 
-  // Marques regroupées par case pour les écarter quand il y en a plusieurs.
+  // Marks grouped by cell, to spread them out when there are several.
   const cells = new Map();
   const place = (item, kind) => {
     const drag = dragging?.id === item.id ? dragging : null;
@@ -52,7 +52,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     if (poiRank(poi) <= 3 - level) place(poi, 'poi');
   }
   for (const ann of scene.annotations()) {
-    // Le pion du groupe se voit à tous les zooms ; les autres s'effacent au niveau des continents.
+    // The party token shows at every zoom; the others fade out at the continent level.
     if (level === 0 || ann.sight || (ann.kind === 'token' && level === 1) || (level === 1 && s > 5)) place(ann, 'annotation');
   }
 
@@ -62,8 +62,8 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     const [x, y] = drag ? camera.toScreen(drag.x, drag.y) : camera.toScreen(...hexToWorld(poi.q, poi.r));
     if (!onScreen(x, y, 200)) continue;
     const style = LABELS[poi.type];
-    // Pendant l'édition du monde, tous les noms restent visibles pour pouvoir les déplacer, sauf au zoom Cases :
-    // un pays n'y tient pas à l'écran, l'encart le nomme (ui/place-banner.js).
+    // While editing the world, every name stays visible so it can be moved, except at the Hexes zoom:
+    // a country does not fit on screen there, the banner names it (ui/place-banner.js).
     const wanted = drag || (!scene.hasFog() && (level > 0 || focus.names || focus.id === poi.id));
     if (!wanted && !style.levels.includes(level)) continue;
     if (poi.type === 'country' && level === 1 && scene.atlas()) {
@@ -86,8 +86,8 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
       return { ...m, x: m.x + Math.cos(angle) * s * 0.5, y: m.y + Math.sin(angle) * s * 0.42, small: true };
     });
   });
-  list.sort((a, b) => Number(Boolean(a.item.sight)) - Number(Boolean(b.item.sight))); // le pion du groupe par-dessus tout
-  const names = [...taken]; // à ce stade : seulement les noms de continents, pays et régions
+  list.sort((a, b) => Number(Boolean(a.item.sight)) - Number(Boolean(b.item.sight))); // the party token on top of everything
+  const names = [...taken]; // at this point: only the names of continents, countries and regions
   for (const m of list) {
     const r = m.item.sight ? clamp(s * 0.6, 15, 26) : clamp(s * (m.small ? 0.34 : 0.5), level === 0 ? 9 : 8, 22);
     if (level === 2 && m.kind === 'poi' && !m.item.rank && names.some((t) => m.x + r > t[0] && m.x - r < t[2] && m.y + r > t[1] && m.y - r < t[3])) continue;
@@ -117,7 +117,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
   return hits;
 }
 
-/** Pastilles du MJ, jamais chez les joueurs. Œil barré : pion retenu. « ? » orange : vu mais inconnu ; blanc : type seul. */
+/** The GM's badges, never shown to players. Crossed-out eye: token held back. Orange "?": seen but unknown; white: type only. */
 function drawBadge(ctx, x, y, r, icon, fill, ink) {
   ctx.save();
   ctx.globalAlpha = 1;
@@ -129,11 +129,11 @@ function drawBadge(ctx, x, y, r, icon, fill, ink) {
   ctx.restore();
 }
 
-/** image : icône importée ; le cercle garde la couleur du type, pour rester lisible. */
+/** image: imported icon; the circle keeps the type's colour, to stay readable. */
 function drawPoi(ctx, { item, x, y }, r, image) {
   const type = poiType(item.type);
   ctx.beginPath(); ctx.arc(x, y + 1.5, r, 0, 7); ctx.fillStyle = 'rgba(12,32,46,.28)'; ctx.fill();
-  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = type.mobile && !image ? type.tone : '#fbfcfd'; ctx.fill(); // personnage : jeton plein
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = type.mobile && !image ? type.tone : '#fbfcfd'; ctx.fill(); // character: solid token
   if (image) {
     ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
     ctx.imageSmoothingQuality = 'high'; ctx.drawImage(image, x - r, y - r, 2 * r, 2 * r); ctx.restore();
@@ -152,7 +152,7 @@ function drawPoi(ctx, { item, x, y }, r, image) {
   else if (item.known === 1) drawBadge(ctx, ...badge, 'question', '#fff', '#a56a00');
 }
 
-/** Pion du groupe : médaillon hexagonal cerclé d'or et fanion, sans équivalent sur la carte. */
+/** Party token: a hexagonal medallion ringed with gold and a pennant, unlike anything else on the map. */
 function drawGroupPawn(ctx, { item, x, y }, r) {
   const hex = (k, dy = 0) => {
     ctx.beginPath();
@@ -162,13 +162,13 @@ function drawGroupPawn(ctx, { item, x, y }, r) {
   const glow = ctx.createRadialGradient(x, y, r, x, y, r * 2.3);
   glow.addColorStop(0, 'rgba(255,196,84,.75)'); glow.addColorStop(1, 'rgba(255,196,84,0)');
   ctx.beginPath(); ctx.arc(x, y, r * 2.3, 0, 7); ctx.fillStyle = glow; ctx.fill();
-  // Fanion
+  // Pennant
   const px = x + r * 0.62, top = y - r * 2.05;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.beginPath(); ctx.moveTo(px, y - r * 0.5); ctx.lineTo(px, top); ctx.strokeStyle = INK; ctx.lineWidth = Math.max(2, r * 0.14); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(px, top); ctx.lineTo(px + r * 1.15, top + r * 0.38); ctx.lineTo(px, top + r * 0.78); ctx.closePath();
   ctx.fillStyle = item.color; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
-  // Médaillon
+  // Medallion
   hex(1.24, 2.5); ctx.fillStyle = 'rgba(12,32,46,.4)'; ctx.fill();
   hex(1.24); ctx.fillStyle = INK; ctx.fill();
   hex(1.14); ctx.fillStyle = '#ffc454'; ctx.fill();

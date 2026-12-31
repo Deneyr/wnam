@@ -1,6 +1,6 @@
 /**
- * Mesure la fluidité dans le vrai site, sur un monde très dense : npm run perf
- * À lancer avant et après toute modification de js/render. Un essai isolé hors du site a déjà mené à une fausse conclusion.
+ * Measures smoothness in the real site, on a very dense world: npm run perf
+ * Run it before and after any change to js/render. A trial isolated from the site has already led to a wrong conclusion.
  */
 import { chromium } from 'playwright';
 import { serve } from './serve.mjs';
@@ -21,7 +21,7 @@ console.table(await page.evaluate(async () => {
   for (let a = -35; a <= 35; a++) for (let b = -35; b <= 35; b++) {
     if ((a * 13 + b * 7 + 9999) % 9) world.biomes[biomeKey(...chunkCenter(a, b))] = { t: codes[(a * 7 + b * 3 + 990) % 10] };
   }
-  // Neuf pays par blocs, pour que les frontières soient mesurées aussi.
+  // Nine countries in blocks, so that borders are measured too.
   const { createPoi } = await import('/js/core/world.js');
   const lands = Array.from({ length: 9 }, () => createPoi(0, 0, 'country'));
   for (const p of lands) world.pois[p.id] = p;

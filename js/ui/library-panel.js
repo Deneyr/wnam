@@ -1,4 +1,4 @@
-/** Accueil : mondes, groupes, import, export et accès à une room. */
+/** Welcome screen: worlds, parties, import, export and access to a room. */
 import { EXAMPLES } from '../core/examples/index.js';
 import { normalizeRoomCode } from '../core/ids.js';
 import { FileError, isWorld } from '../core/schema.js';
@@ -8,10 +8,12 @@ import { downloadDocument, pickDocuments } from '../storage/files.js';
 import { askConfirm, askText, openDialog, toast } from './dialogs.js';
 import { folderPanel } from './folder-panel.js';
 import { button, field, h, icon, iconButton } from './dom.js';
+import { languageButton } from './language.js';
+import { plural, tr } from '../core/i18n.js';
 
 export async function openLibraryPanel({ library, app, openWorld, first = false }) {
   await app?.flush();
-  return openDialog({ title: first ? 'WNAM' : 'Mes mondes', cls: `library ${first ? 'welcome' : ''}`, closable: !first }, (close) => {
+  return openDialog({ title: first ? 'WNAM' : tr('Mes mondes'), cls: `library ${first ? 'welcome' : ''}`, closable: !first, corner: first && languageButton() }, (close) => {
     const list = h('div', { class: 'worlds' });
     const enter = async (world) => { close(); await openWorld(world); };
 
@@ -25,34 +27,34 @@ export async function openLibraryPanel({ library, app, openWorld, first = false 
     const worldRow = (world, groups) => h('section', { class: 'world', 'data-open': world.id === app?.world?.id ? '' : null },
       h('header', {},
         h('button', { type: 'button', class: 'open', onclick: () => enter(world) }, icon('globe', 20), h('strong', {}, world.name),
-          h('small', {}, `${Object.keys(world.biomes).length} biomes, ${Object.keys(world.pois).length} lieux`)),
-        world.id === app?.world?.id && iconButton('pencil', 'Renommer le monde', async () => {
-          const name = await askText({ title: 'Renommer', label: 'Nom du monde', value: world.name });
+          h('small', {}, `${plural(Object.keys(world.biomes).length, '{n} biome', '{n} biomes')}, ${plural(Object.keys(world.pois).length, '{n} lieu', '{n} lieux')}`)),
+        world.id === app?.world?.id && iconButton('pencil', tr('Renommer le monde'), async () => {
+          const name = await askText({ title: tr('Renommer'), label: tr('Nom du monde'), value: world.name });
           if (name) { app.rename(name); await app.flush(); refresh(); }
         }),
-        iconButton('download', `Exporter le monde ${world.name}`, () => downloadDocument(world)),
-        iconButton('trash-2', `Supprimer ${world.name}`, async () => {
-          const ok = await askConfirm({ title: 'Supprimer ce monde ?', danger: true, action: 'Supprimer',
-            text: `« ${world.name} » et ses ${groups.length} groupe(s) seront effacés. ${gone()}` });
+        iconButton('download', tr('Exporter le monde {name}', { name: world.name }), () => downloadDocument(world)),
+        iconButton('trash-2', tr('Supprimer {name}', { name: world.name }), async () => {
+          const ok = await askConfirm({ title: tr('Supprimer ce monde ?'), danger: true, action: tr('Supprimer'),
+            text: `${tr('« {name} » sera effacé, avec tous ses groupes.', { name: world.name })} ${gone()}` });
           if (!ok) return;
           await app?.discard([world, ...groups].map((d) => d.id));
           await Promise.all([world, ...groups].map((d) => library.remove(d.id)));
           if (world.id === app?.world?.id) location.reload(); else refresh();
         })),
       groups.length > 0 && h('ul', {}, groups.map((g) => h('li', {}, icon('users', 16), h('span', {}, g.name),
-        iconButton('download', `Exporter la campagne ${g.name}`, () => downloadDocument(g)),
-        iconButton('trash-2', `Supprimer ${g.name}`, async () => {
-          if (!await askConfirm({ title: 'Supprimer ce groupe ?', danger: true, action: 'Supprimer', text: `Le brouillard et les annotations de « ${g.name} » seront effacés. Le monde n’est pas touché. ${gone()}` })) return;
+        iconButton('download', tr('Exporter la campagne {name}', { name: g.name }), () => downloadDocument(g)),
+        iconButton('trash-2', tr('Supprimer {name}', { name: g.name }), async () => {
+          if (!await askConfirm({ title: tr('Supprimer ce groupe ?'), danger: true, action: tr('Supprimer'), text: `${tr('Le brouillard et les annotations de « {name} » seront effacés. Le monde n’est pas touché.', { name: g.name })} ${gone()}` })) return;
           await app?.discard([g.id]);
           await library.remove(g.id);
           if (world.id === app?.world?.id) { await app.open(app.world); }
           refresh();
         })))));
 
-    /** Ce qui arrive aux fichiers d'un document supprimé. */
-    const gone = () => (library.folder.state === 'none' ? 'Cette action est définitive.' : 'Une copie restera dans les archives de ton dossier.');
+    /** What happens to the files of a deleted document. */
+    const gone = () => (library.folder.state === 'none' ? tr('Cette action est définitive.') : tr('Une copie restera dans les archives de ton dossier.'));
 
-    /** Des documents viennent d'être repris du dossier : la liste et le monde ouvert doivent suivre. */
+    /** Documents have just been taken from the folder: the list and the open world must follow. */
     const afterSync = async (ids) => {
       await refresh();
       const docs = await library.all();
@@ -61,7 +63,7 @@ export async function openLibraryPanel({ library, app, openWorld, first = false 
     };
 
     const create = async () => {
-      const name = await askText({ title: 'Nouveau monde', label: 'Nom du monde', action: 'Créer' });
+      const name = await askText({ title: tr('Nouveau monde'), label: tr('Nom du monde'), action: tr('Créer') });
       if (!name) return;
       const world = createWorld(name);
       await library.put(world);
@@ -77,24 +79,24 @@ export async function openLibraryPanel({ library, app, openWorld, first = false 
         if (!docs.length) return;
         const existing = await library.all();
         const clash = docs.filter((d) => existing.some((e) => e.id === d.id));
-        if (clash.length && !await askConfirm({ title: 'Remplacer ?', action: 'Remplacer', danger: true, text: `Déjà présent ici : ${clash.map((d) => d.name).join(', ')}. La version importée remplacera la tienne.` })) return;
+        if (clash.length && !await askConfirm({ title: tr('Remplacer ?'), action: tr('Remplacer'), danger: true, text: tr('Déjà présent ici : {names}. La version importée remplacera la tienne.', { names: clash.map((d) => d.name).join(', ') }) })) return;
         await Promise.all(docs.map((d) => library.put(d)));
         const orphan = docs.find((d) => !isWorld(d) && ![...existing, ...docs].some((w) => w.id === d.worldId));
-        if (orphan) toast(`« ${orphan.name} » est importée. Importe aussi son monde (${orphan.worldName}) pour l’ouvrir.`);
-        else toast(docs.length > 1 ? `${docs.length} fichiers importés.` : `« ${docs[0].name} » est importé.`);
+        if (orphan) toast(tr('« {name} » est importée. Importe aussi son monde ({world}) pour l’ouvrir.', { name: orphan.name, world: orphan.worldName }));
+        else toast(docs.length > 1 ? tr('{n} fichiers importés.', { n: docs.length }) : tr('« {name} » est importé.', { name: docs[0].name }));
         const openId = app?.world?.id;
         const openNow = openId && docs.some((d) => d.id === openId || d.worldId === openId);
         if (openNow) await app.open(await library.get(app.world.id));
         refresh();
-      } catch (e) { toast(e instanceof FileError ? e.message : 'Import impossible.', 'error'); }
+      } catch (e) { toast(e instanceof FileError ? e.message : tr('Import impossible.'), 'error'); }
     };
 
     const code = h('input', { placeholder: 'ABC234', maxLength: 7, autocomplete: 'off', class: 'code-input', oninput: (e) => { e.target.value = normalizeRoomCode(e.target.value); } });
-    const join = h('form', { class: 'join', onsubmit: (e) => { e.preventDefault(); if (code.value.length === 6) { location.hash = `room=${code.value}`; } else toast('Le code compte 6 caractères.'); } },
-      field('Rejoindre une room', code), h('button', { class: 'btn', type: 'submit' }, icon('door-open', 18), 'Rejoindre'));
+    const join = h('form', { class: 'join', onsubmit: (e) => { e.preventDefault(); if (code.value.length === 6) { location.hash = `room=${code.value}`; } else toast(tr('Le code compte 6 caractères.')); } },
+      field(tr('Rejoindre une room'), code), h('button', { class: 'btn', type: 'submit' }, icon('door-open', 18), tr('Rejoindre')));
 
-    /** Deux vignettes cliquables, dessinées à partir des vrais mondes. */
-    const examples = h('section', { class: 'examples' }, h('h3', {}, 'Explorer un exemple'), h('div', {}, EXAMPLES.map((example) => {
+    /** Two clickable thumbnails, drawn from the real worlds. */
+    const examples = h('section', { class: 'examples' }, h('h3', {}, tr('Explorer un exemple')), h('div', {}, EXAMPLES.map((example) => {
       const made = example.create();
       return h('button', { type: 'button', onclick: () => openExample(made) },
         worldThumbnail(made.world, 210, 124), h('strong', {}, example.name), h('small', {}, example.text));
@@ -103,14 +105,14 @@ export async function openLibraryPanel({ library, app, openWorld, first = false 
     refresh();
     return h('div', {},
       first && h('p', { class: 'tagline' }, 'Who needs a map?'),
-      first && h('p', { class: 'lead' }, 'Dessine ton monde en hexagones, puis lève la brume case par case pour chaque groupe de joueurs.'),
+      first && h('p', { class: 'lead' }, tr('Dessine ton monde en hexagones, puis lève la brume case par case pour chaque groupe de joueurs.')),
       list,
       h('div', { class: 'actions' },
-        button('Nouveau monde', create, { iconName: 'plus', kind: 'primary' }),
-        button('Importer', load, { iconName: 'upload' })),
+        button(tr('Nouveau monde'), create, { iconName: 'plus', kind: 'primary' }),
+        button(tr('Importer'), load, { iconName: 'upload' })),
       examples,
       folderPanel(library, { afterSync, first }),
       join,
-      !library.persistent && h('p', { class: 'hint' }, 'Ce navigateur bloque le stockage local : pense à exporter ton travail.'));
+      !library.persistent && h('p', { class: 'hint' }, tr('Ce navigateur bloque le stockage local : pense à exporter ton travail.')));
   });
 }

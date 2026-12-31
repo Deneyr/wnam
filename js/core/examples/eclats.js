@@ -1,14 +1,15 @@
 /**
- * Exemple 2 : les Éclats, un monde brisé.
- * Des biomes posés librement en tournesol : des chenaux d'une case au cœur, qui s'élargissent vers le large. Impossible sur un pavage régulier.
+ * Example 2: the Shards, a broken world.
+ * Biomes placed freely in a sunflower pattern: channels one cell wide at the heart, widening towards the open sea. Impossible on a regular tiling.
  */
 import { fits } from '../biomes.js';
 import { createCampaign } from '../campaign.js';
 import { DIRS, hexDisk, hexDistance, hexLine, worldToHex } from '../hex.js';
 import { createWorld, placeBiome } from '../world.js';
 import { addPoi, annotate, explore, hash, isLand, know, paint, run } from './tools.js';
+import { tr } from '../i18n.js';
 
-/** Trois bras, du cœur vers le large : [terrain, nom facultatif]. */
+/** Three arms, from the heart outwards: [terrain, optional name]. */
 const ARMS = [
   [['v', 'Braise'], ['v', 'Scorie'], ['v'], ['d', 'Sable-Rouge'], ['d', 'Mirage'], ['a'], ['a', 'Ocre'], ['d'], ['c', 'Dorsale'], ['c'], ['p', 'Dernier-Champ'], ['c'], ['p', 'Haleine'], ['p']],
   [['j', 'Racine'], ['j', 'Canopée'], ['j'], ['f', 'Sous-Bois'], ['m', 'Fange'], ['f'], ['f', 'Vieille-Écorce'], ['j'], ['p', 'Clairière'], ['f'], ['m', 'Brume-Basse'], ['m'], ['j', 'Liane-Perdue'], ['f']],
@@ -17,10 +18,10 @@ const ARMS = [
 const COUNT = 1 + ARMS.flat().length;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const TURN = (2 * Math.PI) / 3;
-/** Distance au cœur du n-ième éclat : l'exposant au-dessus de 0,5 écarte les éclats du bord. */
+/** Distance from the heart to the nth shard: an exponent above 0.5 spreads the outer shards apart. */
 const farOf = (n) => 7.4 * n ** 0.565;
-const angleOf = (arm, far) => arm * TURN + 0.5 + far / 34; // axe d'un bras, qui s'enroule
-/** Lieux par biome : [nom du biome, dq, dr, type, nom du pion, description, réglages]. */
+const angleOf = (arm, far) => arm * TURN + 0.5 + far / 34; // axis of an arm, which spirals
+/** Places by biome: [biome name, dq, dr, type, token name, description, settings]. */
 const PLACES = [
   ['L’Œil', 0, 0, 'magic', 'La Faille', 'Le monde s’est brisé ici. Il continue de tomber.', { rank: 1 }],
   ['L’Œil', -2, 2, 'legend', 'Le Veilleur', 'Il compte les éclats. Il en manque un.', { secret: true }],
@@ -35,23 +36,23 @@ const PLACES = [
 ];
 
 export function createEclats() {
-  const world = createWorld('Les Éclats');
-  const place = new Map(); // nom → centre
+  const world = createWorld(tr('Les Éclats'));
+  const place = new Map(); // name → centre
   const centres = [];
-  const armOf = new Map(); // case centrale → bras
+  const armOf = new Map(); // centre cell → arm
   const put = (x, y, t, n, arm) => {
     const [q, r] = worldToHex(x, y);
     const spot = hexDisk(q, r, 5).sort((p, s) => hexDistance(p[0] - q, p[1] - r) - hexDistance(s[0] - q, s[1] - r))
-      .find(([a, b]) => fits(world.biomes, a, b) && !hexDisk(a, b, 4).some((c) => isLand(world, ...c))); // au moins une case d'eau
+      .find(([a, b]) => fits(world.biomes, a, b) && !hexDisk(a, b, 4).some((c) => isLand(world, ...c))); // at least one cell of water
     if (!spot) return;
     run(world, placeBiome(world, ...spot, t));
     centres.push(spot);
     armOf.set(spot.join(), arm);
-    if (n) { world.biomes[spot.join()].n = n; place.set(n, spot); }
+    if (n) { world.biomes[spot.join()].n = tr(n); place.set(n, spot); }
   };
   put(0, 0, 'r', 'L’Œil');
 
-  // Chaque éclat rejoint le bras le plus proche ; quand un bras est complet, le suivant prend le reste.
+  // Each shard joins the nearest arm; when an arm is full, the next one takes the rest.
   const rows = ARMS.map(() => []);
   for (let n = 1; n < COUNT; n++) {
     const far = farOf(n), turn = n * GOLDEN;
@@ -61,10 +62,10 @@ export function createEclats() {
   }
   for (let i = 0; i < ARMS[0].length; i++) ARMS.forEach((arm, k) => put(...rows[k][i], arm[i][0], arm[i][1], k));
 
-  // Hauts-fonds : l'ancien plateau, visible sous l'eau autour de chaque éclat.
+  // Shallows: the old plateau, visible under the water around each shard.
   for (const [q, r] of centres) paint(world, hexDisk(q, r, 5).filter((c) => !isLand(world, ...c) && hash(...c, 9) > 0.15), 'h');
 
-  // Débris : des îlots d'une à trois cases, projetés au large.
+  // Debris: islets of one to three cells, thrown out to sea.
   const edge = farOf(COUNT);
   for (let i = 0; i < 80; i++) {
     const far = edge + 5 + hash(i, 3, 5) ** 2 * 30, turn = i * GOLDEN;
@@ -74,10 +75,10 @@ export function createEclats() {
     if (cells.some(([a, b]) => hexDisk(a, b, 1).some((c) => isLand(world, ...c)))) continue;
     paint(world, cells, ['c', 'f', 't'][arm]);
   }
-  // La Faille : un trou d'eau au centre de l'Œil, et quelques ponts naturels.
+  // The Rift: a hole of water in the middle of the Eye, and a few natural bridges.
   const [eq, er] = place.get('L’Œil');
   paint(world, hexDisk(eq + 1, er - 1, 1).filter(([q, r]) => q !== eq || r !== er), 'l');
-  /** Pont de terre vers l'éclat voisin le plus proche. */
+  /** Land bridge to the nearest neighbouring shard. */
   const bridge = (name, terrain) => {
     const from = place.get(name), away = ([q, r]) => hexDistance(q - from[0], r - from[1]);
     const to = centres.filter((c) => c !== from).sort((p, s) => away(p) - away(s))[0];
@@ -93,7 +94,7 @@ export function createEclats() {
   }
   const label = (x, y, type, name) => addPoi(world, worldToHex(x, y), type, name);
   const whole = label(0, -edge - 12, 'continent', 'Les Éclats');
-  // Un pays par bras ; L'Œil, au centre, n'appartient à aucun.
+  // One country per arm; the Eye, in the middle, belongs to none.
   const lands = [['Bras de Feu', 'vdcpa'], ['Bras Vert', 'jfmp'], ['Bras Pâle', 'ntrx']].map(([name, terrains], k) => {
     const poi = label(Math.cos(angleOf(k, edge)) * edge * 0.72, Math.sin(angleOf(k, edge)) * edge * 0.72, 'country', name);
     poi.continent = whole.id;
@@ -102,15 +103,15 @@ export function createEclats() {
   for (const [key, biome] of Object.entries(world.biomes)) biome.z = key === place.get('L’Œil').join() ? whole.id : lands[armOf.get(key)].poi.id;
   annotate(world, place.get('Haleine').map((v, i) => v + (i ? -2 : 1)), 'note', 'Le navire pirate arrive au 3e jour', '#7c4bb0', { author: 'MJ' });
 
-  // Des naufragés, sans carte des continents : ils ignorent tout du reste du monde.
+  // Castaways, without the continent map: they know nothing of the rest of the world.
   const [q, r] = place.get('Liane-Perdue');
-  const lost = createCampaign(world, 'Les Naufragés');
+  const lost = createCampaign(world, tr('Les Naufragés'));
   lost.atlas = false;
   explore(lost, [[q - 2, r + 2], [q - 1, r + 1]], 1);
   annotate(lost, [q - 2, r + 2], 'token', 'Naufragés', '#e08a1e', { sight: 1, glimpse: 2 });
   annotate(lost, [q - 1, r + 1], 'note', 'Notre épave', '#2276b8');
   const [cq, cr] = place.get('Clairière');
-  const crew = createCampaign(world, 'L’équipage d’Oriaz');
+  const crew = createCampaign(world, tr('L’équipage d’Oriaz'));
   explore(crew, [[cq, cr], ...hexLine(cq, cr, ...beyond).filter((_, i) => i % 2)], 3);
   know(world, crew, { 'Oriaz, cartographe': 2, 'Autel des Vents': 1 });
   annotate(crew, [cq, cr + 1], 'token', 'Équipage', '#2f8f5b', { sight: 3, glimpse: 3 });

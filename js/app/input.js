@@ -1,4 +1,4 @@
-/** Souris, stylet, tactile et clavier → déplacements de la caméra et gestes d'outil. */
+/** Mouse, pen, touch and keyboard → camera moves and tool gestures. */
 import { pawnReach } from '../core/campaign.js';
 import { hexLine, worldToHex } from '../core/hex.js';
 import { TOOLS, TOOLSETS } from './tools.js';
@@ -17,7 +17,7 @@ export function bindInput(app, surface) {
   const tool = () => TOOLS[app.ui.tool];
   const moved = () => { renderer.invalidate(); };
 
-  let pointer = null; // dernière position survolée, pour réagir à une touche sans bouger la souris
+  let pointer = null; // last hovered position, to react to a key without the mouse moving
   function hover(p) {
     pointer = p;
     const cell = p && cellAt(p);
@@ -46,7 +46,7 @@ export function bindInput(app, surface) {
     const wantsPan = e.button === 1 || e.button === 2 || app.spaceHeld;
     if (!wantsPan && tool().paint) {
       gesture = { type: 'paint', stroke: `geste-${++strokes}`, last: null };
-      // Au doigt, on attend un peu : le geste est peut-être un zoom à deux doigts.
+      // With a finger, wait a little: the gesture may be a two-finger zoom.
       if (e.pointerType === 'touch') gesture.pending = p; else paintTo(p, e);
       return;
     }

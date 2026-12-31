@@ -9,7 +9,7 @@
 .dialog > div, .dialog > form { display: grid; gap: 16px; }
 .dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
-/* Accueil */
+/* Welcome screen */
 .welcome { margin: auto auto auto max(24px, 9vw); padding: 34px; }
 .welcome::backdrop { background: linear-gradient(90deg, rgb(8 38 52 / .55), transparent 70%); }
 .welcome h2 { font-size: clamp(56px, 9vw, 84px); line-height: .85; }
@@ -30,7 +30,7 @@
 .join .field { flex: 1; }
 .code-input { font-weight: 800; font-size: 20px; letter-spacing: .14em; }
 
-/* Mondes d'exemple */
+/* Example worlds */
 .examples { display: grid; gap: 8px; }
 .examples > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .examples button { display: grid; align-content: start; padding: 0 0 10px; border-radius: var(--radius); background: var(--mist); text-align: left; overflow: hidden; transition: background .15s, transform .25s var(--ease); }
@@ -40,7 +40,7 @@
 .examples strong { font: 600 23px/1.1 var(--title); }
 .examples small { font-size: 15px; line-height: 1.25; color: var(--ink-soft); }
 
-/* Dossier de sauvegarde */
+/* Backup folder */
 .folder { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border-radius: var(--radius); background: var(--mist); }
 .folder > .icon { color: var(--sea-deep); }
 .folder > div { flex: 1 1 260px; }
@@ -59,7 +59,7 @@
 .peer-list li { display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 8px; border-radius: 99px; background: var(--c); color: #fff; font-weight: 700; }
 @media (max-width: 480px) { .share { flex-direction: column; } .code span { width: 48px; height: 43px; font-size: 22px; } }
 
-/* Aide */
+/* Help */
 .steps-list { display: grid; gap: 14px; }
 .steps-list li { display: flex; gap: 14px; }
 .steps-list .icon { color: var(--sea-deep); padding-top: 2px; }

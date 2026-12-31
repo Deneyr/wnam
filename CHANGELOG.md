@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 1.5.1 (31 décembre 2026)
+
+- La langue se change avec un bouton à part, au drapeau de la langue en cours : dans le bandeau, à l'accueil et à l'entrée d'une room.
+- README en anglais ; la version française est dans `README.fr.md`.
+
+## 1.5.0 (31 décembre 2026)
+
+- **Interface en anglais**, mondes d'exemple compris. Le site suit la langue du navigateur, et l'anglais par défaut ; le choix se change à l'accueil, dans « Mes mondes » et dans l'aide.
+- Les noms et les notes déjà écrits ne sont pas traduits. Les joueurs d'une même room peuvent avoir chacun leur langue.
+- Commentaires du code en anglais.
+
 ## 1.4.2 (31 décembre 2026)
 
 - Pendant le déplacement du pion du groupe, ses deux portées se distinguent : ambre pour l'exploration, blanc pour le terrain seul, comme les cases à révéler.

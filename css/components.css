@@ -1,4 +1,4 @@
-/* Boutons */
+/* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 16px; border-radius: var(--radius); background: var(--mist); font-weight: 700; white-space: nowrap; transition: background .15s, transform .15s var(--ease); }
 .btn:hover { background: var(--line); }
 .btn:active { transform: translateY(1px) scale(.985); }
@@ -15,8 +15,9 @@
 .icon-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius); flex: none; transition: background .15s; }
 .icon-btn:hover:not(:disabled) { background: var(--mist); }
 .topbar .icon-btn:hover:not(:disabled) { background: var(--frame-raised); }
+.language img { display: block; border-radius: 3px; box-shadow: 0 0 0 1px rgb(14 49 64 / .25); }
 
-/* Bandeau */
+/* Top bar */
 .topbar .spacer { flex: 1; }
 .logo { display: block; flex: none; margin: 0 -2px; }
 .brand { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: var(--radius); }
@@ -79,7 +80,7 @@ button.brand:hover { background: var(--frame-raised); }
 .colors button { width: 32px; height: 32px; border-radius: 50%; background: var(--c); transition: transform .15s var(--ease); }
 .colors button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink); transform: scale(.86); }
 
-/* Champs */
+/* Fields */
 .field { display: grid; gap: 5px; }
 .field label { font-weight: 700; }
 input:not([type="checkbox"]), textarea, .field select { width: 100%; min-height: 42px; padding: 9px 11px; border: 1.5px solid var(--line); border-radius: var(--radius); background: #fff; }
@@ -97,7 +98,7 @@ input:focus, textarea:focus, .field select:focus { border-color: var(--sea); out
 .items button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .items button:hover { background: var(--mist); }
 
-/* Pion du groupe */
+/* Party token */
 .segmented.plain button { padding: 0 6px; }
 .pawn { display: grid; gap: 10px; padding: 12px 0; border-block: 1px solid var(--line); }
 .range { display: grid; gap: 2px; }

@@ -1,4 +1,4 @@
-/** Room côté joueur : ne détient que la vue envoyée par le MJ. Se reconnecte seule. */
+/** Player side of a room: holds only the view sent by the GM. Reconnects by itself. */
 import { applyViewPatch, emptyView } from '../core/projection.js';
 import { PROTOCOL_VERSION, SILENCE_MS, decode } from './protocol.js';
 
@@ -16,9 +16,9 @@ export class GuestSession {
   async #connect() {
     if (this.#ended) return;
     this.deps.onStatus(this.#joined ? 'reconnecting' : 'connecting');
-    let mine = true; // ignore les échos d'une connexion abandonnée
+    let mine = true; // ignores echoes from an abandoned connection
     const lost = (reason) => { if (mine) { mine = false; this.#retry(reason); } };
-    // L'ouverture peut survenir avant ou après le retour de join() : on se présente quand les deux sont là.
+    // The opening may happen before or after join() returns: introduce ourselves once both are there.
     let opened = false, wire = null;
     const greet = () => { if (opened && wire) this.#send({ t: 'hello', v: PROTOCOL_VERSION, name: this.name }); };
     try {
@@ -81,7 +81,7 @@ export class GuestSession {
     }
   }
 
-  /** Affiche tout de suite, le MJ confirme ensuite. */
+  /** Shows it right away, the GM confirms afterwards. */
   putAnnotation(ann) { this.view.annotations[ann.id] = ann; this.#send({ t: 'ann:put', ann }); this.deps.onView([]); }
   removeAnnotation(id) { delete this.view.annotations[id]; this.#send({ t: 'ann:del', id }); this.deps.onView([]); }
   ping(q, r) { this.#send({ t: 'ping', q, r }); }

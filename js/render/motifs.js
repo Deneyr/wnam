@@ -1,4 +1,4 @@
-/** Petits motifs dessinés dans les cases quand on est assez près. Coordonnées : unité = rayon d'une case. */
+/** Small motifs drawn in the cells when close enough. Coordinates: unit = radius of a cell. */
 const poly = (c, x, y, pts) => {
   c.moveTo(x + pts[0], y + pts[1]);
   for (let i = 2; i < pts.length; i += 2) c.lineTo(x + pts[i], y + pts[i + 1]);
@@ -8,7 +8,7 @@ const peak = (c, x, y, k) => { poly(c, x, y, [-0.36 * k, 0.24 * k, 0, -0.34 * k,
 const wave = (c, x, y, w) => { c.moveTo(x - w, y); c.quadraticCurveTo(x - w / 2, y - 0.12, x, y); c.quadraticCurveTo(x + w / 2, y + 0.12, x + w, y); };
 const spots = [[-0.42, -0.2], [0.05, -0.45], [0.42, -0.08], [-0.15, 0.12], [0.25, 0.42], [-0.45, 0.4]];
 
-/** Place de l'îlot dans sa case : toujours entouré d'eau. */
+/** Position of the islet in its cell: always surrounded by water. */
 const isle = (v) => [spots[v][0] * 0.32, spots[v][1] * 0.32, 0.34 + (v % 3) * 0.05];
 const blob = (c, x, y, r, v) => {
   for (let i = 0; i < 7; i++) {
@@ -18,8 +18,8 @@ const blob = (c, x, y, r, v) => {
   c.closePath();
 };
 
-/** code terrain → une ou plusieurs couches { color, mode: 'fill' | 'stroke', draw(ctx, x, y, variante 0..5), always? }.
- *  always : dessinée même de loin, car elle porte le sens du terrain. */
+/** terrain code → one or more layers { color, mode: 'fill' | 'stroke', draw(ctx, x, y, variant 0..5), always? }.
+ *  always: drawn even from afar, because it carries the meaning of the terrain. */
 export const MOTIFS = {
   i: [
     { always: true, color: 'rgba(214,244,240,.45)', mode: 'fill', draw(c, x, y, v) { const [a, b, r] = isle(v); blob(c, x + a, y + b, r * 1.45, v); } },
@@ -27,7 +27,7 @@ export const MOTIFS = {
     { always: true, color: '#6fa550', mode: 'fill', draw(c, x, y, v) { const [a, b, r] = isle(v); blob(c, x + a, y + b, r * 0.6, v); } },
   ],
   a: { color: 'rgba(110,52,24,.5)', mode: 'stroke', draw(c, x, y, v) {
-    const f = v % 2 ? 1 : -1; // une mesa, sa strate, et une faille
+    const f = v % 2 ? 1 : -1; // a mesa, its stratum, and a crevice
     poly(c, x - 0.12 * f, y - 0.08, [-0.42, 0.24, -0.28, -0.2, 0.26, -0.2, 0.4, 0.24]);
     poly(c, x - 0.12 * f, y - 0.08, [-0.35, 0.02, 0.33, 0.02]);
     poly(c, x + 0.1 * f, y + 0.42, [-0.3, 0, -0.08, -0.07, 0.08, 0.05, 0.32, -0.03]);

@@ -1,7 +1,7 @@
 /**
- * Carte des continents remise aux groupes : la silhouette des terres, sans aucun terrain.
- * Volontairement grossière : criques, petits lacs et îlots n'y figurent pas, pour ne rien trahir.
- *   { "x,y": [x0, y0, x1, y1, …] } — boucles fermées, en dixièmes d'unité monde
+ * Continent map handed to the parties: the outline of the land, without any terrain.
+ * Deliberately coarse: coves, small lakes and islets are left out, so as to give nothing away.
+ *   { "x,y": [x0, y0, x1, y1, …] } — closed loops, in tenths of a world unit
  */
 import { CHUNK_CELLS, parseKey } from './chunks.js';
 import { indexBiomes, readChunk, worldChunks } from './biomes.js';
@@ -25,7 +25,7 @@ export function buildAtlas(world) {
     if (Math.max(line.x1 - line.x0, line.y1 - line.y0) < MIN_SIZE) continue;
     const points = simplifyLine(line, TOLERANCE)?.points.map((v) => Math.round(v * ATLAS_UNIT));
     if (!points || points.length < 6) continue;
-    // Clé stable tant que la côte ne bouge pas : son point le plus à gauche.
+    // A key that is stable as long as the coast does not move: its leftmost point.
     let at = 0;
     for (let i = 2; i < points.length; i += 2) if (points[i] < points[at] || (points[i] === points[at] && points[i + 1] < points[at + 1])) at = i;
     atlas[`${points[at]},${points[at + 1]}`] = points;

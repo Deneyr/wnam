@@ -1,4 +1,4 @@
-/** Dossier de sauvegarde : vrais fichiers et vraies poignées (espace privé du navigateur) ; seul le sélecteur est simulé. */
+/** Backup folder: real files and real handles (the browser's private storage); only the picker is simulated. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cell, newGroup, newPage, newWorld, noErrors, settle, setup, url } from './helpers.mjs';
@@ -34,7 +34,7 @@ test('choisir, écrire, reconnecter, reprendre, nettoyer, supprimer', async () =
   await newGroup(p); await settle(p, 2200);
   assert.ok((await files(p))['les-loups.campagne.json']);
 
-  // Accord à redonner : on travaille quand même, puis tout se remet d'accord.
+  // Permission to be granted again: work goes on regardless, then everything is reconciled.
   await p.evaluate(() => { sessionStorage.lock = '1'; });
   await p.reload(); await p.waitForSelector('.rail .tool');
   assert.match(await p.textContent('.save'), /Reconnecter/);
@@ -44,7 +44,7 @@ test('choisir, écrire, reconnecter, reprendre, nettoyer, supprimer', async () =
   assert.equal(await count(p), 2);
   assert.equal((await files(p)).archives.length, 1);
 
-  // Version plus récente venue d'un autre ordinateur.
+  // More recent version from another computer.
   await p.evaluate(async () => {
     const h = await (await showDirectoryPicker()).getFileHandle('terres.monde.json');
     const doc = JSON.parse(await (await h.getFile()).text());
@@ -55,7 +55,7 @@ test('choisir, écrire, reconnecter, reprendre, nettoyer, supprimer', async () =
   assert.match(await p.textContent('.brand'), /PC 2/);
   noErrors(p);
 
-  // Navigateur nettoyé : le dossier rend tout.
+  // Browser wiped: the folder gives everything back.
   await p.goto(`${url}package.json`);
   await p.evaluate(async () => {
     localStorage.clear();
@@ -67,7 +67,7 @@ test('choisir, écrire, reconnecter, reprendre, nettoyer, supprimer', async () =
   await p.waitForSelector('.rail .tool'); await p.click('.topbar >> text=Campagne');
   assert.match(await p.textContent('.topbar'), /Les Loups/);
 
-  // Suppression : archivée, pas détruite.
+  // Deletion: archived, not destroyed.
   await p.click('.brand'); await p.click('[aria-label="Supprimer Les Loups"]');
   await p.click('dialog.small button:has-text("Supprimer")'); await settle(p);
   const left = await files(p);

@@ -16,7 +16,7 @@ import { EXAMPLES } from '../js/core/examples/index.js';
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const contoursOf = (scene) => buildContours(scene.chunks(), (key) => scene.chunk(key), scene.zoneOf);
 
-/** Trois biomes emboîtés : Vael, Orm, puis une terre qui ne relève que du continent. */
+/** Three interlocking biomes: Vael, Orm, then land that answers only to the continent. */
 function setup() {
   const store = createStore(createWorld('w'));
   const edit = (ops) => store.transact('t', ops);
@@ -42,7 +42,7 @@ test('nouveaux terrains : l’archipel est de l’eau, l’aride et les pics son
   world.biomes = { '0,0': { t: 'i' }, '7,-3': { t: 'a' }, '14,-6': { t: 'x' } };
   assert.deepEqual(parseDocument(JSON.stringify(world)), world);
   world.biomes = { '0,0': { t: 'i' } };
-  assert.equal(contoursOf(createGodScene(() => world, () => null)).land.length, 0); // aucune côte, donc pas un continent
+  assert.equal(contoursOf(createGodScene(() => world, () => null)).land.length, 0); // no coast, hence not a continent
   assert.deepEqual(projectForPlayers(world, createCampaign(world, 'g')).atlas, {});
 });
 
@@ -76,7 +76,7 @@ test('supprimer un territoire, ou en changer la nature, ne laisse aucune référ
   edit(retypePoi(store.doc, store.doc.pois[vael.id], 'region'));
   assert.deepEqual([store.doc.biomes['0,0'].z, store.doc.pois[vael.id].continent], [undefined, undefined]);
   back();
-  edit(retypePoi(store.doc, store.doc.pois[land.id], 'country')); // reste un territoire : ses biomes le gardent
+  edit(retypePoi(store.doc, store.doc.pois[land.id], 'country')); // still a territory: its biomes keep it
   assert.deepEqual([store.doc.biomes['14,-6'].z, store.doc.pois[vael.id].continent], [land.id, undefined]);
   back();
 });
@@ -98,19 +98,19 @@ test('encart du groupe : continent et pays connus ; sinon « inconnu », sans ja
   set(setFog(group.doc, [[60, 0]], FOG.GLIMPSED));
   assert.equal(where(60, 0), 'sea');
 
-  // Pays caché : la vue est la même que si le biome ne relevait que du continent.
+  // Hidden country: the view is the same as if the biome answered only to the continent.
   set(setRevealed(vael.id, false));
   assert.deepEqual(where(0, 0), ['NOM-ALDEMAR']);
   assert.doesNotMatch(JSON.stringify(view()), new RegExp(`NOM-VAEL|${vael.id}`));
-  // Continent caché : le pays connu ne trahit pas qu'il en a un.
+  // Hidden continent: the known country does not reveal that it has one.
   set(setRevealed(land.id, false));
   assert.deepEqual([where(7, -3), where(14, -6), where(0, 0)], [['NOM-ORM'], 'unknown', 'unknown']);
   assert.doesNotMatch(JSON.stringify(view()), new RegExp(land.id));
-  // Naufragés : ni carte ni noms.
+  // Castaways: neither map nor names.
   set([...setRevealed(land.id, undefined), ...setRevealed(vael.id, undefined), ...setAtlas(false)]);
   assert.equal(where(0, 0), 'unknown');
   assert.doesNotMatch(JSON.stringify(view()), new RegExp(`NOM-|"z"|${land.id}|${vael.id}|${orm.id}`));
-  // Un nom donné par le MJ suffit, sans la carte.
+  // A name given by the GM is enough, without the map.
   set(setRevealed(orm.id, true));
   assert.deepEqual(where(7, -3), ['NOM-ORM']);
 });
@@ -128,17 +128,17 @@ test('frontières : entre deux territoires, une seule fois, jamais sur la mer ni
   const segments = (scene) => contoursOf(scene).borders.reduce((n, l) => n + l.points.length / 2 - (l.closed ? 0 : 1), 0);
   const god = () => createGodScene(() => store.doc, () => null);
   const both = segments(god());
-  assert.equal(contoursOf(god()).borders.length, 2); // Vael | Orm | terres libres
+  assert.equal(contoursOf(god()).borders.length, 2); // Vael | Orm | free lands
   assert.equal(segments(createPlayerScene(view)), both);
-  // Biome voisin encore dans la brume : on ne sait pas que le pays s'arrête là.
+  // Neighbouring biome still in the fog: there is no telling that the country ends there.
   set(setFog(group.doc, biomeCells(7, -3), FOG.UNKNOWN));
   assert.equal(segments(createPlayerScene(view)), 0);
   set(setFog(group.doc, biomeCells(7, -3), FOG.GLIMPSED));
   assert.equal(segments(createPlayerScene(view)), both);
-  // Pays inconnu : il se confond avec le reste du continent.
+  // Unknown country: it blends in with the rest of the continent.
   set(setRevealed(vael.id, false));
   assert.ok(segments(createPlayerScene(view)) > 0);
-  // Une mer entre les deux.
+  // A sea between the two.
   edit(paintCells(store.doc, biomeCells(7, -3), 'o'));
   assert.equal(segments(god()), 0);
 });
@@ -152,7 +152,7 @@ test('côte retouchée hors biome : pas de frontière le long du rivage, et l’
   assert.equal(where(-4, 0), 'unknown');
   set(setFog(group.doc, [[-4, 0]], FOG.GLIMPSED));
   assert.deepEqual(where(-4, 0), ['NOM-ALDEMAR', 'NOM-VAEL']);
-  set(setFog(group.doc, biomeCells(0, 0), FOG.UNKNOWN)); // le biome voisin n'est plus connu : il ne prête plus son nom
+  set(setFog(group.doc, biomeCells(0, 0), FOG.UNKNOWN)); // the neighbouring biome is no longer known: it no longer lends its name
   assert.equal(where(-4, 0), 'unknown');
 });
 

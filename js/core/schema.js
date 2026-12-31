@@ -1,8 +1,8 @@
 /**
- * Lecture sûre des fichiers : version, migration, puis nettoyage champ par champ.
+ * Safe file reading: version, migration, then field-by-field cleaning.
  *
- * Faire évoluer un format : incrémenter la VERSION, ajouter une étape dans MIGRATIONS,
- * et ajouter un test avec un ancien fichier. Les cartes existantes restent lisibles.
+ * To evolve a format: increment its VERSION, add a step to MIGRATIONS,
+ * and add a test with an old file. Existing maps stay readable.
  */
 import { CHUNK_CELLS, cellToChunk, chunkCenter, chunkKey, parseKey } from './chunks.js';
 import { BIOME_SPACING, biomeKey } from './biomes.js';
@@ -14,18 +14,19 @@ import { isTerrain } from './terrain.js';
 import { isContinent, isTerritory } from './territories.js';
 import { MAX_ICONS, isIconSrc } from './custom-icons.js';
 import { NO_TOUCH, WORLD_FORMAT, WORLD_VERSION, tidyBiome } from './world.js';
+import { tr } from './i18n.js';
 
-/** MIGRATIONS[format][n] transforme un fichier de la version n vers la version n + 1. */
+/** MIGRATIONS[format][n] turns a version n file into version n + 1. */
 const MIGRATIONS = {
   [WORLD_FORMAT]: {
     1: freeBiomes,
-    // Version 3 : nouveaux terrains, territoires et icônes. Rien à convertir, mais une ancienne page doit refuser
-    // le fichier : elle effacerait en silence ce qu'elle ne connaît pas.
+    // Version 3: new terrains, territories and icons. Nothing to convert, but an older page must refuse
+    // the file: it would silently erase what it does not know.
     2: (raw) => ({ ...raw, version: 3 }),
   },
   [CAMPAIGN_FORMAT]: {
-    // Version 2 : les pions découverts sont d'abord des « ? ». Ce qu'un groupe voyait déjà doit rester identifié,
-    // mais il faut le monde pour le savoir : marqué ici, réglé à l'ouverture par keepKnowledge().
+    // Version 2: discovered tokens start as "?". What a party could already see must stay identified,
+    // but that takes the world to work out: flagged here, settled on opening by keepKnowledge().
     1: (raw) => ({ ...raw, version: 2, legacy: true }),
   },
 };
@@ -48,12 +49,12 @@ const collect = (value, fn) => {
 export function parseDocument(input) {
   let raw = input;
   if (typeof input === 'string') {
-    try { raw = JSON.parse(input); } catch { throw new FileError('Ce fichier est illisible : ce n’est pas du JSON.'); }
+    try { raw = JSON.parse(input); } catch { throw new FileError(tr('Ce fichier est illisible : ce n’est pas du JSON.')); }
   }
-  if (!raw || !(raw.format in CURRENT)) throw new FileError('Ce fichier n’est ni un monde ni une campagne WNAM.');
-  if (!Number.isInteger(raw.version) || raw.version < 1) throw new FileError('Version de fichier inconnue.');
+  if (!raw || !(raw.format in CURRENT)) throw new FileError(tr('Ce fichier n’est ni un monde ni une campagne WNAM.'));
+  if (!Number.isInteger(raw.version) || raw.version < 1) throw new FileError(tr('Version de fichier inconnue.'));
   if (raw.version > CURRENT[raw.format]) {
-    throw new FileError('Ce fichier vient d’une version plus récente. Recharge la page pour mettre le site à jour.');
+    throw new FileError(tr('Ce fichier vient d’une version plus récente. Recharge la page pour mettre le site à jour.'));
   }
   for (let v = raw.version; v < CURRENT[raw.format]; v++) raw = MIGRATIONS[raw.format][v](raw);
   return raw.format === WORLD_FORMAT ? cleanWorld(raw) : cleanCampaign(raw);
@@ -61,13 +62,13 @@ export function parseDocument(input) {
 
 export const isWorld = (doc) => doc.format === WORLD_FORMAT;
 
-/** Date du dernier enregistrement : départage deux copies d'un même document. */
+/** Date of the last save: decides between two copies of one document. */
 const stamp = (raw) => (Number.isFinite(raw.savedAt) ? { savedAt: raw.savedAt } : {});
 
 /**
- * Version 1 → 2 : les biomes ne sont plus rangés sur une grille mais posés librement.
- * Chacun garde exactement sa place. Mer et hauts-fonds sans nom deviennent de simples retouches,
- * pour ne pas occuper une place où poser un biome.
+ * Version 1 → 2: biomes are no longer stored on a grid but placed freely.
+ * Each one keeps its exact position. Unnamed sea and shallows become plain retouches,
+ * so as not to take up a spot where a biome could go.
  */
 function freeBiomes(raw) {
   const biomes = {}, cells = {};
@@ -85,7 +86,7 @@ function freeBiomes(raw) {
   return { ...raw, version: 2, biomes, cells };
 }
 
-/** Biomes valides, sans chevauchement : le premier arrivé garde sa place. */
+/** Valid biomes, without overlap: first come, first served. */
 function cleanBiomes(raw, pois) {
   const out = {}, taken = new Map();
   for (const [key, b] of entries(raw)) {
@@ -121,11 +122,11 @@ function cleanPois(raw, icons) {
 }
 
 function cleanWorld(raw) {
-  if (!isId(raw.id)) throw new FileError('Ce monde n’a pas d’identifiant valide.');
+  if (!isId(raw.id)) throw new FileError(tr('Ce monde n’a pas d’identifiant valide.'));
   const icons = cleanIcons(raw.icons);
   const pois = cleanPois(raw.pois, icons);
   return {
-    format: WORLD_FORMAT, version: WORLD_VERSION, ...stamp(raw), id: raw.id, name: cleanText(raw.name, 80) || 'Monde sans nom',
+    format: WORLD_FORMAT, version: WORLD_VERSION, ...stamp(raw), id: raw.id, name: cleanText(raw.name, 80) || tr('Monde sans nom'),
     biomes: cleanBiomes(raw.biomes, pois),
     cells: collect(raw.cells, (s, key) => (KEY.test(key) && typeof s === 'string' && s.length === CHUNK_CELLS && s !== NO_TOUCH
       && [...s].every((c) => c === '.' || isTerrain(c)) ? s : null)),
@@ -135,9 +136,9 @@ function cleanWorld(raw) {
 }
 
 function cleanCampaign(raw) {
-  if (!isId(raw.id) || !isId(raw.worldId)) throw new FileError('Cette campagne n’a pas d’identifiant valide.');
+  if (!isId(raw.id) || !isId(raw.worldId)) throw new FileError(tr('Cette campagne n’a pas d’identifiant valide.'));
   return {
-    format: CAMPAIGN_FORMAT, version: CAMPAIGN_VERSION, ...stamp(raw), id: raw.id, name: cleanText(raw.name, 80) || 'Groupe sans nom',
+    format: CAMPAIGN_FORMAT, version: CAMPAIGN_VERSION, ...stamp(raw), id: raw.id, name: cleanText(raw.name, 80) || tr('Groupe sans nom'),
     worldId: raw.worldId, worldName: cleanText(raw.worldName, 80),
     atlas: raw.atlas !== false,
     fog: collect(raw.fog, (s, key) => (KEY.test(key) && /^[012]{37}$/.test(s) && s !== EMPTY_FOG ? s : null)),

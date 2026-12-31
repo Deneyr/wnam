@@ -1,4 +1,4 @@
-/** Carte des continents d'un groupe : dessinée sur la brume, jamais sur ce qu'il a exploré. */
+/** A party's continent map: drawn on the fog, never over what it has explored. */
 import { ATLAS_UNIT } from '../core/atlas.js';
 
 const paths = new WeakMap();
@@ -15,7 +15,7 @@ function pathOf(atlas) {
   return paths.get(atlas);
 }
 
-/** ctx : canvas des marques, encore vide. */
+/** ctx: the marks canvas, still empty. */
 export function drawAtlas(ctx, { atlas, camera, contours, alpha, ratio }) {
   const [ox, oy] = camera.toScreen(0, 0);
   const k = camera.s * ratio;
@@ -37,7 +37,7 @@ export function drawAtlas(ctx, { atlas, camera, contours, alpha, ratio }) {
 
 export const atlasPoints = (atlas) => Object.values(atlas).reduce((n, p) => n + p.length / 2, 0);
 
-/** Emprise { x0, y0, x1, y1 } en unités monde, ou null. */
+/** Extent { x0, y0, x1, y1 } in world units, or null. */
 export function atlasBounds(atlas) {
   const all = Object.values(atlas ?? {});
   if (!all.length) return null;

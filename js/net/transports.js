@@ -1,13 +1,13 @@
 /**
- * Transports : ils acheminent du texte et ne connaissent rien au jeu.
+ * Transports: they carry text and know nothing about the game.
  *
  * host(code, on) → { send(peerId, text), kick(peerId), close() }
  *     on = { open(), connect(peerId), message(peerId, text), disconnect(peerId), error(err) }
  * join(code, on) → { send(text), close() }
  *     on = { open(), message(text), close(), error(err) }
  *
- * err.code : 'code-taken' | 'not-found' | 'network' | 'unsupported'
- * Passer à un serveur WebSocket = écrire un troisième objet respectant ce contrat.
+ * err.code: 'code-taken' | 'not-found' | 'network' | 'unsupported'
+ * Moving to a WebSocket server = writing a third object that honours this contract.
  */
 import { CONFIG } from '../config.js';
 import { randomId } from '../core/ids.js';
@@ -29,7 +29,7 @@ const peerTransport = {
       link.on('close', drop);
       link.on('error', drop);
     });
-    // La mise en relation peut tomber sans couper les joueurs déjà connectés : on la rétablit.
+    // Signalling may drop without cutting off the players already connected: restore it.
     peer.on('disconnected', () => { if (!closed) setTimeout(() => { if (!closed && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000); });
     peer.on('error', (e) => { if (!closed) on.error(failure(PEER_ERRORS[e.type] ?? 'network', e)); });
     return {
@@ -72,7 +72,7 @@ function loadPeer() {
   return peerScript;
 }
 
-/** Même contrat, entre onglets d'un même navigateur. */
+/** Same contract, between tabs of one browser. */
 const localTransport = {
   async host(code, on) {
     const channel = new BroadcastChannel(`hexmonde-${code}`);
@@ -102,7 +102,7 @@ const localTransport = {
       else if (m.kind === 'data') on.message(m.text);
       else if (m.kind === 'close') { channel.close(); on.close(); }
     };
-    addEventListener('pagehide', () => { try { say({ kind: 'leave' }); } catch { /* déjà fermé */ } }, { once: true });
+    addEventListener('pagehide', () => { try { say({ kind: 'leave' }); } catch { /* already closed */ } }, { once: true });
     say({ kind: 'join' });
     return {
       send: (text) => say({ kind: 'data', text }),

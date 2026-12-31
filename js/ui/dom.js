@@ -1,6 +1,6 @@
 import { ICONS } from '../render/icons.js';
 
-/** h('button', { class: 'x', onclick: fn }, 'texte', enfant…). Le texte n'est jamais interprété comme du HTML. */
+/** h('button', { class: 'x', onclick: fn }, 'text', child…). The text is never interpreted as HTML. */
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
@@ -15,17 +15,17 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
-/** Remplace le contenu d'un élément en ignorant les enfants vides (null, false). */
+/** Replaces an element's content, ignoring empty children (null, false). */
 export const fill = (el, ...children) => el.replaceChildren(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
 
 export function icon(name, size = 20) {
   const span = h('span', { class: 'icon', 'aria-hidden': 'true' });
-  // Contenu constant, issu de render/icons.js.
+  // Constant content, from render/icons.js.
   span.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] ?? ''}</svg>`;
   return span;
 }
 
-/** Icône d'un pion : celle importée par le MJ, sinon celle de son type. */
+/** A token's icon: the one imported by the GM, otherwise that of its type. */
 export const poiIcon = (scene, poi, typeIcon, size = 20) => {
   const src = poi.icon && scene.iconSrc(poi.icon);
   return src ? h('img', { class: 'custom-icon', src, alt: '', width: size, height: size }) : icon(typeIcon, size);
@@ -37,7 +37,7 @@ export const button = (label, onclick, { iconName, kind = '', ...props } = {}) =
 export const iconButton = (iconName, label, onclick, props = {}) =>
   h('button', { type: 'button', class: 'icon-btn', 'aria-label': label, title: label, onclick, ...props }, icon(iconName));
 
-/** Choix unique, sous forme de segments. options : [{ id, name, iconName? }] */
+/** Single choice, shown as segments. options: [{ id, name, iconName? }] */
 export function segmented(label, options, value, onchange, cls = '') {
   return h('div', { class: `segmented ${cls}`, role: 'group', 'aria-label': label }, options.map((o) =>
     h('button', { type: 'button', 'aria-pressed': String(o.id === value), title: o.title, onclick: () => onchange(o.id) },

@@ -1,4 +1,4 @@
-/** Ce que le MJ et les joueurs ont en commun : carte, sélection, outils. */
+/** What the GM and the players have in common: map, selection, tools. */
 import { hexToWorld } from '../core/hex.js';
 import { ANNOTATION_COLORS } from '../core/annotations.js';
 import { FOG } from '../core/campaign.js';
@@ -7,23 +7,23 @@ export class BaseApp {
   ui = {
     tool: 'select', terrain: 'p', size: 0, poiType: 'city', characterType: 'npc', labelType: 'continent',
     annotationKind: 'note', color: ANNOTATION_COLORS[0], fogState: FOG.EXPLORED, fogSize: 1,
-    territory: undefined, // identifiant, null pour détacher, undefined tant que rien n'est choisi
+    territory: undefined, // an id, null to detach, undefined while nothing has been chosen
   };
   selection = null;
   spaceHeld = false;
-  magnet = false; // Maj maintenue : un biome s'emboîte avec ses voisins
+  magnet = false; // Shift held: a biome snaps to its neighbours
   #listeners = new Set();
 
   constructor(renderer) { this.renderer = renderer; }
 
   onChange(fn) { this.#listeners.add(fn); }
-  /** reason : 'ui' | 'data' | 'selection' | 'context' */
+  /** reason: 'ui' | 'data' | 'selection' | 'context' */
   emit(reason) { for (const fn of this.#listeners) fn(reason); }
 
   setTool(tool) { this.ui.tool = tool; this.renderer.brush = null; this.renderer.invalidate('marks'); this.emit('ui'); }
   setUi(patch) { Object.assign(this.ui, patch); this.emit('ui'); }
 
-  /** target : { kind: 'cell', q, r } | { kind: 'poi' | 'annotation', id } | null */
+  /** target: { kind: 'cell', q, r } | { kind: 'poi' | 'annotation', id } | null */
   select(target) {
     this.selection = target;
     this.updateSelectionMark();

@@ -1,4 +1,4 @@
-/** Terrains : cases, biomes ou contours selon le zoom. */
+/** Terrain: cells, biomes or outlines depending on the zoom. */
 import { CHUNK_CELLS, CHUNK_CORNERS, NEIGHBORS, OFFSETS, chunkKey } from '../core/chunks.js';
 import { BIOME_CORNERS } from '../core/biomes.js';
 import { CORNERS, SQRT3, hexToWorld } from '../core/hex.js';
@@ -18,7 +18,7 @@ const shade = (hex, amount) => {
   return `rgb(${mix(n >> 16)},${mix((n >> 8) & 255)},${mix(n & 255)})`;
 };
 const FILLS = TERRAINS.flatMap((t) => [-0.045, 0, 0.05].map((k) => shade(t.color, k)));
-/** Couleur de la limite d'un biome. */
+/** Colour of a biome's outline. */
 const EDGES = TERRAINS.map((t) => shade(t.color, -0.36));
 const cellHash = (x, y) => {
   let h = Math.imul(Math.round(x * 2), 73856093) ^ Math.imul(Math.round((y * 2) / SQRT3), 19349663);
@@ -37,7 +37,7 @@ const addEdge = (path, x, y, d) => {
   path.lineTo(x + CORNERS[n][0], y + CORNERS[n][1]);
 };
 
-/** Bandes claires le long des côtes, sous la terre. */
+/** Light bands along the coasts, under the land. */
 function strokeShallows(ctx, path, px) {
   ctx.lineJoin = ctx.lineCap = 'round';
   for (const [width, alpha] of [[22, 0.1], [13, 0.14], [6, 0.24]]) {
@@ -47,7 +47,7 @@ function strokeShallows(ctx, path, px) {
   }
 }
 
-/** Niveau 1. Renvoie le nombre de cases dessinées. */
+/** Level 1. Returns the number of cells drawn. */
 export function drawCells(ctx, scene, visible, { s, alpha, showGrid }) {
   const px = 1 / s;
   const fills = new Map();
@@ -118,10 +118,10 @@ export function drawCells(ctx, scene, visible, { s, alpha, showGrid }) {
 }
 
 /**
- * Niveau 2 : un hexagone simple par biome, puis un masque de côte appliqué une seule fois.
- * Choix de vitesse, mesurés dans le site (npm run perf) : dessiner les hexagones un par un coûte deux fois moins
- * qu'un grand tracé commun, et la limite d'un biome est un hexagone plus sombre dessous, pas un trait.
- * À appeler sur un canvas vide : drawLand() se glisse ensuite dessous.
+ * Level 2: one plain hexagon per biome, then a coast mask applied once.
+ * Choices made for speed, measured in the site (npm run perf): drawing the hexagons one by one costs half as much
+ * as one large shared path, and a biome's outline is a darker hexagon underneath, not a stroke.
+ * Call on an empty canvas: drawLand() then slips underneath.
  */
 export function drawBiomes(ctx, scene, visible, contours, { s, alpha }) {
   const inner = 1 - 1.1 / (s * Math.sqrt(37));
@@ -133,7 +133,7 @@ export function drawBiomes(ctx, scene, visible, contours, { s, alpha }) {
   };
   ctx.globalAlpha = alpha;
   let count = 0;
-  // Terres retouchées hors de tout biome : la couleur dominante de leur tuile.
+  // Retouched land outside any biome: the dominant colour of its tile.
   for (const { key, x, y } of visible) {
     const { loose } = scene.chunk(key);
     if (loose < 0) continue;
@@ -149,7 +149,7 @@ export function drawBiomes(ctx, scene, visible, contours, { s, alpha }) {
     for (const [x, y, t] of b.cells) if (IS_LAND[t]) { ctx.fillStyle = TERRAINS[t].color; polygon(CORNERS, x, y, 1.03); }
     count++;
   }
-  // À peine élargi : couvre les angles de la vraie forme. De loin, cette couche sert directement de limite.
+  // Barely enlarged: covers the corners of the true shape. From afar, this layer serves directly as the outline.
   const close = s > 5;
   for (const { t, x, y } of whole) { ctx.fillStyle = close ? TERRAINS[t].color : EDGES[t]; polygon(BIOME_CORNERS, x, y, 1.045); }
   if (close) for (const { t, x, y } of whole) { ctx.fillStyle = EDGES[t]; polygon(BIOME_CORNERS, x, y, 1); }
@@ -163,7 +163,7 @@ export function drawBiomes(ctx, scene, visible, contours, { s, alpha }) {
   return count;
 }
 
-/** Îlots d'un archipel vus de loin : quelques-uns par tuile suffisent à le reconnaître. Rien au niveau des continents : ce n'est pas de la terre. */
+/** Islets of an archipelago seen from afar: a few per tile are enough to recognise it. Nothing at the continent level: it is not land. */
 const MANY_ISLES = 7;
 function drawIsles(ctx, scene, visible, { s, alpha }) {
   const water = new Path2D(), sand = new Path2D();
@@ -187,7 +187,7 @@ function drawIsles(ctx, scene, visible, { s, alpha }) {
   ctx.globalAlpha = 1;
 }
 
-/** Frontières entre territoires, aux niveaux 2 et 3 seulement. */
+/** Borders between territories, at levels 2 and 3 only. */
 export function drawBorders(ctx, contours, { s, alpha }) {
   ctx.globalAlpha = alpha;
   ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
@@ -198,7 +198,7 @@ export function drawBorders(ctx, contours, { s, alpha }) {
   ctx.globalAlpha = 1;
 }
 
-/** Niveau 3 : la terre et son trait de côte. Se dessine sous ce qui est déjà là, donc sous les biomes au niveau 2. */
+/** Level 3: the land and its coastline. Drawn under what is already there, hence under the biomes at level 2. */
 export function drawLand(ctx, contours, { s }) {
   ctx.globalCompositeOperation = 'destination-over';
   ctx.fillStyle = LAND_PLAIN;

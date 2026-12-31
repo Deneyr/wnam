@@ -1,10 +1,10 @@
 /**
- * Document observable avec annuler / rétablir.
+ * Observable document with undo / redo.
  *
- * Toute modification est une liste d'opérations { path, value } :
- *   path = ['champ'] ou ['collection', 'id'] ; value = undefined supprime l'entrée.
- * Les valeurs sont remplacées, jamais modifiées en place. Ce contrat unique sert à la fois
- * à l'historique, à la sauvegarde automatique, au rendu partiel et à la synchronisation.
+ * Every edit is a list of operations { path, value }:
+ *   path = ['field'] or ['collection', 'id']; value = undefined deletes the entry.
+ * Values are replaced, never modified in place. This single contract serves
+ * the history, the autosave, partial rendering and synchronisation alike.
  */
 export function createStore(doc, { historyLimit = 200 } = {}) {
   const listeners = new Set();
@@ -29,7 +29,7 @@ export function createStore(doc, { historyLimit = 200 } = {}) {
     const backward = [];
     for (const op of changed) {
       backward.unshift({ path: op.path, value: read(op.path) });
-      write(op.path, op.value); // au fil de l'eau : deux ops peuvent viser la même entrée
+      write(op.path, op.value); // as we go: two ops may target the same entry
     }
     if (undoable) {
       const last = undoStack.at(-1);

@@ -1,7 +1,7 @@
 import { ICONS } from './icons.js';
 
 const cache = new Map();
-/** Convertit une icône SVG (grille 24 × 24) en Path2D pour le canvas. */
+/** Converts an SVG icon (24 × 24 grid) into a Path2D for the canvas. */
 export function iconPath(name) {
   if (cache.has(name)) return cache.get(name);
   const path = new Path2D();

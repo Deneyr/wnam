@@ -1,16 +1,16 @@
 /**
- * Dossier de sauvegarde choisi par le MJ sur son ordinateur (Chrome, Edge et navigateurs de la même famille).
+ * Backup folder chosen by the GM on their computer (Chrome, Edge and browsers of the same family).
  *
- * Un fichier .json par monde et par campagne. Rien n'est jamais détruit : une version remplacée
- * ou un document supprimé part dans le sous-dossier « archives ».
- * state : 'none' | 'locked' (le navigateur attend l'accord du MJ) | 'ready' | 'error'
+ * One .json file per world and per campaign. Nothing is ever destroyed: a replaced version
+ * or a deleted document goes to the "archives" subfolder.
+ * state: 'none' | 'locked' (the browser is waiting for the GM's permission) | 'ready' | 'error'
  */
 import { parseDocument } from '../core/schema.js';
 import { fileNameOf } from './files.js';
 import { reconcile } from './reconcile.js';
 
 const ARCHIVE = 'archives';
-const WRITE_DELAY = 1500; // regroupe les écritures : un dossier synchronisé dans le cloud n'est pas saturé
+const WRITE_DELAY = 1500; // groups the writes: a cloud-synced folder is not flooded
 const ACCESS = { mode: 'readwrite' };
 
 export const folderSupported = () => 'showDirectoryPicker' in globalThis;
@@ -19,10 +19,10 @@ export class Folder {
   state = 'none'; name = ''; busy = false;
   #handle = null; #files = new Map(); #queue = new Map(); #timer = 0; #chain = Promise.resolve();
 
-  /** @param settings { get(key), set(key, value) } · base : bibliothèque du navigateur · onChange() */
+  /** @param settings { get(key), set(key, value) } · base: the browser's library · onChange() */
   constructor(settings, base, onChange) { Object.assign(this, { settings, base, onChange }); }
 
-  /** Au démarrage : reprend le dossier connu si le navigateur l'autorise encore. */
+  /** On startup: resumes with the known folder if the browser still allows it. */
   async restore() {
     const handle = folderSupported() ? await this.settings.get('folder') : null;
     if (!handle) return;
@@ -30,7 +30,7 @@ export class Folder {
     if (await handle.queryPermission(ACCESS) === 'granted') await this.#start(); else this.#set('locked');
   }
 
-  /** À appeler depuis un clic. Renvoie les identifiants repris du dossier, ou null si le MJ renonce. */
+  /** Call from a click. Returns the ids taken from the folder, or null if the GM backs out. */
   async choose() {
     let handle;
     try { handle = await showDirectoryPicker({ id: 'hexmonde', startIn: 'documents', ...ACCESS }); } catch (e) {
@@ -43,7 +43,7 @@ export class Folder {
     return this.#start();
   }
 
-  /** À appeler depuis un clic : le navigateur redemande l'accord après un redémarrage. */
+  /** Call from a click: the browser asks for permission again after a restart. */
   async unlock() {
     if (await this.#handle.requestPermission(ACCESS) !== 'granted') return null;
     return this.#start();
@@ -74,8 +74,8 @@ export class Folder {
         for (const doc of docs) await this.#write(doc);
         if (docs.length) this.state = 'ready';
       } catch (e) {
-        console.error('Écriture dans le dossier impossible', e);
-        docs.forEach((d) => { if (!this.#queue.has(d.id)) this.#queue.set(d.id, d); }); // repris à la prochaine sauvegarde
+        console.error('Could not write to the folder', e);
+        docs.forEach((d) => { if (!this.#queue.has(d.id)) this.#queue.set(d.id, d); }); // picked up at the next save
         this.state = e.name === 'NotAllowedError' ? 'locked' : 'error';
       }
       this.busy = false;
@@ -88,14 +88,14 @@ export class Folder {
     if (this.state === 'none') return;
     const deleted = (await this.settings.get('deleted')) ?? {};
     await this.settings.set('deleted', { ...deleted, [id]: Date.now() });
-    if (this.state !== 'ready') return; // le fichier sera archivé à la prochaine connexion
+    if (this.state !== 'ready') return; // the file will be archived at the next connection
     await this.#serial(async () => {
       const known = this.#files.get(id);
       if (known) { await this.#archive(known.name); await this.#handle.removeEntry(known.name); this.#files.delete(id); }
-    }).catch((e) => console.error('Archivage impossible', e));
+    }).catch((e) => console.error('Could not archive', e));
   }
 
-  // ——— Interne ———
+  // ——— Internal ———
   #set(state) { this.state = state; this.onChange(); }
   #serial(task) { const run = this.#chain.then(task); this.#chain = run.catch(() => {}); return run; }
 
@@ -110,7 +110,7 @@ export class Folder {
     }
   }
 
-  /** Met d'accord le dossier et le navigateur : la version la plus récente gagne, l'autre est archivée. */
+  /** Reconciles the folder and the browser: the most recent version wins, the other is archived. */
   async #sync() {
     const found = await this.#scan();
     const local = new Map((await this.base.all()).map((d) => [d.id, d]));
@@ -138,7 +138,7 @@ export class Folder {
       if (entry.kind !== 'file' || !name.endsWith('.json')) continue;
       const file = await entry.getFile();
       let doc;
-      try { doc = parseDocument(await file.text()); } catch { continue; } // pas un fichier WNAM : on n'y touche pas
+      try { doc = parseDocument(await file.text()); } catch { continue; } // not a WNAM file: leave it alone
       const other = found.get(doc.id);
       if (other && (other.doc.savedAt ?? other.time) >= (doc.savedAt ?? file.lastModified)) continue;
       found.set(doc.id, { doc, name, time: file.lastModified });
@@ -152,14 +152,14 @@ export class Folder {
     const name = known?.name ?? await this.#freeName(fileNameOf(doc));
     if (known) {
       const now = await this.#timeOf(name);
-      // Fichier modifié par un autre ordinateur ou un autre programme : on garde sa version à côté.
+      // File modified by another computer or another program: keep its version alongside.
       if (now !== null && (archiveFirst || now !== known.time)) await this.#archive(name);
     }
     await this.#put(this.#handle, name, JSON.stringify(doc));
     this.#files.set(doc.id, { name, time: await this.#timeOf(name) });
   }
 
-  /** Le navigateur n'échange l'ancien fichier contre le nouveau qu'à close() : pas de fichier à moitié écrit. */
+  /** The browser only swaps the old file for the new one on close(): never a half-written file. */
   async #put(dir, name, text) {
     const out = await (await dir.getFileHandle(name, { create: true })).createWritable();
     await out.write(text);

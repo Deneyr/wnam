@@ -1,7 +1,7 @@
 import { CHUNK_OUTER, chunkCenter, chunkKey, parseKey, worldToLattice } from '../core/chunks.js';
 import { hexToWorld } from '../core/hex.js';
 
-/** Tuiles dont l'emprise touche l'écran : [{ a, b, key, x, y }]. margin : débord supplémentaire, en unités monde. */
+/** Tiles whose extent touches the screen: [{ a, b, key, x, y }]. margin: extra overflow, in world units. */
 export function visibleChunks(camera, scene, includeEmpty, margin = 0) {
   const box = camera.bounds(CHUNK_OUTER + 0.5 + margin);
   const corners = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]].map((p) => worldToLattice(...p));

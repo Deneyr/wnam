@@ -1,4 +1,4 @@
-/** Application du MJ : un monde ouvert, ses campagnes, et la room éventuelle. */
+/** The GM's application: one open world, its campaigns, and the room if there is one. */
 import { BaseApp } from './base-app.js';
 import { FOG, KNOWN, cellsToReveal, createCampaign, knownLevel, setAtlas, setFogAreas, setKnown, setMoved, setRevealed } from '../core/campaign.js';
 import { buildAtlas } from '../core/atlas.js';
@@ -15,23 +15,24 @@ import { getTransport } from '../net/transports.js';
 import { randomId, randomRoomCode } from '../core/ids.js';
 import { createGodScene, createPlayerScene } from '../render/scene.js';
 import { NEW_PAWN, TOOLSETS } from './tools.js';
+import { tr } from '../core/i18n.js';
 
 const SAVE_DELAY = 400;
 const ATLAS_DELAY = 1500;
 
 export class GmApp extends BaseApp {
-  role = 'gm'; userName = 'MJ';
-  mode = 'world';      // 'world' (éditer) | 'campaign' (brouillard d'un groupe)
-  view = 'god';        // 'god' | 'group', en mode campagne
-  campaigns = [];      // documents des groupes de ce monde
+  role = 'gm'; userName = tr('MJ');
+  mode = 'world';      // 'world' (editing) | 'campaign' (one party's fog)
+  view = 'god';        // 'god' | 'group', in campaign mode
+  campaigns = [];      // documents of this world's parties
   room = null;         // { session, code, status, peers }
   saveState = 'saved';
-  carried = null;      // clé du biome en cours de déplacement
-  discoveries = [];    // pions que le groupe vient de voir sans savoir ce que c'est (identifiants)
-  proposal = null;     // brume à lever autour d'un pion : { id, q, r, name, explore, glimpse }
+  carried = null;      // key of the biome being moved
+  discoveries = [];    // tokens the party has just seen without knowing what they are (ids)
+  proposal = null;     // fog to lift around a token: { id, q, r, name, explore, glimpse }
   #worldStore = null; #campaignStore = null; #scenes = {}; #group = null; #atlas = { value: null }; #pending = new Map(); #timer = 0; #release = null; #inView = new Set();
 
-  /** notify(message, genre) : affiche un message ; fourni par l'interface, que ce module ne connaît pas. */
+  /** notify(message, kind): shows a message; provided by the interface, which this module knows nothing about. */
   constructor(renderer, library, notify) {
     super(renderer);
     this.library = library;
@@ -53,10 +54,10 @@ export class GmApp extends BaseApp {
   get #store() { return this.mode === 'world' ? this.#worldStore : this.#campaignStore; }
   get canUndo() { return Boolean(this.#store?.canUndo); }
   get canRedo() { return Boolean(this.#store?.canRedo); }
-  /** Ce que voit le groupe : la même projection que celle envoyée aux joueurs. */
+  /** What the party sees: the very projection sent to the players. */
   get groupView() { return (this.#group ??= projectForPlayers(this.world, this.campaign, this.#currentAtlas())); }
 
-  /** Refaire la silhouette d'un monde immense prend un moment : au plus une fois par ATLAS_DELAY pendant qu'on peint. */
+  /** Rebuilding the outline of a huge world takes a while: at most once per ATLAS_DELAY while painting. */
   #currentAtlas() {
     const a = this.#atlas;
     if (!a.value || (a.dirty && performance.now() - a.at > ATLAS_DELAY)) {
@@ -73,7 +74,7 @@ export class GmApp extends BaseApp {
     return this.#atlas.value;
   }
 
-  // ——— Ouverture ———
+  // ——— Opening ———
   async open(world) {
     await this.closeRoom();
     await this.flush();
@@ -88,16 +89,16 @@ export class GmApp extends BaseApp {
     if (this.campaigns.length) this.#loadCampaign(this.campaigns[0]);
     this.#refreshScene();
     this.renderer.fit(false);
-    try { localStorage.setItem('hexmonde.last', world.id); } catch { /* confort seulement */ }
+    try { localStorage.setItem('hexmonde.last', world.id); } catch { /* only a convenience */ }
     this.emit('context');
   }
 
-  /** Un monde ouvert dans deux onglets : chacun écraserait le travail de l'autre. On prévient. */
+  /** One world open in two tabs: each would overwrite the other's work. Warn about it. */
   #claim(id) {
     this.#release?.();
     this.#release = null;
     navigator.locks?.request(`hexmonde-${id}`, { ifAvailable: true }, (lock) => {
-      if (!lock) { this.notify('Ce monde est déjà ouvert dans un autre onglet. Ferme l’un des deux : ils s’écraseraient.', 'error'); return undefined; }
+      if (!lock) { this.notify(tr('Ce monde est déjà ouvert dans un autre onglet. Ferme l’un des deux : ils s’écraseraient.'), 'error'); return undefined; }
       if (this.world?.id !== id) return undefined;
       return new Promise((release) => { this.#release = release; });
     });
@@ -153,8 +154,8 @@ export class GmApp extends BaseApp {
     this.renderer.setScene(scene);
   }
 
-  // ——— Territoires ———
-  /** Territoire à peindre : un identifiant, null pour détacher, undefined s'il n'y en a aucun dans ce monde. */
+  // ——— Territories ———
+  /** Territory to paint: an id, null to detach, undefined if this world has none. */
   get territory() {
     const { territory: chosen } = this.ui;
     if (chosen === null || this.world.pois[chosen]) return chosen;
@@ -162,7 +163,7 @@ export class GmApp extends BaseApp {
   }
   territoryTone(id) { return territoryTones(this.world).get(id) ?? '#ffffff'; }
   setTool(tool) { super.setTool(tool); this.#markTerritories(); }
-  /** L'outil Territoire teinte les biomes ; lui et l'outil Nom montrent les grands noms à tous les zooms. */
+  /** The Territory tool tints the biomes; it and the Name tool show the large names at every zoom. */
   #markTerritories() {
     const { tool } = this.ui, world = this.mode === 'world';
     this.renderer.zoneTones = world && tool === 'territory' ? territoryTones(this.world) : null;
@@ -170,13 +171,13 @@ export class GmApp extends BaseApp {
     this.renderer.invalidate('marks');
   }
 
-  // ——— Modifications ———
+  // ——— Edits ———
   #changed(ops, store) {
     this.#group = null;
     if (ops.some((op) => op.path[0] === 'biomes' || op.path[0] === 'cells')) this.#atlas.dirty = true;
     this.#checkProposal();
     const keys = ops.flatMap(({ path: [name, id] }) => (name === 'biomes' ? chunksTouching(...parseKey(id)) : name === 'cells' || name === 'fog' ? [id] : []));
-    // Donner ou retirer un nom de pays déplace les frontières que voit le groupe.
+    // Giving or withdrawing a country's name moves the borders the party sees.
     const renamed = this.view === 'group' && this.mode === 'campaign' && ops.some((op) => op.path[0] === 'atlas' || op.path[0] === 'revealed');
     if (this.renderer.zoneTones) this.#markTerritories();
     if (renamed) this.renderer.refresh();
@@ -190,73 +191,73 @@ export class GmApp extends BaseApp {
   }
   editWorld(label, ops, merge) { return this.#worldStore.transact(label, ops, { merge }); }
   editCampaign(label, ops, merge) { return this.#campaignStore.transact(label, ops, { merge }); }
-  undo() { const label = this.#store?.undo(); if (label) this.notify(`Annulé : ${label}`); }
-  redo() { const label = this.#store?.redo(); if (label) this.notify(`Rétabli : ${label}`); }
+  undo() { const label = this.#store?.undo(); if (label) this.notify(tr('Annulé : {label}', { label })); }
+  redo() { const label = this.#store?.redo(); if (label) this.notify(tr('Rétabli : {label}', { label })); }
 
-  rename(name) { this.editWorld('Nom du monde', [{ path: ['name'], value: name }]); }
-  /** Chaque campagne rappelle le nom de son monde. Recopié ici, donc aussi quand on annule ou rétablit. */
+  rename(name) { this.editWorld(tr('Nom du monde'), [{ path: ['name'], value: name }]); }
+  /** Each campaign keeps a copy of its world's name. Copied here, so undo and redo are covered too. */
   #copyWorldName() {
     for (const c of this.campaigns) {
       const store = c === this.campaign ? this.#campaignStore : createStore(c);
-      if (store.transact('Nom du monde', [{ path: ['worldName'], value: this.world.name }], { undoable: false })) this.#save(c);
+      if (store.transact(tr('Nom du monde'), [{ path: ['worldName'], value: this.world.name }], { undoable: false })) this.#save(c);
     }
     this.emit('context');
   }
   editPoi(poi, patch) {
     const { hidden, withheld, known, ...clean } = { ...poi, ...patch };
-    if ('type' in patch) { this.editWorld('Type', retypePoi(this.world, clean, patch.type)); return; }
-    this.editWorld('Lieu', putPoi(clean), 'q' in patch ? null : `poi-${poi.id}-${Object.keys(patch)}`);
+    if ('type' in patch) { this.editWorld(tr('Type'), retypePoi(this.world, clean, patch.type)); return; }
+    this.editWorld(tr('Lieu'), putPoi(clean), 'q' in patch ? null : `poi-${poi.id}-${Object.keys(patch)}`);
   }
-  /** Ajoute des icônes au monde et donne la première à un pion. Renvoie faux s'il n'y a plus de place. */
+  /** Adds icons to the world and gives the first one to a token. Returns false when there is no room left. */
   addIcons(poi, images) {
     if (Object.keys(this.world.icons).length + images.length > MAX_ICONS) return false;
     const icons = createIcons(images);
-    this.editWorld('Icône', [...putIcons(icons), ...putPoi({ ...this.world.pois[poi.id], icon: icons[0].id })]);
+    this.editWorld(tr('Icône'), [...putIcons(icons), ...putPoi({ ...this.world.pois[poi.id], icon: icons[0].id })]);
     return true;
   }
-  removeIcon(id) { this.editWorld('Suppression de l’icône', removeIcon(this.world, id)); }
-  /** Biome sous une case : { key, q, r, biome }, ou null en mer et hors biome. */
+  removeIcon(id) { this.editWorld(tr('Suppression de l’icône'), removeIcon(this.world, id)); }
+  /** Biome under a cell: { key, q, r, biome }, or null at sea and outside any biome. */
   biomeAt(q, r) { return findBiome(this.world.biomes, q, r); }
-  editBiome(key, patch) { this.editWorld('Biome', editBiome(this.world, key, patch), `biome-${key}-${Object.keys(patch)}`); }
-  removeBiome(key) { this.editWorld('Suppression du biome', removeBiome(this.world, key)); this.select(null); }
-  /** Prend un biome : il suit le curseur jusqu'au prochain clic (outil « move »). */
+  editBiome(key, patch) { this.editWorld(tr('Biome'), editBiome(this.world, key, patch), `biome-${key}-${Object.keys(patch)}`); }
+  removeBiome(key) { this.editWorld(tr('Suppression du biome'), removeBiome(this.world, key)); this.select(null); }
+  /** Picks up a biome: it follows the cursor until the next click (the "move" tool). */
   carryBiome(key) { this.carried = key; this.select(null); this.setTool('move'); }
   dropBiome(spot) {
     if (!spot || !this.world.biomes[this.carried]) return;
-    this.editWorld('Déplacement du biome', moveBiome(this.world, this.carried, ...spot));
+    this.editWorld(tr('Déplacement du biome'), moveBiome(this.world, this.carried, ...spot));
     this.setTool('select');
     this.select({ kind: 'cell', q: spot[0], r: spot[1] });
   }
-  shareAtlas(on) { this.editCampaign('Carte des continents', setAtlas(on)); }
-  /** level : KNOWN.NOTHING, TYPE ou ALL, pour le groupe ouvert */
-  identify(poiId, level) { this.editCampaign('Informations données', setKnown(poiId, level)); }
-  /** state : true (montré), false (caché) ou undefined (automatique), pour le groupe ouvert */
-  reveal(poiId, state) { this.editCampaign('Visibilité du lieu', setRevealed(poiId, state)); }
+  shareAtlas(on) { this.editCampaign(tr('Carte des continents'), setAtlas(on)); }
+  /** level: KNOWN.NOTHING, TYPE or ALL, for the open party */
+  identify(poiId, level) { this.editCampaign(tr('Informations données'), setKnown(poiId, level)); }
+  /** state: true (shown), false (hidden) or undefined (automatic), for the open party */
+  reveal(poiId, state) { this.editCampaign(tr('Visibilité du lieu'), setRevealed(poiId, state)); }
 
   putAnnotation(ann, patch = {}) {
     const { scope, hidden, ...clean } = { ...ann, ...patch };
     if (!clean.gmOnly) delete clean.gmOnly;
-    // Une frappe continue compte pour une étape d'annulation, mais chaque déplacement pour la sienne.
+    // Continuous typing counts as one undo step, but each move counts as its own.
     const merge = scope && !('q' in patch) ? `ann-${ann.id}-${Object.keys(patch)}` : null;
     const toWorld = (scope ?? this.mode) === 'world';
-    (toWorld ? this.#worldStore : this.#campaignStore).transact('Annotation', putAnnotation(clean), { merge });
+    (toWorld ? this.#worldStore : this.#campaignStore).transact(tr('Annotation'), putAnnotation(clean), { merge });
     if (!toWorld && ['q', 'r', 'sight', 'glimpse'].some((k) => k in patch)) this.#lookAround(clean.id);
   }
-  // ——— Pion du groupe ———
+  // ——— Party token ———
   get groupPawn() { return Object.values(this.campaign?.annotations ?? {}).find((a) => a.sight) ?? null; }
-  /** Pose le pion du groupe, ou l'y amène s'il existe : une campagne n'en a qu'un. */
+  /** Places the party token, or brings it here if it exists: a campaign has only one. */
   placeGroup(q, r) {
     const pawn = this.groupPawn ?? { ...NEW_PAWN, id: randomId(), q, r, text: this.campaign.name, author: this.userName };
     this.putAnnotation({ ...pawn, scope: 'campaign' }, this.groupPawn ? { q, r } : { q, r, sight: pawn.sight });
     this.select({ kind: 'annotation', id: pawn.id });
   }
-  /** Après un déplacement : propose de lever la brume à portée, ou le fait si le MJ l'a réglé ainsi. */
+  /** After a move: offers to lift the fog within range, or does it if the GM has set it so. */
   #lookAround(id) {
     const pawn = this.campaign.annotations[id];
     const found = cellsToReveal(this.campaign, pawn);
     if (!found.explore.length && !found.glimpse.length) { if (this.proposal?.id === id) this.#propose(null); return; }
     const { q, r, text } = pawn;
-    this.#propose({ id, q, r, ...found, name: text || 'Le groupe' });
+    this.#propose({ id, q, r, ...found, name: text || tr('Le groupe') });
     if (pawn.autoReveal) this.acceptProposal();
   }
   #propose(proposal) {
@@ -265,7 +266,7 @@ export class GmApp extends BaseApp {
     this.renderer.invalidate('marks');
     this.emit('proposal');
   }
-  /** La demande ne vaut que pour la position où elle a été faite ; le reste (annulation, brume déjà levée) la met à jour. */
+  /** The offer only holds for the position where it was made; anything else (undo, fog already lifted) updates it. */
   #checkProposal() {
     const p = this.proposal;
     if (!p) return;
@@ -278,13 +279,13 @@ export class GmApp extends BaseApp {
     const p = this.proposal;
     if (!p) return;
     this.#propose(null);
-    this.editCampaign('Brume levée', setFogAreas(this.campaign, [[p.glimpse, FOG.GLIMPSED], [p.explore, FOG.EXPLORED]]));
+    this.editCampaign(tr('Brume levée'), setFogAreas(this.campaign, [[p.glimpse, FOG.GLIMPSED], [p.explore, FOG.EXPLORED]]));
     if (always) this.putAnnotation({ ...this.campaign.annotations[p.id], scope: 'campaign' }, { autoReveal: true });
   }
   dismissProposal() { this.#propose(null); }
 
-  // ——— Découvertes ———
-  /** Relève les pions que le groupe voit. announce : signaler au MJ les nouveaux « ? ». */
+  // ——— Discoveries ———
+  /** Records the tokens the party can see. announce: tell the GM about new "?" ones. */
   #watchDiscoveries(announce) {
     if (!this.campaign) return;
     const now = new Set(Object.values(this.world.pois)
@@ -300,14 +301,14 @@ export class GmApp extends BaseApp {
     this.emit('proposal');
   }
   dismissDiscoveries() { this.#setDiscoveries([]); }
-  /** Ouvre un pion signalé, depuis n'importe quel mode. */
+  /** Opens a reported token, from any mode. */
   openDiscovery(id) {
     if (this.mode !== 'campaign') this.setMode('campaign');
     if (this.view !== 'god') this.setView('god');
     this.select({ kind: 'poi', id });
   }
 
-  /** En mode Monde, une case sélectionnée montre aussi à quel biome elle appartient. */
+  /** In World mode, a selected cell also shows which biome it belongs to. */
   updateSelectionMark() {
     const t = this.selection;
     const found = this.mode === 'world' && t?.kind === 'cell' ? this.biomeAt(t.q, t.r) : null;
@@ -316,8 +317,8 @@ export class GmApp extends BaseApp {
   }
 
   removeItem(kind, item) {
-    if (kind === 'poi') this.editWorld('Suppression', removePoi(this.world, item.id));
-    else (item.scope === 'world' ? this.#worldStore : this.#campaignStore).transact('Suppression', removeAnnotation(item.id));
+    if (kind === 'poi') this.editWorld(tr('Suppression'), removePoi(this.world, item.id));
+    else (item.scope === 'world' ? this.#worldStore : this.#campaignStore).transact(tr('Suppression'), removeAnnotation(item.id));
     this.select(null);
   }
   deleteSelection() {
@@ -327,9 +328,9 @@ export class GmApp extends BaseApp {
     if (item && this.canEdit(t.kind, item)) this.removeItem(t.kind, item);
   }
 
-  /** Le monde ne se modifie qu'en mode Monde, la campagne qu'en mode Campagne. */
+  /** The world can only be edited in World mode, the campaign only in Campaign mode. */
   canEdit(kind, item) { return kind === 'poi' ? this.mode === 'world' : item.scope === this.mode; }
-  /** Un nom de continent, pays ou région couvre une grande surface : il ne se déplace qu'une fois sélectionné. */
+  /** The name of a continent, country or region covers a large area: it only moves once selected. */
   canMove(hit) {
     if (hit.kind === 'poi' && this.mode === 'campaign') return Boolean(poiType(hit.item.type).mobile);
     if (!this.canEdit(hit.kind, hit.item)) return false;
@@ -342,11 +343,11 @@ export class GmApp extends BaseApp {
     else if (hit.kind === 'poi') this.editPoi(item, { q, r }); else this.putAnnotation(item, { q, r });
   }
 
-  /** Déplace un personnage pour le groupe ouvert seulement. at = undefined : retour à sa position du monde. */
+  /** Moves a character for the open party only. at = undefined: back to its position in the world. */
   moveCharacter(id, at) {
     const home = this.world.pois[id];
     const back = !at || (at.q === home.q && at.r === home.r);
-    this.editCampaign('Déplacement', setMoved(id, back ? undefined : at));
+    this.editCampaign(tr('Déplacement'), setMoved(id, back ? undefined : at));
   }
 
   // ——— Room ———
@@ -363,10 +364,10 @@ export class GmApp extends BaseApp {
         countAnnotations: () => Object.keys(store.doc.annotations).length,
         putAnnotation: (ann) => {
           const before = store.doc.annotations[ann.id];
-          store.transact('Joueur', putAnnotation(ann), silent);
+          store.transact(tr('Joueur'), putAnnotation(ann), silent);
           if (before && (before.q !== ann.q || before.r !== ann.r)) this.#lookAround(ann.id);
         },
-        removeAnnotation: (id) => store.transact('Joueur', removeAnnotation(id), silent),
+        removeAnnotation: (id) => store.transact(tr('Joueur'), removeAnnotation(id), silent),
         onPeers: (peers) => { if (this.room?.session === session) { this.room.peers = peers; this.emit('context'); } },
         onPing: (ping) => this.showPing(ping),
         onStatus: (status, err) => { if (this.room?.session === session) this.#roomStatus(status, err, retry); },
@@ -375,7 +376,7 @@ export class GmApp extends BaseApp {
       this.emit('context');
       try { await session.open(code); } catch (err) { if (this.room?.session === session) this.#roomStatus('error', err, retry); }
     };
-    // Après un rechargement, l'ancien code peut rester pris quelques secondes : on patiente avant d'en changer.
+    // After a reload, the old code may stay taken for a few seconds: wait before changing it.
     const retry = async () => {
       this.room.session.close();
       if (++attempts > 3) code = randomRoomCode();
@@ -388,14 +389,14 @@ export class GmApp extends BaseApp {
   #roomStatus(status, err, retry) {
     if (status === 'open') {
       this.room.status = 'open';
-      try { localStorage.setItem(`hexmonde.room.${this.campaign.id}`, this.room.code); } catch { /* confort */ }
+      try { localStorage.setItem(`hexmonde.room.${this.campaign.id}`, this.room.code); } catch { /* a convenience */ }
     } else if (status === 'error') {
       if (err.code === 'code-taken' && this.room.status === 'opening') { retry(); return; }
-      if (this.room.status === 'open') return; // les joueurs connectés le restent, le transport se rétablit seul
+      if (this.room.status === 'open') return; // connected players stay connected, the transport recovers by itself
       const { session } = this.room;
       this.room = null;
       session.close();
-      this.notify(err.code === 'unsupported' ? 'Ce navigateur ne permet pas les rooms pair-à-pair.' : 'Room impossible à ouvrir : vérifie ta connexion, puis réessaie.', 'error');
+      this.notify(err.code === 'unsupported' ? tr('Ce navigateur ne permet pas les rooms pair-à-pair.') : tr('Room impossible à ouvrir : vérifie ta connexion, puis réessaie.'), 'error');
     }
     this.emit('context');
   }
@@ -413,13 +414,13 @@ export class GmApp extends BaseApp {
     else this.showPing({ q, r, color: '#d8432f' });
   }
 
-  /** Avant une suppression : plus rien ne doit réenregistrer ces documents. */
+  /** Before a deletion: nothing must save these documents again. */
   async discard(ids) {
     if (this.room && ids.includes(this.campaign?.id)) await this.closeRoom();
     ids.forEach((id) => this.#pending.delete(id));
   }
 
-  // ——— Sauvegarde automatique ———
+  // ——— Autosave ———
   #save(doc) {
     this.#pending.set(doc.id, doc);
     this.saveState = 'saving';
@@ -436,7 +437,7 @@ export class GmApp extends BaseApp {
       if (!this.#pending.size) this.saveState = 'saved';
     } catch {
       docs.forEach((d) => { if (!this.#pending.has(d.id)) this.#pending.set(d.id, d); });
-      if (this.saveState !== 'failed') this.notify('Sauvegarde impossible sur cet ordinateur. Exporte tes fichiers pour ne rien perdre.', 'error');
+      if (this.saveState !== 'failed') this.notify(tr('Sauvegarde impossible sur cet ordinateur. Exporte tes fichiers pour ne rien perdre.'), 'error');
       this.saveState = 'failed';
     }
     this.emit('save');

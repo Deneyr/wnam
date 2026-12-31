@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <title>WNAM</title>
+  <script src="js/lang.js"></script>
   <meta name="description" content="Cartes hexagonales et sessions de jeu de rôle avec brouillard de guerre.">
-  <!-- Si tu changes de serveur PeerJS dans js/config.js, ajoute-le à connect-src. -->
+  <!-- If you change the PeerJS server in js/config.js, add it to connect-src. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,12 +19,20 @@
   <link rel="stylesheet" href="css/dialogs.css">
 </head>
 <body>
-  <!-- Visible seulement si l'application ne démarre pas ; js/app.js la retire. -->
+  <!-- Visible only if the application does not start; js/app.js removes it. js/lang.js shows only one language. -->
   <section id="boot" class="boot">
+    <div lang="fr">
     <h1>WNAM n’a pas démarré</h1>
     <p><strong>Tu as ouvert le fichier par double-clic ?</strong> Les navigateurs l’interdisent pour ce type de site : il doit passer par un petit serveur, même sur ton ordinateur.</p>
     <p>Ouvre un terminal dans ce dossier, lance <code>npm start</code> (avec Node.js) ou <code>python -m http.server 8080</code> (avec Python), puis va sur <a href="http://localhost:8080">http://localhost:8080</a>.</p>
     <p>Le site est déjà en ligne ? Recharge la page, puis essaie une version récente du navigateur.</p>
+    </div>
+    <div lang="en">
+    <h1>WNAM did not start</h1>
+    <p><strong>Did you open the file with a double-click?</strong> Browsers forbid it for this kind of site: it has to go through a small server, even on your own computer.</p>
+    <p>Open a terminal in this folder, run <code>npm start</code> (with Node.js) or <code>python -m http.server 8080</code> (with Python), then go to <a href="http://localhost:8080">http://localhost:8080</a>.</p>
+    <p>Is the site already online? Reload the page, then try a recent version of the browser.</p>
+    </div>
   </section>
   <header id="topbar" class="topbar"></header>
   <nav id="rail" class="rail" aria-label="Outils"></nav>

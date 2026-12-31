@@ -1,14 +1,14 @@
 /**
- * Bibliothèque du MJ : mondes et campagnes.
- *  - copie de travail dans le navigateur (IndexedDB), rapide et toujours disponible ;
- *  - double dans un dossier de l'ordinateur, si le MJ en a choisi un (voir folder.js).
- * Tout document relu passe par le schéma : ceux d'une ancienne version du site sont mis à niveau.
+ * The GM's library: worlds and campaigns.
+ *  - working copy in the browser (IndexedDB), fast and always available;
+ *  - duplicate in a folder on the computer, if the GM has chosen one (see folder.js).
+ * Every document read back goes through the schema: those from an older version of the site are upgraded.
  */
 import { parseDocument } from '../core/schema.js';
 import { Folder } from './folder.js';
 
 const upgrade = (doc) => {
-  try { return doc && parseDocument(doc); } catch (e) { console.error('Document illisible, laissé intact :', doc?.name, e); return undefined; }
+  try { return doc && parseDocument(doc); } catch (e) { console.error('Unreadable document, left untouched:', doc?.name, e); return undefined; }
 };
 
 const wrap = (request) => new Promise((ok, ko) => {
@@ -34,7 +34,7 @@ async function openBase() {
       remove: (id) => wrap(table('readwrite').delete(id)),
     };
   } catch {
-    const memory = new Map(); // navigation privée stricte : on travaille en mémoire, l'interface prévient
+    const memory = new Map(); // strict private browsing: work in memory, the interface warns about it
     return {
       persistent: false,
       all: async () => [...memory.values()].map((d) => structuredClone(d)),
@@ -62,7 +62,7 @@ export async function openLibrary() {
   const base = await openBase();
   const listeners = new Set();
   const folder = new Folder(await openSettings(), base, () => listeners.forEach((fn) => fn()));
-  try { await folder.restore(); } catch (e) { console.error('Dossier de sauvegarde inaccessible', e); }
+  try { await folder.restore(); } catch (e) { console.error('Backup folder unreachable', e); }
   return {
     folder,
     get persistent() { return base.persistent || folder.state === 'ready'; },

@@ -68,7 +68,7 @@ test('carte des continents : une silhouette sans terrain, que le MJ peut retirer
   assert.equal(Object.keys(view().atlas).length, 1);
   assert.ok(Object.values(view().atlas)[0].every(Number.isInteger));
   assert.deepEqual([view().biomes, view().chunks], [{}, {}]);
-  world.cells['5,5'] = `p${'.'.repeat(36)}`; // îlot : trop petit, il reste à découvrir
+  world.cells['5,5'] = `p${'.'.repeat(36)}`; // islet: too small, it remains to be discovered
   assert.equal(Object.keys(view().atlas).length, 1);
   set(setAtlas(false));
   assert.deepEqual(view().atlas, {});
@@ -121,9 +121,9 @@ test('personnage déplacé : pour ce groupe seulement, et soumis à la brume de 
   assert.equal(world.pois[npc.id].q, 0);
   assert.equal(projectForPlayers(world, { ...createCampaign(world, 'Autre'), fog: store.doc.fog }).pois[npc.id].q, 0);
   assert.deepEqual(parseDocument(JSON.stringify(store.doc)).moved, { [npc.id]: { q: 2, r: 0 } });
-  set(setMoved(npc.id, { q: 9, r: 9 })); // parti dans la brume : le groupe le perd de vue
+  set(setMoved(npc.id, { q: 9, r: 9 })); // gone into the fog: the party loses sight of it
   assert.doesNotMatch(JSON.stringify(view()), /Maëlle/);
-  set(setMoved(city.id, { q: 2, r: 0 })); // un lieu ne se déplace pas en campagne
+  set(setMoved(city.id, { q: 2, r: 0 })); // a place does not move in a campaign
   assert.equal(view().pois[city.id].q, 0);
 });
 
@@ -149,18 +149,18 @@ test('personnage : perdu de vue hors de portée du pion ; un lieu, lui, reste co
   const pawnAt = (q, sight = 2) => set([{ path: ['annotations', 'pion'], value: { id: 'pion', q, r: 0, kind: 'token', text: '', color: '#d8432f', author: '', sight } }]);
   const sees = (id) => id in view().pois;
   pawnAt(0);
-  assert.equal(sees(npc.id), false); // à portée, mais la brume n'est pas levée
+  assert.equal(sees(npc.id), false); // within range, but the fog has not been lifted
   set(setFog(store.doc, [[0, 0], [1, 0], [2, 0]], FOG.EXPLORED));
   assert.equal(sees(npc.id), true);
-  pawnAt(3); assert.equal(sees(npc.id), true); // limite de portée
-  pawnAt(4); assert.equal(sees(npc.id), false); // le groupe s'éloigne
+  pawnAt(3); assert.equal(sees(npc.id), true); // edge of the range
+  pawnAt(4); assert.equal(sees(npc.id), false); // the party moves away
   assert.doesNotMatch(JSON.stringify(view()), /Maëlle/);
   assert.equal(sees(city.id), true);
-  pawnAt(4, 3); assert.equal(sees(npc.id), true); // portée agrandie
+  pawnAt(4, 3); assert.equal(sees(npc.id), true); // range extended
   pawnAt(0); set(setMoved(npc.id, { q: 2, r: 0 })); assert.equal(sees(npc.id), true);
   set(setFog(store.doc, [[5, 0]], FOG.EXPLORED));
-  set(setMoved(npc.id, { q: 5, r: 0 })); assert.equal(sees(npc.id), false); // c'est lui qui s'éloigne, sur une case pourtant explorée
-  set(setRevealed(npc.id, true)); assert.equal(sees(npc.id), true); // décision du MJ
+  set(setMoved(npc.id, { q: 5, r: 0 })); assert.equal(sees(npc.id), false); // this time the character moves away, onto a cell that is explored nonetheless
+  set(setRevealed(npc.id, true)); assert.equal(sees(npc.id), true); // the GM's decision
 });
 
 test('pion découvert : « ? » sans rien trahir, puis type, puis tout', () => {
@@ -213,7 +213,7 @@ test('campagne de version 1 : ce qui était découvert reste identifié, le rest
   old.version = 1;
   old.annotations.pion = { id: 'pion', q: 30, r: 0, kind: 'token', text: '', color: '#d8432f', author: '', sight: 2 };
   const campaign = parseDocument(JSON.stringify(old));
-  assert.equal(parseDocument(JSON.stringify(campaign)).legacy, true); // gardé tant que le monde n'est pas ouvert
+  assert.equal(parseDocument(JSON.stringify(campaign)).legacy, true); // kept until the world is opened
   keepKnowledge(world, campaign);
   assert.deepEqual(campaign.known, { [city.id]: 2, [npc.id]: 2 });
   assert.equal('legacy' in campaign, false);
@@ -232,10 +232,10 @@ test('biomes : la limite est donnée entre cases connues, sans trahir le centre 
   set(setFog(store.doc, [[3, 0]], FOG.EXPLORED));
   set(setFog(store.doc, [[4, 0]], FOG.GLIMPSED));
   const text = JSON.stringify({ chunks: view().chunks, biomes: view().biomes });
-  assert.doesNotMatch(text, /VOISIN|7,-3/); // terrain seul : pas de nom
-  assert.match(text, /SECRET-BIOME/);       // case explorée : le nom est donné
+  assert.doesNotMatch(text, /VOISIN|7,-3/); // terrain only: no name
+  assert.match(text, /SECRET-BIOME/);       // explored cell: the name is given
   const aliases = new Set(Object.values(view().chunks).flatMap((c) => c.a ?? []));
   assert.equal(aliases.size, 2);
   const marked = Object.values(view().chunks).map((c) => c.o ?? '').join('').replaceAll('0', '');
-  assert.equal(marked.length, 2); // rien sur les 72 autres cases
+  assert.equal(marked.length, 2); // nothing about the 72 other cells
 });

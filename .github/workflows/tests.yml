@@ -1,5 +1,5 @@
-# Tests complets (unitaires et navigateur) sur chaque push et chaque pull request.
-# Séparé de la publication : un test de navigateur capricieux ne bloque pas une mise en ligne.
+# Full tests (unit and browser) on every push and every pull request.
+# Kept apart from publishing: a flaky browser test does not block a release.
 name: Tests
 
 on:

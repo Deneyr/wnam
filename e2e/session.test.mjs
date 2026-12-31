@@ -5,7 +5,7 @@ import { campaign, cell, drag, newGroup, newPage, newWorld, noErrors, settle, se
 
 setup();
 
-/** Remplace le service public 0.peerjs.com par un serveur local, sans toucher ni au code ni à la CSP du site. */
+/** Replaces the public service 0.peerjs.com with a local server, touching neither the site's code nor its CSP. */
 let broker, port;
 before(() => new Promise((ok) => { PeerServer({ port: 0, host: '127.0.0.1', path: '/' }, (s) => { broker = s; port = s.address().port; ok(); }); }));
 after(() => { broker.closeAllConnections(); broker.close(); });
@@ -55,7 +55,7 @@ test('une session complète, en WebRTC', async () => {
   const ana = await join(link, 'Ana');
   await gm.click('dialog >> text=Retour à la carte');
 
-  // Le MJ écrit pendant qu'un joueur arrive : sa saisie continue.
+  // The GM is typing while a player arrives: the input carries on.
   await gm.fill('.inspector input', 'Les Lou');
   await gm.focus('.inspector input'); await gm.keyboard.press('End');
   const bo = await join(link, 'Bo', { viewport: { width: 390, height: 800 }, hasTouch: true });
@@ -63,15 +63,15 @@ test('une session complète, en WebRTC', async () => {
   assert.equal(Object.values((await campaign(gm)).annotations)[0].text, 'Les Loups gris');
   assert.match(await gm.textContent('.topbar'), /· 2/);
 
-  // L'annotation d'un joueur arrive dans le fichier du groupe, signée.
+  // A player's annotation reaches the party's file, signed.
   await ana.keyboard.press('a');
-  assert.match(await ana.textContent('.options'), /Cliquez pour poser/); // le joueur est vouvoyé
+  assert.match(await ana.textContent('.options'), /Cliquez pour poser/); // the player is addressed formally ("vous")
   await ana.mouse.click(700, 300); await settle(ana, 150);
   await ana.keyboard.type('Traces suspectes'); await settle(gm, 1000);
   const note = Object.values((await campaign(gm)).annotations).find((a) => a.kind === 'note');
   assert.deepEqual([note.text, note.author], ['Traces suspectes', 'Ana']);
 
-  // Un joueur déplace le pion : rien ne se lève sans le MJ.
+  // A player moves the token: nothing lifts without the GM.
   const known = async () => Object.values((await campaign(gm)).fog).join('').replace(/[01]/g, '').length;
   const before = await known();
   await ana.keyboard.press('Escape'); await ana.keyboard.press('Escape');
@@ -83,14 +83,14 @@ test('une session complète, en WebRTC', async () => {
   await gm.click('.reveal button:has-text("Toujours lever")'); await settle(gm);
   assert.ok(await known() > before);
 
-  // Le MJ recharge : même code, et Ana revient seule.
+  // The GM reloads: same code, and Ana comes back by herself.
   gm.once('dialog', (d) => d.accept());
   await gm.reload(); await gm.waitForSelector('.rail .tool');
   assert.equal(await openRoom(gm), link);
   await ana.waitForSelector('.status[data-state=open]', { timeout: 40000 });
   await settle(gm, 1500);
 
-  // Fermeture annoncée aux joueurs.
+  // Players are told about the closing.
   await gm.click('dialog >> text=Fermer la room');
   await ana.waitForSelector('text=Le MJ a fermé la room', { timeout: 8000 });
   noErrors(gm, ana, bo);

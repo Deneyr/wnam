@@ -1,8 +1,8 @@
 /**
- * Scène : ce que le rendu sait lire. Le rendu ignore d'où viennent les données
- * (fichier du MJ ou vue reçue par un joueur), donc les deux sont dessinées à l'identique.
+ * Scene: what the renderer knows how to read. The renderer does not know where the data comes from
+ * (the GM's file or the view a player received), so both are drawn identically.
  *
- * Un « chunk » = un biome : { a, b, key, t: terrain[37], st: brouillard[37], main, land, known, name }
+ * A "chunk" = a tile: { a, b, key, t: terrain[37], st: fog[37], main, land, known, name }
  */
 import { CHUNK_CELLS, OFFSETS, cellToChunk, chunkCenter, chunkKey, parseKey } from '../core/chunks.js';
 import { indexBiomes, readChunk, worldChunks } from '../core/biomes.js';
@@ -12,11 +12,11 @@ import { isPoiVisible } from '../core/projection.js';
 import { HAS_ISLES, IS_LAND, isOpenSea, terrainIndex } from '../core/terrain.js';
 import { territoryChain } from '../core/territories.js';
 
-/** Cases voisines, de la plus proche à la plus lointaine. */
+/** Neighbouring cells, from nearest to farthest. */
 const NEARBY = hexDisk(0, 0, 3).sort((a, b) => hexDistance(...a) - hexDistance(...b));
 const ALL_KNOWN = new Uint8Array(CHUNK_CELLS).fill(2);
 
-/** own[i] : identifiant du biome de la case, ou null. isles : nombre de cases d'archipel. loose : terrain dominant des terres hors biome, ou -1. */
+/** own[i]: id of the cell's biome, or null. isles: number of archipelago cells. loose: dominant terrain of the land outside any biome, or -1. */
 function makeChunk(key, t, st, own) {
   const [a, b] = parseKey(key);
   const votes = new Map();
@@ -37,8 +37,8 @@ const dominant = (votes) => {
 };
 
 /**
- * zoneOf(biome) : territoire d'un biome, ou null · poi(id) : pion ou nom, sans décoration · iconSrc(id) : image d'une icône importée
- * nowhere(where) : que dire là où aucun territoire n'est connu ('sea' | 'unknown') ; null pour ne rien dire
+ * zoneOf(biome): a biome's territory, or null · poi(id): token or name, undecorated · iconSrc(id): image of an imported icon
+ * nowhere(where): what to say where no territory is known ('sea' | 'unknown'); null to say nothing
  */
 function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName, zoneOf, places, iconSrc, nowhere, reset = () => {}, atlas = () => null }) {
   let cache = new Map();
@@ -51,19 +51,19 @@ function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName,
     version: 0,
     hasFog,
     chunk,
-    /** Version en mémoire, sans relire la source. */
+    /** Version in memory, without reading the source again. */
     peek: (key) => cache.get(key),
     *chunks() { for (const key of keys()) yield chunk(key); },
     keys,
     biomes: (visible) => biomes(visible, chunk),
     biomeName, zoneOf, iconSrc,
-    /** Où l'on se trouve : { names: [continent, pays], where? }, ou null s'il n'y a rien à en dire. */
+    /** Where we are: { names: [continent, country], where? }, or null if there is nothing to say about it. */
     placeAt(q, r) {
       const at = (x, y) => { const { a, b, i } = cellToChunk(x, y); const c = chunk(chunkKey(a, b)); return { known: c.st[i] > 0, own: c.own[i], t: c.t[i] }; };
       const here = at(q, r);
       if (!here.known) return nowhere('unknown');
       let zone = zoneOf(here.own);
-      if (!here.own && IS_LAND[here.t]) { // côte retouchée hors de tout biome : elle suit le biome connu le plus proche
+      if (!here.own && IS_LAND[here.t]) { // coast retouched outside any biome: it follows the nearest known biome
         const near = NEARBY.map(([dq, dr]) => at(q + dq, r + dr)).find((c) => c.known && c.own);
         zone = near ? zoneOf(near.own) : null;
       }
@@ -72,9 +72,9 @@ function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName,
     },
     pois,
     annotations,
-    /** Silhouette des continents, dans la vue d'un groupe. */
+    /** Outline of the continents, in a party's view. */
     atlas,
-    /** Sans argument : tout est relu. fogOnly : ni les biomes ni les terrains n'ont changé. */
+    /** Without an argument: everything is read again. fogOnly: neither biomes nor terrain have changed. */
     invalidate(changed, fogOnly = false) {
       reset(fogOnly);
       if (changed) for (const key of changed) cache.delete(key);
@@ -84,7 +84,7 @@ function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName,
   };
 }
 
-/** Vue « god ». Avec une campagne, le brouillard du groupe est connu et peut être superposé. */
+/** "God" view. With a campaign, the party's fog is known and can be overlaid. */
 export function createGodScene(getWorld, getCampaign) {
   let index = null, keys = null;
   const biomeIndex = () => (index ??= indexBiomes(getWorld().biomes));
@@ -107,15 +107,15 @@ export function createGodScene(getWorld, getCampaign) {
     zoneOf: (id) => getWorld().biomes[id]?.z ?? null,
     places: () => getWorld().pois,
     iconSrc: (id) => getWorld().icons[id]?.src,
-    nowhere: () => null, // le MJ sait où il n'a rien rattaché
+    nowhere: () => null, // the GM knows where nothing has been attached
     pois() {
       const campaign = getCampaign();
       return Object.values(getWorld().pois)
         .map((source) => {
           const poi = campaign ? placePoi(source, campaign) : source;
-          // hidden : le groupe ne le voit pas. withheld : parce que le MJ le retient, pas à cause de la brume.
+          // hidden: the party does not see it. withheld: because the GM holds it back, not because of the fog.
           if (!campaign) return poi.secret ? { ...poi, withheld: true } : poi;
-          // known : ce que le groupe en sait, pour la pastille « ? » du MJ.
+          // known: what the party knows about it, for the GM's "?" badge.
           if (isPoiVisible(poi, campaign)) return { ...poi, known: knownLevel(poi, campaign) };
           return { ...poi, hidden: true, withheld: poi.secret || campaign.revealed[poi.id] === false };
         });
@@ -127,10 +127,10 @@ export function createGodScene(getWorld, getCampaign) {
   });
 }
 
-/** Vue du groupe, à partir de la projection (seule donnée dont dispose un joueur). */
+/** The party's view, built from the projection (the only data a player has). */
 export function createPlayerScene(getView) {
   let groups = null;
-  /** Cases connues rassemblées par biome. Un biome n'est un hexagone entier que si toutes ses cases sont connues. */
+  /** Known cells gathered by biome. A biome is a whole hexagon only if all its cells are known. */
   const known = (chunk) => (groups ??= (() => {
     const byBiome = new Map();
     for (const key of Object.keys(getView().chunks)) {
@@ -181,7 +181,7 @@ export function createPlayerScene(getView) {
     zoneOf: (id) => getView().biomes[id]?.z ?? null,
     places: () => getView().pois,
     iconSrc: (id) => getView().icons[id],
-    // Même réponse qu'il n'y ait pas de pays ou que le groupe l'ignore : la différence serait un indice.
+    // Same answer whether there is no country or the party is unaware of it: the difference would be a clue.
     nowhere: (where) => (getView().meta.lands ? { names: [], where } : null),
     atlas: () => getView().atlas,
     pois: () => Object.values(getView().pois),

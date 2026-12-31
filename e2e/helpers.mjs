@@ -1,4 +1,4 @@
-/** Outils communs aux tests de navigateur : vrai Chrome, vraie CSP, site servi dans un sous-dossier comme sur GitHub Pages. */
+/** Tools shared by the browser tests: real Chrome, real CSP, site served from a subfolder as on GitHub Pages. */
 import { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -17,9 +17,9 @@ export function setup() {
   after(async () => { await browser?.close(); server?.closeAllConnections(); server?.close(); });
 }
 
-/** Un navigateur vierge. Toute erreur de page, violation de CSP comprise, fait échouer le test via page.errors. */
+/** A blank browser. Any page error, CSP violation included, makes the test fail through page.errors. */
 export async function newPage({ prepare, ...options } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, ...options });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, locale: 'fr-FR', ...options });
   await prepare?.(context);
   const page = await context.newPage();
   page.errors = [];
@@ -29,14 +29,14 @@ export async function newPage({ prepare, ...options } = {}) {
 }
 export const noErrors = (...pages) => { for (const p of pages) assert.deepEqual(p.errors, []); };
 
-/** Contenu de la bibliothèque locale. */
+/** Contents of the local library. */
 export const documents = (page) => page.evaluate(() => new Promise((ok) => {
   const open = indexedDB.open('hexmonde');
   open.onsuccess = () => { const all = open.result.transaction('documents').objectStore('documents').getAll(); all.onsuccess = () => { open.result.close(); ok(all.result); }; };
 }));
 export const world = async (page) => (await documents(page)).find((d) => d.biomes);
 export const campaign = async (page, name) => (await documents(page)).find((d) => d.fog && (!name || d.name === name));
-export const settle = (page, ms = 650) => page.waitForTimeout(ms); // laisse passer la sauvegarde différée
+export const settle = (page, ms = 650) => page.waitForTimeout(ms); // lets the deferred save go through
 
 export async function newWorld(page, name = 'Test') {
   await page.goto(url);
@@ -50,7 +50,7 @@ export async function newGroup(page, name = 'Les Loups') {
   await page.click('.topbar >> text=Campagne');
   await page.fill('#ask-text', name);
   await page.click('dialog button:has-text("Créer")');
-  await page.waitForSelector('.rail .tool:has-text("Brouillard")'); // ouvert seulement une fois le groupe écrit sur le disque
+  await page.waitForSelector('.rail .tool:has-text("Brouillard")'); // opened only once the party is written to disk
 }
 export async function openDemo(page) {
   await page.goto(url);
@@ -63,7 +63,7 @@ export async function drag(page, [x, y], [dx, dy]) {
   await page.mouse.move(x + dx, y + dy, { steps: 8 }); await page.mouse.up();
   await settle(page);
 }
-/** Centre à l'écran de la case (q, r) dans un monde neuf (échelle 22, origine au centre). */
+/** On-screen centre of cell (q, r) in a new world (scale 22, origin at the centre). */
 export async function cell(page, q, r) {
   const box = await page.locator('#map').boundingBox();
   return [box.x + box.width / 2 + 33 * q, box.y + box.height / 2 + Math.sqrt(3) * 22 * (r + q / 2)];

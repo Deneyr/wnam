@@ -1,2 +1,2 @@
-/** Version affichée dans l'aide. À garder identique à package.json (un test le vérifie). */
-export const VERSION = '1.4.2';
+/** Version shown in the help. Keep identical to package.json (a test checks it). */
+export const VERSION = '1.5.1';

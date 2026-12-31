@@ -1,7 +1,7 @@
 /**
- * Contours terre / mer (et connu / inconnu, et frontières), tracés case par case puis simplifiés selon le zoom.
- * À un coin de case se rejoignent 3 cases : une frontière y entre et en sort au plus une fois,
- * ce qui permet de suivre les arêtes sans ambiguïté.
+ * Land / sea outlines (and known / unknown, and borders), traced cell by cell then simplified according to the zoom.
+ * Three cells meet at a cell corner: a boundary enters and leaves it at most once,
+ * which makes it possible to follow the edges without ambiguity.
  */
 import { CORNERS_INT, SQRT3 } from './hex.js';
 import { CHUNK_CELLS, NEIGHBORS, chunkCell, chunkKey } from './chunks.js';
@@ -12,16 +12,16 @@ const SPAN = 2 ** 21;
 const vertexKey = (X, Y) => (X + SHIFT) * SPAN + (Y + SHIFT);
 
 /**
- * @param chunks  itérable de { a, b, t, st, fog }. `st` dit ce que contiennent les données,
- *                `fog` ce que sait le groupe (les deux ne diffèrent que dans la vue du MJ).
+ * @param chunks  iterable of { a, b, t, st, fog }. `st` says what the data contains,
+ *                `fog` what the party knows (the two differ only in the GM's view).
  * @param getChunk (key) => chunk
- * @param zoneOf   (biome) => territoire ou null ; sans lui, pas de frontières
+ * @param zoneOf   (biome) => territory or null; without it, no borders
  */
 export function buildContours(chunks, getChunk, zoneOf = null) {
   const land = new Map();
   const coast = new Map();
   const known = new Map();
-  const borders = new Map(); // un tracé par territoire : à un coin où trois se touchent, un tracé commun serait ambigu
+  const borders = new Map(); // one path per territory: at a corner where three meet, a shared path would be ambiguous
   const isKnownLand = (c, i) => c.st[i] > 0 && IS_LAND[c.t[i]];
 
   for (const chunk of chunks) {
@@ -45,10 +45,10 @@ export function buildContours(chunks, getChunk, zoneOf = null) {
         const landEdge = self && !isKnownLand(other, j);
         const knownEdge = seen && !other.fog[j];
         let zone = null;
-        // Les terres retouchées hors de tout biome bordent les côtes : elles ne font pas une frontière.
+        // Retouched land outside any biome lines the coasts: it does not make a border.
         if (zoneOf && self && !landEdge && other.own[j] && chunk.own[i] !== other.own[j]) {
           const mine = zoneOf(chunk.own[i]), theirs = zoneOf(other.own[j]);
-          if (mine && mine !== theirs && !(theirs && theirs < mine)) zone = mine; // une seule fois par frontière
+          if (mine && mine !== theirs && !(theirs && theirs < mine)) zone = mine; // only once per border
         }
         if (!landEdge && !knownEdge && !zone) continue;
         cell ??= chunkCell(chunk.a, chunk.b, i);
@@ -102,7 +102,7 @@ function makeLine(points, closed) {
   return { points, closed, x0, y0, x1, y1 };
 }
 
-/** Douglas-Peucker. Une ligne plus petite que la tolérance disparaît. */
+/** Douglas-Peucker. A line smaller than the tolerance disappears. */
 export function simplifyLine(line, tolerance) {
   if (tolerance <= 0) return line;
   if (Math.max(line.x1 - line.x0, line.y1 - line.y0) < tolerance * 2) return null;

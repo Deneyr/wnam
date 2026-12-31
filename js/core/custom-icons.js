@@ -1,20 +1,20 @@
 /**
- * Icônes importées par le MJ, rangées dans le fichier monde : { id: { id, name, src } }.
- * `src` est une petite image fabriquée par le site lui-même (storage/icon-file.js), jamais le fichier d'origine.
- * Un pion la désigne par `poi.icon` ; sans elle, il garde l'icône de son type.
+ * Icons imported by the GM, stored in the world file: { id: { id, name, src } }.
+ * `src` is a small image made by the site itself (storage/icon-file.js), never the original file.
+ * A token refers to it with `poi.icon`; without it, the token keeps the icon of its type.
  */
 import { randomId } from './ids.js';
 
-export const ICON_SIZE = 96; // le plus grand pion fait 44 px, le double sur un écran dense
+export const ICON_SIZE = 96; // the largest token is 44 px, twice that on a dense screen
 export const MAX_ICONS = 100;
 const MAX_SRC = 64000;
 
-/** Seules des images en points sont admises : ni adresse extérieure, ni SVG. */
+/** Only bitmap images are accepted: no outside address, no SVG. */
 export const isIconSrc = (src) => typeof src === 'string' && src.length <= MAX_SRC && /^data:image\/(png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(src);
 
 export const createIcons = (images) => images.map(({ name, src }) => ({ id: randomId(), name, src }));
 export const putIcons = (icons) => icons.map((icon) => ({ path: ['icons', icon.id], value: icon }));
-/** Retire une icône du monde ; les pions qui la portaient reprennent celle de leur type. */
+/** Removes an icon from the world; the tokens that used it go back to the icon of their type. */
 export const removeIcon = (world, id) => [
   { path: ['icons', id], value: undefined },
   ...Object.values(world.pois).filter((p) => p.icon === id).map(({ icon, ...poi }) => ({ path: ['pois', poi.id], value: poi })),

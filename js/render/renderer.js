@@ -1,6 +1,6 @@
 /**
- * Chef d'orchestre du rendu : trois canvas superposés (terrain, brume, marques),
- * redessinés seulement quand c'est nécessaire.
+ * Conductor of the rendering: three stacked canvases (terrain, fog, marks),
+ * redrawn only when necessary.
  */
 import { CHUNK_CELLS, OFFSETS, chunkCell, chunkCenter } from '../core/chunks.js';
 import { BIOME_CORNERS, biomeCells } from '../core/biomes.js';
@@ -14,16 +14,17 @@ import { drawBiomes, drawBorders, drawCells, drawCoast, drawLand } from './layer
 import { drawMarks } from './layer-marks.js';
 import { currentLevel, levelWeights } from './lod.js';
 import { visibleChunks } from './visible.js';
+import { tr } from '../core/i18n.js';
 
 const FOG_RATIO = 0.5;
-const FOG_MARGIN = 16; // la brume déborde : son flou CSS ne doit pas éclaircir les bords
+const FOG_MARGIN = 16; // the fog overflows: its CSS blur must not lighten the edges
 const AMBIENT_MS = 60;
 
 export class Renderer {
   camera = new Camera();
-  /** Renseignés par l'application. */
+  /** Set by the application. */
   brush = null; selection = null; selectedBiome = null; proposal = null; dragging = null; showGrid = true;
-  /** Outil Territoire : Map territoire → couleur, pour teinter les biomes ; null sinon. focus : voir drawMarks. */
+  /** Territory tool: Map territory → colour, to tint the biomes; null otherwise. focus: see drawMarks. */
   zoneTones = null; focus = {};
   stats = { level: 0, count: 0, unit: 'cases', ms: 0 };
   onFrame = () => {};
@@ -55,7 +56,7 @@ export class Renderer {
     this.invalidate();
   }
 
-  /** Signale des tuiles modifiées ; anime la brume là où elle a changé. */
+  /** Reports modified tiles; animates the fog where it has changed. */
   refresh(keys, fogOnly = false) {
     const scene = this.#scene;
     if (!scene) return;
@@ -82,14 +83,14 @@ export class Renderer {
     this.#schedule();
   }
 
-  /** Effet bref : 'biome' (pose), 'cell' (retouche) ou 'ping' (signal). */
+  /** Brief effect: 'biome' (placing), 'cell' (retouch) or 'ping' (signal). */
   effect(kind, x, y, color = '#ffffff') {
     if (this.#still.matches && kind !== 'ping') return;
     this.#effects.push({ kind, x, y, color, t0: performance.now(), life: kind === 'ping' ? 2600 : kind === 'biome' ? 620 : 380 });
     this.invalidate('marks');
   }
 
-  /** Dessine tout de suite ce qui était en attente : un clic doit viser ce qui est affiché, pas l'image d'avant. */
+  /** Draws whatever was pending right now: a click must aim at what is displayed, not at the previous frame. */
   flush() {
     if (!this.#frame) return;
     cancelAnimationFrame(this.#frame);
@@ -104,7 +105,7 @@ export class Renderer {
     return null;
   }
 
-  /** Rapproche la caméra si rien de connu n'est à l'écran. */
+  /** Brings the camera closer if nothing known is on screen. */
   ensureKnownInSight() {
     const { width: w, height: h } = this.camera;
     const central = ({ x, y }) => { const [px, py] = this.camera.toScreen(x, y); return px > w * 0.15 && px < w * 0.85 && py > h * 0.15 && py < h * 0.85; };
@@ -112,7 +113,7 @@ export class Renderer {
     if (!sight.some(({ key }) => this.#scene.chunk(key).fog.some(Boolean))) this.fit(true, false);
   }
 
-  /** Centre l'écran sur le pion du groupe, sans changer de niveau de zoom. */
+  /** Centres the screen on the party token, without changing the zoom level. */
   findPawn() { return this.#scene?.annotations().find((a) => a.sight) ?? null; }
   goToPawn() {
     const pawn = this.findPawn();
@@ -122,7 +123,7 @@ export class Renderer {
     this.invalidate();
   }
 
-  /** Cadre ce qui est connu, avec ou sans la carte des continents. */
+  /** Frames what is known, with or without the continent map. */
   fit(animated = true, withAtlas = true) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const c of this.#scene?.chunks() ?? []) {
@@ -168,7 +169,7 @@ export class Renderer {
     const withFog = scene.hasFog();
     let visible = null;
     const seen = () => (visible ??= visibleChunks(camera, scene, showGrid && s > 10));
-    let wide = null; // un biome dont le centre est hors champ peut encore dépasser à l'écran
+    let wide = null; // a biome whose centre is off screen may still stick out into view
     const around = () => (wide ??= visibleChunks(camera, scene, false, 6));
     const contours = () => this.#contours.get(scene, camera);
 
@@ -179,18 +180,18 @@ export class Renderer {
       const [ox, oy] = camera.toScreen(0, 0);
       const k = s * this.#dpr;
       ctx.setTransform(k, 0, 0, k, ox * this.#dpr, oy * this.#dpr);
-      let count = 0, unit = 'cases';
+      let count = 0, unit = tr('cases');
       if (weights.cells < 1) {
         const c = contours();
-        count = c.points; unit = 'points de côte';
-        if (weights.biomes > 0) { count = drawBiomes(ctx, scene, around(), c, { s, alpha: weights.biomes }); unit = 'biomes'; }
+        count = c.points; unit = tr('points de côte');
+        if (weights.biomes > 0) { count = drawBiomes(ctx, scene, around(), c, { s, alpha: weights.biomes }); unit = tr('biomes'); }
         drawLand(ctx, c, { s });
         drawCoast(ctx, c, { s, alpha: 1 });
         drawBorders(ctx, c, { s, alpha: 1 - weights.cells });
       }
       if (weights.cells > 0) {
         const n = drawCells(ctx, scene, seen(), { s, alpha: weights.cells, showGrid });
-        if (level === 0) { count = n; unit = 'cases'; }
+        if (level === 0) { count = n; unit = tr('cases'); }
       }
       if (level === 2 && scene.atlas()) count += atlasPoints(scene.atlas());
       this.stats = { level, count, unit, ms: performance.now() - now };
@@ -229,7 +230,7 @@ export class Renderer {
     if (this.zoneTones) this.#drawZones(ctx, scene.biomes(around()));
     if (this.selectedBiome && level < 2) this.#outlineBiome(ctx, this.selectedBiome);
     if (this.selection && level < 2) this.#outline(ctx, [this.selection], '#ffffff', 3);
-    // Mêmes couleurs pour ce qui est proposé et pour l'aperçu du pion : les deux à la fois se confondraient.
+    // Same colours for what is offered and for the token's preview: both at once would blend together.
     const reach = this.brush?.explore ? this.brush : this.proposal;
     if (reach) this.#drawReach(ctx, reach);
     if (this.brush && !this.brush.explore) this.#drawBrush(ctx);
@@ -238,7 +239,7 @@ export class Renderer {
     for (const e of this.#effects) this.#drawEffect(ctx, e, (now - e.t0) / e.life);
   }
 
-  /** Teinte chaque biome selon son territoire, avec sa vraie forme quand on en est assez près. */
+  /** Tints each biome according to its territory, with its true shape when close enough. */
   #drawZones(ctx, biomes) {
     ctx.globalAlpha = 0.72;
     for (const { x, y, zone } of biomes) {
@@ -251,7 +252,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  /** Portées du pion du groupe, ou cases que le MJ peut révéler d'un geste : ambre = exploration, blanc = terrain seul. */
+  /** Ranges of the party token, or cells the GM can reveal in one go: amber = exploration, white = terrain only. */
   #drawReach(ctx, { explore, glimpse }) {
     for (const [cells, tone, line] of [[glimpse, 'rgba(255,255,255,.34)', '#ffffff'], [explore, 'rgba(255,184,77,.42)', '#ffb84d']]) {
       if (!cells.length) continue;
@@ -277,7 +278,7 @@ export class Renderer {
     this.#outline(ctx, list, '#ffffff', 2);
   }
 
-  /** Biome de la case sélectionnée : même forme que celle dessinée à ce zoom. */
+  /** Biome of the selected cell: same shape as the one drawn at this zoom. */
   #outlineBiome(ctx, center) {
     if (this.camera.s > 4) { this.#outline(ctx, biomeCells(...center), '#ffb84d', this.camera.s < 12 ? 3 : 4); return; }
     this.#polygon(ctx, ...hexToWorld(...center), BIOME_CORNERS, 1);
@@ -286,7 +287,7 @@ export class Renderer {
     ctx.strokeStyle = '#ffb84d'; ctx.lineWidth = 3.5; ctx.stroke();
   }
 
-  /** Contour extérieur d'un groupe de cases. */
+  /** Outer outline of a group of cells. */
   #outline(ctx, list, color, width) {
     const own = new Set(list.map(([q, r]) => `${q},${r}`));
     ctx.beginPath();

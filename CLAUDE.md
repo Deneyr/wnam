@@ -43,7 +43,9 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 
 ## Conventions
 
-- Interface, commentaires et documentation en français ; noms de code en anglais.
+- Commentaires et noms de code en anglais ; documentation (`*.md`) et intitulés de tests en français. Le README existe dans les deux langues : `README.md` (anglais) et `README.fr.md` changent ensemble.
+- Interface bilingue. Le français s'écrit dans le code et sert de clé : `tr('Nouveau monde')`, `tr('Supprimer {name}', { name })`, `plural(n, '{n} case', '{n} cases')`. Tout texte affiché y passe, avec sa ligne dans `js/core/locales/en.js` (un test le vérifie). Une phrase entière par clé : pas de phrase assemblée par morceaux.
+- Vocabulaire anglais : party (groupe), GM (MJ), hex (case), fog (brume), token (pion), place (lieu), ping (signal).
 - Le MJ est tutoyé, le joueur vouvoyé.
 - Vocabulaire affiché : monde, campagne, groupe, brume, case, biome, lieu, personnage, room.
 - Espaces insécables dans les guillemets « ».
@@ -59,6 +61,7 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 - **Outil** : une entrée dans `app/tools.js`, citée dans `TOOLSETS` ; ses options dans `ui/toolbar.js`.
 - **Référence d'un pion à un autre** (`biome.z`, `poi.continent`, `poi.icon`) : la supprimer dans la même transaction que sa cible, et la vérifier dans `core/schema.js`.
 - **Réglage par groupe** : champ dans `core/campaign.js`, nettoyage dans `core/schema.js`, effet dans `core/projection.js`, test.
+- **Langue** : un catalogue dans `js/core/locales/`, son entrée dans `core/i18n.js`, son code dans `js/lang.js`, son drapeau dans `assets/flags/`, son message de secours dans `index.html` et `css/layout.css`.
 
 ## Pièges connus
 
@@ -70,6 +73,8 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 - La vue du MJ en « Vue du groupe » utilise la même scène que les joueurs : ne pas y ajouter d'information réservée.
 - **Le projet s'appelait Hexmonde.** Les identifiants internes gardent ce nom (`hexmonde/world`, bases IndexedDB, clés `hexmonde.*`, préfixe des rooms) : les renommer ferait perdre leurs mondes aux utilisateurs.
 - Version : `package.json` et `js/version.js` ensemble.
+- La langue est fixée avant le chargement des modules (`js/lang.js`) et ne change qu'en rechargeant : les constantes (`TERRAINS`, `TOOLS`…) sont traduites une seule fois. Dans Node, c'est le français.
+- Les noms saisis ne sont jamais traduits. Ceux des mondes d'exemple le sont à leur création, puis appartiennent au monde.
 
 ## Travailler avec le propriétaire du projet
 

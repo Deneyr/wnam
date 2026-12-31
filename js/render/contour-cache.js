@@ -1,11 +1,11 @@
 /**
- * Contours prêts à dessiner : simplifiés selon le zoom, puis découpés à la zone visible.
- * Le tracé d'un continent immense ne coûte donc que ce qui en apparaît à l'écran.
+ * Outlines ready to draw: simplified according to the zoom, then clipped to the visible area.
+ * Drawing a huge continent therefore costs only what shows on screen.
  */
 import { buildContours, simplifyLine } from '../core/contours.js';
 import { clipLoop, visitVisible } from '../core/clip.js';
 
-const PADDING = 0.35; // marge autour de l'écran, pour réutiliser les tracés pendant un déplacement
+const PADDING = 0.35; // margin around the screen, to reuse the paths while panning
 
 export class ContourCache {
   #scene = null; #version = -1; #raw = null; #tiers = new Map(); #soft = new Map(); #window = null;
@@ -16,12 +16,12 @@ export class ContourCache {
       this.#tiers.clear(); this.#soft.clear(); this.#window = null;
       this.#scene = scene; this.#version = scene.version;
     }
-    // Tolérance de 1 à 2 px, arrondie à une puissance de 2 pour réutiliser les tracés.
+    // Tolerance of 1 to 2 px, rounded to a power of 2 so the paths can be reused.
     const tier = camera.s > 4 ? -Infinity : Math.floor(Math.log2(2.1 / camera.s));
     if (!this.#tiers.has(tier)) {
       const tolerance = tier === -Infinity ? 0 : 2 ** tier;
       const simplify = (lines) => lines.map((l) => simplifyLine(l, tolerance)).filter(Boolean);
-      // Les halos de côte sont larges et flous : un tracé grossier (3 à 6 px) y suffit et coûte bien moins.
+      // The coastal halos are wide and blurry: a coarse path (3 to 6 px) is enough and costs far less.
       this.#tiers.set(tier, { land: simplify(this.#raw.land), coast: simplify(this.#raw.coast), known: simplify(this.#raw.known), borders: simplify(this.#raw.borders) });
     }
     const softTier = Math.floor(Math.log2(6 / camera.s));

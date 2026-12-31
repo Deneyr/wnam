@@ -1,4 +1,4 @@
-/** Application d'un joueur : la vue du groupe, ses annotations et les signaux. */
+/** A player's application: the party's view, its annotations and the pings. */
 import { BaseApp } from './base-app.js';
 import { GuestSession } from '../net/guest-session.js';
 import { getTransport } from '../net/transports.js';

@@ -1,13 +1,13 @@
 /**
- * Géométrie des hexagones (côté plat en haut), en coordonnées axiales (q, r).
- * Unité « monde » : le rayon d'une case vaut 1. Axe y vers le bas.
+ * Hexagon geometry (flat top), in axial coordinates (q, r).
+ * "World" unit: a cell's radius is 1. The y axis points down.
  */
 export const SQRT3 = Math.sqrt(3);
 
-/** Voisins. DIRS[i] est la case située derrière l'arête i (du coin i au coin i + 1). */
+/** Neighbours. DIRS[i] is the cell behind edge i (from corner i to corner i + 1). */
 export const DIRS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
 
-/** Coins en coordonnées entières (x = X / 2, y = Y * √3 / 2) : comparables sans erreur d'arrondi. */
+/** Corners in integer coordinates (x = X / 2, y = Y * √3 / 2): comparable without rounding errors. */
 export const CORNERS_INT = [[2, 0], [1, 1], [-1, 1], [-2, 0], [-1, -1], [1, -1]];
 export const CORNERS = CORNERS_INT.map(([x, y]) => [x / 2, (y * SQRT3) / 2]);
 
@@ -24,10 +24,10 @@ export function worldToHex(x, y) {
   const dq = Math.abs(q - fq), dr = Math.abs(r - fr), ds = Math.abs(s - fs);
   if (dq > dr && dq > ds) q = -r - s;
   else if (dr > ds) r = -q - s;
-  return [q + 0, r + 0]; // + 0 : évite -0
+  return [q + 0, r + 0]; // + 0: avoids -0
 }
 
-/** Toutes les cases à distance ≤ radius. */
+/** Every cell at distance ≤ radius. */
 export function hexDisk(q, r, radius) {
   const out = [];
   for (let dq = -radius; dq <= radius; dq++) {
@@ -38,7 +38,7 @@ export function hexDisk(q, r, radius) {
   return out;
 }
 
-/** Cases traversées par un segment : évite les trous quand on peint vite. */
+/** Cells crossed by a segment: avoids gaps when painting fast. */
 export function hexLine(q0, r0, q1, r1) {
   const n = hexDistance(q1 - q0, r1 - r0);
   if (n === 0) return [[q0, r0]];

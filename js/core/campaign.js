@@ -1,12 +1,12 @@
 /**
- * Fichier « campagne » : brouillard de guerre et annotations d'UN groupe.
- * Il référence un monde par worldId et n'en recopie rien.
- *   fog         { "a,b": 37 chiffres } — 0 inconnue, 1 aperçue (terrain seul), 2 explorée
- *   revealed    { poiId: true | false } — true : montré même dans la brume ; false : caché même en vue ; absent : automatique
- *   atlas       true si le groupe possède la carte des continents (contours et noms)
- *   known       { poiId: 0 | 1 | 2 } — ce que le groupe sait d'un pion : rien (« ? »), son type, tout
- *   moved       { poiId: { q, r } } — position d'un personnage pour ce groupe ; sans entrée, celle du monde
- *   annotations { id: annotation } — partagées avec le groupe, sauf si gmOnly
+ * "Campaign" file: fog of war and annotations of ONE party.
+ * It refers to a world by worldId and copies nothing from it.
+ *   fog         { "a,b": 37 digits } — 0 unknown, 1 glimpsed (terrain only), 2 explored
+ *   revealed    { poiId: true | false } — true: shown even in the fog; false: hidden even in sight; absent: automatic
+ *   atlas       true if the party owns the continent map (outlines and names)
+ *   known       { poiId: 0 | 1 | 2 } — what the party knows about a token: nothing ("?"), its type, everything
+ *   moved       { poiId: { q, r } } — a character's position for this party; without an entry, the world's
+ *   annotations { id: annotation } — shared with the party, unless gmOnly
  */
 import { CHUNK_CELLS, chunkKey, cellToChunk } from './chunks.js';
 import { hexDisk, hexDistance } from './hex.js';
@@ -32,7 +32,7 @@ export function fogAt(campaign, q, r) {
 
 export const setFog = (campaign, cells, state) => setFogAreas(campaign, [[cells, state]]);
 
-/** Plusieurs zones en une seule modification : [[cases, état], …]. En cas de recouvrement, la dernière l'emporte. */
+/** Several areas in a single edit: [[cells, state], …]. Where they overlap, the last one wins. */
 export function setFogAreas(campaign, areas) {
   const touched = new Map();
   for (const [cells, state] of areas) for (const [q, r] of cells) {
@@ -47,7 +47,7 @@ export function setFogAreas(campaign, areas) {
   });
 }
 
-/** Les deux portées d'un pion du groupe, sans recouvrement : { explore, glimpse }, glimpse étant la couronne où il ne distingue que le terrain. */
+/** The two ranges of a party token, without overlap: { explore, glimpse }, glimpse being the ring where only the terrain is made out. */
 export function pawnReach({ q, r, sight, glimpse = 0 }) {
   return {
     explore: hexDisk(q, r, sight),
@@ -55,7 +55,7 @@ export function pawnReach({ q, r, sight, glimpse = 0 }) {
   };
 }
 
-/** Ce qu'un pion ferait découvrir là où il est : { explore, glimpse }. Ne propose jamais de cacher ce qui est connu. */
+/** What a token would reveal where it stands: { explore, glimpse }. Never offers to hide what is known. */
 export function cellsToReveal(campaign, pawn) {
   if (!pawn?.sight) return { explore: [], glimpse: [] };
   const { explore, glimpse } = pawnReach(pawn);
@@ -65,21 +65,21 @@ export function cellsToReveal(campaign, pawn) {
   };
 }
 
-/** La case est-elle à portée d'exploration du pion du groupe ? Sans pion sur la carte, il n'y a pas de portée : toujours oui. */
+/** Is the cell within exploration range of the party token? With no token on the map there is no range: always yes. */
 export function inSight(campaign, q, r) {
   const pawns = Object.values(campaign.annotations).filter((a) => a.sight);
   return !pawns.length || pawns.some((p) => hexDistance(q - p.q, r - p.r) <= p.sight);
 }
 
-/** Le lieu ou personnage là où ce groupe le trouve. */
+/** The place or character where this party finds it. */
 export function placePoi(poi, campaign) {
   const at = campaign.moved[poi.id];
   return at && poiType(poi.type).mobile ? { ...poi, q: at.q, r: at.r } : poi;
 }
-/** at = undefined : retour à la position du monde */
+/** at = undefined: back to the position in the world */
 export const setMoved = (poiId, at) => [{ path: ['moved', poiId], value: at }];
 
-/** Une fois donné, le savoir reste acquis : un pion retrouvé plus tard est reconnu. */
+/** Once given, knowledge is kept: a token met again later is recognised. */
 export function knownLevel(poi, campaign) {
   if (poiType(poi.type).label) return KNOWN.ALL;
   return campaign.known[poi.id] ?? (poi.obvious ? KNOWN.ALL : KNOWN.NOTHING);
@@ -87,5 +87,5 @@ export function knownLevel(poi, campaign) {
 export const setKnown = (poiId, level) => [{ path: ['known', poiId], value: level }];
 
 export const setAtlas = (on) => [{ path: ['atlas'], value: on }];
-/** state : true (montré), false (caché) ou undefined (automatique) */
+/** state: true (shown), false (hidden) or undefined (automatic) */
 export const setRevealed = (poiId, state) => [{ path: ['revealed', poiId], value: state }];

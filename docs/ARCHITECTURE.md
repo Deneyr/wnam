@@ -58,6 +58,9 @@ Les frontières sont tracées par territoire, car trois peuvent se rejoindre en 
 ### Icônes importées
 Le fichier du MJ n'est jamais gardé : il est redessiné en une image de 96 × 96 (`storage/icon-file.js`). Un SVG ne peut donc rien exécuter, et le monde reste léger. Un portrait en dit autant qu'un nom : il n'est envoyé qu'au dernier degré d'identification.
 
+### Langues
+Le français est écrit dans le code et sert de clé ; `tr()` et `plural()` (`core/i18n.js`) cherchent l'anglais dans `core/locales/en.js`. Le code reste lisible et un oubli s'affiche en français, jamais vide. `js/lang.js`, chargé avant tout, choisit la langue : celle enregistrée, sinon celle du navigateur, sinon l'anglais. En changer recharge la page, donc aucun écran n'a à se redessiner. Rien de traduit ne passe par une room : chaque navigateur affiche les types et les messages dans sa langue.
+
 ### Carte des continents
 `core/atlas.js` calcule une silhouette grossière sans terrain. Les petits lacs et les îlots en sont absents, pour ne pas trahir une île secrète. Sur un grand monde, le calcul est espacé pendant que le MJ peint.
 

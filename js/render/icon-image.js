@@ -1,9 +1,9 @@
 import { isIconSrc } from '../core/custom-icons.js';
 
 const cache = new Map();
-/** Image d'une icône importée, ou null tant qu'elle n'est pas décodée ; onReady est alors appelé une fois prête. */
+/** Image of an imported icon, or null until it is decoded; onReady is then called once it is ready. */
 export function iconImage(src, onReady) {
-  if (!isIconSrc(src)) return null; // chez un joueur, la source vient du réseau
+  if (!isIconSrc(src)) return null; // on a player's side, the source comes from the network
   let image = cache.get(src);
   if (!image) {
     image = new Image();

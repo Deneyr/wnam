@@ -8,7 +8,7 @@ import { FOG, setFog } from '../js/core/campaign.js';
 import { projectForPlayers } from '../js/core/projection.js';
 import { hexDisk } from '../js/core/hex.js';
 
-/** Transport en mémoire qui respecte le contrat de js/net/transports.js. */
+/** In-memory transport that honours the contract of js/net/transports.js. */
 function memoryTransport() {
   const rooms = new Map();
   const log = [];
@@ -117,7 +117,7 @@ test('modification refusée : le joueur retrouve la version du MJ', async () => 
   const r = await room();
   const a = await r.join('Ana');
   const pawn = Object.values(r.store.doc.annotations).find((x) => x.sight);
-  // Le pion du groupe : ni supprimé, ni changé en simple note.
+  // The party token: neither deleted, nor turned into a plain note.
   a.removeAnnotation(pawn.id);
   assert.equal(a.view.annotations[pawn.id], undefined);
   await wait();
@@ -125,7 +125,7 @@ test('modification refusée : le joueur retrouve la version du MJ', async () => 
   a.putAnnotation({ ...pawn, sight: 9 });
   await wait();
   assert.deepEqual(a.view, r.getView());
-  // Campagne pleine : la note de trop disparaît aussi chez son auteur.
+  // Full campaign: the note in excess disappears from its author's side too.
   const full = Array.from({ length: 1000 }, (_, i) => ({ id: `plein${i}`, q: i, r: 0, kind: 'note', text: '', color: '#2276b8', author: 'MJ' }));
   r.store.transact('plein', full.map((ann) => ({ path: ['annotations', ann.id], value: ann })));
   await wait();
@@ -158,7 +158,7 @@ test('rafale : ce qui a été écarté est corrigé une fois le calme revenu', a
   for (let i = 0; i < 80; i++) a.ping(1, 1);
   a.putAnnotation({ id: 'note44', q: 0, r: 0, kind: 'note', text: '', color: '#2276b8' });
   await wait();
-  assert.equal(r.store.doc.annotations.note44, undefined); // perdue : le MJ ne l'a même pas lue
+  assert.equal(r.store.doc.annotations.note44, undefined); // lost: the GM has not even read it
   assert.ok(a.view.annotations.note44);
   await wait(1100);
   assert.deepEqual(a.view, r.getView());

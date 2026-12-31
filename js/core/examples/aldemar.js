@@ -1,6 +1,6 @@
 /**
- * Exemple 1 : Aldémar, un continent naturel.
- * Biomes emboîtés, côtes retouchées case par case, chaîne de montagnes, fleuves, lac et climat cohérent.
+ * Example 1: Aldémar, a natural continent.
+ * Interlocking biomes, coasts retouched cell by cell, a mountain range, rivers, a lake and a consistent climate.
  */
 import { CHUNK_CELLS, chunkCell, chunkCenter, chunkKey } from '../chunks.js';
 import { biomeCells, biomeKey, findBiome, findSpot } from '../biomes.js';
@@ -8,14 +8,15 @@ import { createCampaign } from '../campaign.js';
 import { hexDisk, hexLine, hexToWorld, worldToHex } from '../hex.js';
 import { NO_TOUCH, createWorld, placeBiome } from '../world.js';
 import { addPoi, annotate, explore, fbm, hash, isLand, know, landNear, paint, run } from './tools.js';
+import { tr } from '../i18n.js';
 
-/** Masses de terre : [x, y, rayon, force]. Une force négative creuse un golfe. */
+/** Land masses: [x, y, radius, strength]. A negative strength carves a gulf. */
 const MASSES = [
   [-8, -14, 58, 1], [58, -34, 42, 0.9], [-62, 12, 40, 0.9], [42, 34, 40, 0.95], [92, -8, 26, 0.7], [-34, 52, 26, 0.75],
   [2, 48, 24, -0.75], [-26, -66, 20, -0.5], [100, 40, 16, -0.4],
   [-112, -48, 22, 0.95], [-96, -66, 14, 0.7], [112, 78, 24, 0.95], [88, 92, 14, 0.7], [-84, 92, 15, 0.9], [138, 40, 9, 0.85], [10, 88, 10, 0.85],
 ];
-/** Ligne de crête de l'Échine. */
+/** Ridge line of the Spine. */
 const RIDGE = [[-52, -30], [-30, -22], [-8, -26], [16, -16], [38, -22], [60, -14], [80, -24]];
 const RIVERS = [
   [[-18, -20], [-24, -4], [-20, 10], [-30, 22], [-24, 34], [-14, 46]],
@@ -24,10 +25,10 @@ const RIVERS = [
 ];
 const LAKE = [24, 4, 3.4];
 
-/** Archipels, au large. */
+/** Archipelagos, offshore. */
 const ISLES = [[-70, 62], [-77, 70], [-66, 74], [128, 8], [136, 16], [-48, -72]];
 
-/** Noms de biomes, posés près d'un point. */
+/** Biome names, placed near a point. */
 const REGIONS = [
   [-66, 8, 'Marches de l’Ouest'], [-6, -46, 'Lande des Géants'], [-30, 14, 'Val-Clair'], [40, 30, 'Pays de Sel'], [62, -14, 'La Gueule'],
   [58, -52, 'Bois-Givré'], [-38, 50, 'Les Roselières'], [90, -2, 'Côte des Brisants'], [2, 14, 'Grand-Plaine'], [112, 78, 'Île-aux-Corbeaux'],
@@ -53,7 +54,7 @@ const toRidge = (x, y) => Math.min(...RIDGE.slice(1).map(([x1, y1], i) => {
   return Math.hypot(x - x0 - u * (x1 - x0), y - y0 - u * (y1 - y0));
 }));
 
-/** Positif : terre. Autour de zéro : le littoral. */
+/** Positive: land. Around zero: the shoreline. */
 function height(x, y) {
   const wx = x + (fbm(x / 26, y / 26, 5) - 0.5) * 26, wy = y + (fbm(x / 26, y / 26, 9) - 0.5) * 26;
   let h = -0.42;
@@ -66,7 +67,7 @@ function climate(x, y, a, b) {
   const cold = -y / 70 + (fbm(x / 40, y / 40, 40) - 0.5) * 0.7;
   const wet = fbm(x / 34, y / 34, 51) + (x < 10 ? 0.08 : -0.1);
   if (Math.hypot(x - 63, y + 14) < 11) return 'v';
-  if (toRidge(x, y) < 2.6 && hash(a, b, 13) > 0.35) return 'x'; // le cœur de l'Échine ne se franchit que par ses cols
+  if (toRidge(x, y) < 2.6 && hash(a, b, 13) > 0.35) return 'x'; // the heart of the Spine can only be crossed through its passes
   if (ridge < 6.5) return cold > 0.42 ? 'n' : 't';
   if (cold > 0.66) return 'n';
   if (ridge < 13) return hash(a, b, 7) > 0.5 ? 'c' : 'f';
@@ -78,7 +79,7 @@ function climate(x, y, a, b) {
 }
 
 export function createAldemar() {
-  const world = createWorld('Aldémar');
+  const world = createWorld(tr('Aldémar'));
   for (const [a, b] of hexDisk(0, 0, 17)) {
     const [x, y] = hexToWorld(...chunkCenter(a, b));
     const t = climate(x, y, a, b);
@@ -99,7 +100,7 @@ export function createAldemar() {
     return Math.hypot(x - LAKE[0], (y - LAKE[1]) * 1.2) < LAKE[2] * (0.75 + fbm(x / 3, y / 3, 60) * 0.7);
   }), 'l');
 
-  for (const [x, y, n] of REGIONS) { const found = findBiome(world.biomes, ...landNear(world, x, y)); if (found) found.biome.n = n; }
+  for (const [x, y, n] of REGIONS) { const found = findBiome(world.biomes, ...landNear(world, x, y)); if (found) found.biome.n = tr(n); }
   for (const [x, y, type, name, desc = ''] of PLACES) addPoi(world, landNear(world, x, y), type, name, { desc, ...(type === 'capital' && { obvious: true }) });
   for (const [x, y, type, name, desc = '', secret = false] of PEOPLE) {
     addPoi(world, landNear(world, x, y), type, name, { desc, secret, ...(secret && { note: 'Secret : le groupe ne le voit que si tu le montres.' }) });
@@ -112,7 +113,7 @@ export function createAldemar() {
   const continents = [label(6, -2, 'continent', 'Aldémar'), label(-112, -56, 'continent', 'Norrhal'), label(108, 84, 'continent', 'Ysmère')];
   const countries = [label(-56, 4, 'country', 'Royaume de Vael'), label(50, -44, 'country', 'Marches d’Orm'), label(46, 36, 'country', 'Ligue du Sel')];
   for (const { poi } of countries) poi.continent = continents[0].poi.id;
-  // Chaque biome va au pays le plus proche ; au-delà, les terres libres ne relèvent que du continent.
+  // Each biome goes to the nearest country; beyond that, the free lands answer only to the continent.
   for (const [key, biome] of Object.entries(world.biomes)) {
     const [x, y] = hexToWorld(...key.split(',').map(Number));
     const nearest = (list) => list.map((l) => ({ ...l, d: Math.hypot(l.x - x, l.y - y) + (fbm(x / 16, y / 16, 80) - 0.5) * 14 })).sort((p, q) => p.d - q.d)[0];
@@ -123,19 +124,19 @@ export function createAldemar() {
   annotate(world, landNear(world, -26, 0), 'note', 'Embuscade prévue ici', '#7c4bb0', { author: 'MJ' });
 
   const at = (x, y) => landNear(world, x, y);
-  const first = createCampaign(world, 'Les Corbeaux gris');
+  const first = createCampaign(world, tr('Les Corbeaux gris'));
   explore(first, [at(-44, 18), at(-39, 14), at(-35, 9), at(-32, 6), at(-28, 12), at(-23, 17), at(-19, 23)], 2);
   know(world, first, { Ormeval: 2, Clairgué: 2, 'Maëlle la passeuse': 1 });
   annotate(first, at(-29, 7), 'token', 'Corbeaux', '#d8432f', { sight: 3 });
   annotate(first, at(-38, 18), 'note', 'L’aubergiste ment sur la mine', '#2276b8');
-  const second = createCampaign(world, 'La Compagnie du sel');
+  const second = createCampaign(world, tr('La Compagnie du sel'));
   explore(second, [at(44, 48), at(44, 42), at(42, 36), at(46, 30)], 2);
   know(world, second, { Saltemarche: 2 });
   annotate(second, at(45, 31), 'token', 'Compagnie', '#2f8f5b', { sight: 2, glimpse: 2 });
   return { world, campaigns: [first, second] };
 }
 
-/** Transforme quelques points en cours d'eau sinueux, case par case. */
+/** Turns a few points into a winding river, cell by cell. */
 function meander(points) {
   const cells = [];
   for (let i = 1; i < points.length; i++) {

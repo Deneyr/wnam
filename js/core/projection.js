@@ -1,14 +1,14 @@
 /**
- * Frontière de confidentialité : calcule ce que le groupe a le droit de savoir.
- * C'est le SEUL objet envoyé aux joueurs. Tout ce qui n'y figure pas reste chez le MJ.
+ * Confidentiality boundary: computes what the party is allowed to know.
+ * This is the ONLY object sent to the players. Anything not in it stays with the GM.
  *
- * chunks : par tuile, { s: 37 caractères, o?: 37 chiffres en base 36, a?: alias } ;
- *          s : '.' inconnue, minuscule = terrain seul, MAJUSCULE = explorée ; o[i] = rang de l'alias du biome dans a, plus un.
- * biomes : { alias: { n?, z? } }, nom et territoire connus. L'alias relie les cases connues d'un même biome, pour tracer sa limite,
- *          sans dire où est son centre ni combien de cases restent cachées.
- *          z : le plus petit territoire dont le groupe connaît le nom. Un pays inconnu n'est ni nommé ni signalé.
- * icons  : { id: image } des seuls pions entièrement identifiés.
- * meta.lands : le MJ se sert des territoires dans ce monde ; ne dit ni lesquels, ni où.
+ * chunks: per tile, { s: 37 characters, o?: 37 base-36 digits, a?: aliases };
+ *         s: '.' unknown, lower case = terrain only, UPPER CASE = explored; o[i] = rank of the biome's alias in a, plus one.
+ * biomes: { alias: { n?, z? } }, known name and territory. The alias links the known cells of one biome, to draw its outline,
+ *         without telling where its centre is or how many cells remain hidden.
+ *         z: the smallest territory whose name the party knows. An unknown country is neither named nor hinted at.
+ * icons:  { id: image } of the fully identified tokens only.
+ * meta.lands: the GM uses territories in this world; says neither which ones nor where.
  */
 import { buildAtlas } from './atlas.js';
 import { CHUNK_CELLS, cellToChunk, chunkKey, parseKey } from './chunks.js';
@@ -20,7 +20,7 @@ import { territoryChain } from './territories.js';
 export const emptyView = () => ({ meta: { name: '' }, atlas: {}, chunks: {}, biomes: {}, pois: {}, icons: {}, annotations: {} });
 const COLLECTIONS = ['atlas', 'chunks', 'biomes', 'pois', 'icons', 'annotations'];
 
-/** @param atlas silhouette déjà calculée, pour ne pas la refaire à chaque changement */
+/** @param atlas outline already computed, so as not to rebuild it on every change */
 export function projectForPlayers(world, campaign, atlas = null) {
   const view = emptyView();
   view.meta.name = campaign.name;
@@ -69,7 +69,7 @@ export function projectForPlayers(world, campaign, atlas = null) {
   return view;
 }
 
-/** Nom d'emprunt d'un biome, stable mais impossible à remonter : world.id n'est jamais envoyé. */
+/** Assumed name of a biome, stable but impossible to trace back: world.id is never sent. */
 function aliasOf(worldId, key) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
   for (const ch of `${worldId}|${key}`) {
@@ -81,33 +81,33 @@ function aliasOf(worldId, key) {
   return `b${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
 }
 
-/** Ce que le groupe sait d'un pion qu'il voit. Ni `note`, ni `secret`, ni rien qui trahisse un « ? » : un portrait en dit autant qu'un nom. */
+/** What the party knows about a token it sees. No `note`, no `secret`, nothing that would betray a "?": a portrait says as much as a name. */
 function describe({ id, q, r, type, name, desc, rank, icon }, level) {
   const seen = { id, q, r, type: level === KNOWN.NOTHING ? unknownType(type) : type, name: '', desc: '', ...(rank && { rank }) };
   return level === KNOWN.ALL ? { ...seen, name, desc, ...(icon && { icon }) } : seen;
 }
 
-/** Campagne d'avant les « ? » : ce que le groupe avait découvert reste identifié. Modifie la campagne. */
+/** A campaign from before the "?" tokens: what the party had discovered stays identified. Modifies the campaign. */
 export function keepKnowledge(world, campaign) {
   for (const poi of Object.values(world.pois)) {
-    if (isPoiVisible(poi, { ...campaign, annotations: {} })) campaign.known[poi.id] ??= KNOWN.ALL; // sans pion : hors de portée compris
+    if (isPoiVisible(poi, { ...campaign, annotations: {} })) campaign.known[poi.id] ??= KNOWN.ALL; // no token: out-of-range ones included
   }
   delete campaign.legacy;
 }
 
 export function isPoiVisible(poi, campaign) {
-  const choice = campaign.revealed[poi.id]; // la décision du MJ pour ce groupe l'emporte sur tout
+  const choice = campaign.revealed[poi.id]; // the GM's decision for this party overrides everything
   if (choice !== undefined) return choice;
   if (poi.secret) return false;
-  if (poiType(poi.type).atlas) return campaign.atlas; // sans la carte, explorer ne suffit pas à connaître le nom du continent
+  if (poiType(poi.type).atlas) return campaign.atlas; // without the map, exploring is not enough to learn the continent's name
   const { q, r } = placePoi(poi, campaign);
   const { a, b, i } = cellToChunk(q, r);
   if (Number(campaign.fog[chunkKey(a, b)]?.[i] ?? 0) !== FOG.EXPLORED) return false;
-  // Un lieu découvert reste connu ; un personnage ne se voit que tant que le groupe l'a sous les yeux.
+  // A discovered place stays known; a character is only visible while the party has it in sight.
   return !poiType(poi.type).mobile || inSight(campaign, q, r);
 }
 
-/** Différence minimale entre deux vues, ou null si rien n'a changé. */
+/** Minimal difference between two views, or null if nothing changed. */
 export function diffViews(before, after) {
   const patch = { set: {}, del: {} };
   let changed = false;
@@ -125,7 +125,7 @@ export function diffViews(before, after) {
   return changed ? patch : null;
 }
 
-/** Applique un patch. Une collection modifiée est remplacée par une copie. Renvoie les clés des tuiles à redessiner. */
+/** Applies a patch. A modified collection is replaced by a copy. Returns the keys of the tiles to redraw. */
 export function applyViewPatch(view, patch) {
   for (const name of COLLECTIONS) {
     if (!patch.set?.[name] && !patch.del?.[name]) continue;
@@ -134,7 +134,7 @@ export function applyViewPatch(view, patch) {
   }
   if (patch.meta) view.meta = patch.meta;
   const keys = new Set([...Object.keys(patch.set?.chunks ?? {}), ...(patch.del?.chunks ?? [])]);
-  // Un biome qui change de territoire déplace une frontière sans toucher à ses cases.
+  // A biome that changes territory moves a border without touching its cells.
   const biomes = new Set([...Object.keys(patch.set?.biomes ?? {}), ...(patch.del?.biomes ?? [])]);
   if (biomes.size) for (const [key, { a }] of Object.entries(view.chunks)) if (a?.some((alias) => biomes.has(alias))) keys.add(key);
   return [...keys];

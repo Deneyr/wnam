@@ -1,10 +1,11 @@
 /**
- * Room côté MJ. Fait autorité : filtre ce qui part, contrôle tout ce qui arrive.
- * Sans DOM ni accès au stockage, pour pouvoir tourner un jour sur un serveur.
+ * GM side of a room. Has authority: filters what goes out, checks everything that comes in.
+ * No DOM and no storage access, so that it could one day run on a server.
  */
 import { ANNOTATION_COLORS, cleanText, isCoord, isId, sanitizeAnnotation } from '../core/annotations.js';
 import { diffViews, emptyView } from '../core/projection.js';
 import { HEARTBEAT_MS, MAX_MESSAGE, PROTOCOL_VERSION, SILENCE_MS, decode } from './protocol.js';
+import { tr } from '../core/i18n.js';
 
 const MAX_PEERS = 24;
 const MAX_ANNOTATIONS = 1000;
@@ -15,8 +16,8 @@ export class HostSession {
   #peers = new Map(); #sent = emptyView(); #wire = null; #flush = 0; #beat = 0;
 
   /**
-   * @param deps.getView()             projection courante du groupe
-   * @param deps.getAnnotation(id)     annotation de campagne, y compris gmOnly
+   * @param deps.getView()             current projection for the party
+   * @param deps.getAnnotation(id)     campaign annotation, gmOnly ones included
    * @param deps.countAnnotations()
    * @param deps.putAnnotation(ann, author) / deps.removeAnnotation(id)
    * @param deps.onPeers(list) · deps.onPing(ping) · deps.onStatus(status, err)
@@ -43,12 +44,12 @@ export class HostSession {
     this.deps.onStatus('closed');
   }
 
-  /** À appeler après toute modification du monde ou de la campagne : regroupe et n'envoie que l'écart. */
+  /** Call after any change to the world or the campaign: batches and sends only the difference. */
   sync() {
     this.#flush ||= setTimeout(() => { this.#flush = 0; this.#publish(); }, 50);
   }
 
-  /** Envoie l'écart à tous, sauf à `except`, puis détrompe les joueurs dont une annotation n'a pas été retenue telle quelle. */
+  /** Sends the difference to everyone but `except`, then corrects the players whose annotation was not kept as is. */
   #publish(except = null) {
     const view = structuredClone(this.deps.getView());
     const patch = diffViews(this.#sent, view);
@@ -60,7 +61,7 @@ export class HostSession {
       if (text) this.#wire?.send(peer.id, text);
       const fix = { set: {}, del: {} };
       for (const id of peer.touched) {
-        if (sent.has(id)) continue; // l'écart vient de lui donner la bonne version
+        if (sent.has(id)) continue; // the difference has just given them the right version
         if (Object.hasOwn(view.annotations, id)) (fix.set.annotations ??= {})[id] = view.annotations[id];
         else (fix.del.annotations ??= []).push(id);
       }
@@ -85,7 +86,7 @@ export class HostSession {
     if (!msg) return;
     peer.seen = Date.now();
     if (msg.t === 'hello') return this.#welcome(peer, msg);
-    if (!peer.name) return; // rien n'est accepté avant la présentation
+    if (!peer.name) return; // nothing is accepted before the introduction
     if (msg.t === 'ann:put') { this.#touch(peer, msg.ann?.id); this.#putAnnotation(peer, msg.ann); }
     else if (msg.t === 'ann:del' && isId(msg.id)) {
       this.#touch(peer, msg.id);
@@ -98,24 +99,24 @@ export class HostSession {
     const refuse = (reason) => { this.#send(peer.id, { t: 'refused', reason }); this.#wire.kick(peer.id); this.#peers.delete(peer.id); };
     if (msg.v !== PROTOCOL_VERSION) return refuse('version');
     if (this.peers.length >= MAX_PEERS) return refuse('full');
-    peer.name = cleanText(msg.name, 30).trim() || 'Joueur';
+    peer.name = cleanText(msg.name, 30).trim() || tr('Joueur');
     peer.color = ANNOTATION_COLORS[this.peers.length % ANNOTATION_COLORS.length];
-    // Les envois en attente partent d'abord, pour que chacun reparte de la même base.
+    // Pending messages go out first, so that everyone starts again from the same base.
     this.#sendAll(peer);
     this.#announce();
   }
 
-  /** Toute la vue à un joueur, à son arrivée ou pour repartir sur de bonnes bases. */
+  /** The whole view to one player, on arrival or to start again from a sound base. */
   #sendAll(peer) {
     this.#publish(peer);
     peer.touched.clear();
     this.#send(peer.id, { t: 'welcome', v: PROTOCOL_VERSION, view: this.#sent, you: { name: peer.name, color: peer.color } });
   }
 
-  /** Le joueur affiche ses modifications sans attendre : son navigateur renverra donc toujours la version du MJ. */
+  /** The player shows their changes without waiting, so always send the GM's version back. */
   #touch(peer, id) { if (isId(id)) { peer.touched.add(id); this.sync(); } }
 
-  /** Messages écartés sans être lus : on ignore ce qui manque, donc on renvoie tout, une fois la rafale finie. */
+  /** Messages dropped unread: there is no telling what is missing, so send everything again, once the burst is over. */
   #resendLater(peer) {
     clearTimeout(peer.resend);
     peer.resend = setTimeout(() => { if (peer.name && this.#peers.get(peer.id) === peer) this.#sendAll(peer); }, CALM_MS);
@@ -127,7 +128,7 @@ export class HostSession {
     const current = this.deps.getAnnotation(ann.id);
     if (current?.gmOnly) return;
     if (!current && this.deps.countAnnotations() >= MAX_ANNOTATIONS) return;
-    // Les réglages du pion du groupe appartiennent au MJ : un joueur peut le déplacer, pas les changer.
+    // The party token's settings belong to the GM: a player may move it, not change them.
     delete ann.gmOnly; delete ann.sight; delete ann.glimpse; delete ann.autoReveal;
     if (current?.sight) {
       ann.kind = 'token'; ann.sight = current.sight;
@@ -138,7 +139,7 @@ export class HostSession {
     this.deps.putAnnotation(ann);
   }
 
-  /** Débit limité par joueur : un client emballé ne peut pas figer la partie. */
+  /** Rate limit per player: a runaway client cannot freeze the game. */
   #allow(peer) {
     const now = Date.now();
     peer.tokens = Math.min(RATE.burst, peer.tokens + ((now - peer.at) / 1000) * RATE.perSecond);

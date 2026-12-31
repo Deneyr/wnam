@@ -10,7 +10,7 @@ test('dossier et navigateur : la version la plus récente gagne', () => {
   assert.equal(reconcile(doc('a', 5), doc('a', 9), 9), 'same');
 });
 test('présent d’un seul côté : il est repris', () => {
-  assert.equal(reconcile(undefined, doc('b', 5), 5), 'pull'); // navigateur nettoyé
+  assert.equal(reconcile(undefined, doc('b', 5), 5), 'pull'); // browser wiped
   assert.equal(reconcile(doc('a', 5), undefined), 'push');
 });
 test('supprimé pendant que le dossier était déconnecté : archivé, sauf s’il a été modifié depuis', () => {

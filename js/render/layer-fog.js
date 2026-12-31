@@ -1,4 +1,4 @@
-/** Brume : une nappe de nuages percée là où le groupe est passé. */
+/** Fog: a sheet of clouds with holes where the party has been. */
 import { CHUNK_CELLS, OFFSETS } from '../core/chunks.js';
 import { CORNERS, hexToWorld } from '../core/hex.js';
 
@@ -7,14 +7,14 @@ const GLIMPSED_HOLE = 0.6;
 const REVEAL_MS = 750;
 export const FOG_CELL_SCALE = 12;
 const TILE = 256;
-const CLOUD_SIZE = 1.15; // agrandissement de la texture, de cette valeur à son double selon le zoom
-const CLOUD_SCALE = 22;  // zoom (px par case) où une nappe est seule visible
+const CLOUD_SIZE = 1.15; // enlargement of the texture, from this value to its double depending on the zoom
+const CLOUD_SCALE = 22;  // zoom (px per cell) at which a single sheet is visible
 
 export class FogLayer {
   #tile = makeMistTile();
   #moving = new Map();
 
-  /** Anime le passage d'un état à l'autre, en onde depuis le centre des cases touchées. */
+  /** Animates the change from one state to another, as a wave from the centre of the affected cells. */
   animate(changes, now) {
     if (!changes.length || changes.length > 1500) return;
     const cx = changes.reduce((n, c) => n + c.x, 0) / changes.length;
@@ -31,13 +31,13 @@ export class FogLayer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'copy';
     const [ox, oy] = camera.toScreen(0, 0);
-    // Les nuages sont fixés au monde et grandissent avec lui : à taille constante, ils glisseraient sur la carte à chaque zoom.
-    // Quand ils ont doublé, une nappe deux fois plus fine les a remplacés en fondu.
+    // The clouds are fixed to the world and grow with it: at a constant size, they would slide over the map on every zoom.
+    // By the time they have doubled, a sheet twice as fine has faded in to replace them.
     const level = Math.log2(camera.s / CLOUD_SCALE), step = Math.floor(level), blend = level - step;
     const sheet = (n) => {
       const pattern = ctx.createPattern(this.#tile, 'repeat');
       pattern.setTransform(new DOMMatrix().translate((ox + offset) * ratio, (oy + offset) * ratio).rotate(27)
-        .scale(CLOUD_SIZE * 2 ** (level - n)).translate(drift % TILE, (drift * 0.4) % TILE)); // la dérive aussi suit l'échelle
+        .scale(CLOUD_SIZE * 2 ** (level - n)).translate(drift % TILE, (drift * 0.4) % TILE)); // the drift follows the scale too
       ctx.fillStyle = pattern;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     };
@@ -87,7 +87,7 @@ export class FogLayer {
   }
 }
 
-/** Texture de brume répétable, calculée une fois. */
+/** Repeatable fog texture, computed once. */
 function makeMistTile(size = TILE) {
   const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
   const ctx = canvas.getContext('2d');

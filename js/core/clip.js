@@ -1,8 +1,8 @@
-/** Découpe des contours par un rectangle { x0, y0, x1, y1 }. */
+/** Clips outlines to a rectangle { x0, y0, x1, y1 }. */
 const outside = (l, b) => l.x1 < b.x0 || l.x0 > b.x1 || l.y1 < b.y0 || l.y0 > b.y1;
 const inside = (l, b) => l.x0 >= b.x0 && l.x1 <= b.x1 && l.y0 >= b.y0 && l.y1 <= b.y1;
 
-/** Polygone fermé ∩ rectangle (Sutherland-Hodgman). Renvoie une liste plate de coordonnées. */
+/** Closed polygon ∩ rectangle (Sutherland-Hodgman). Returns a flat list of coordinates. */
 export function clipLoop(loop, box) {
   if (outside(loop, box)) return [];
   if (inside(loop, box)) return loop.points;
@@ -22,7 +22,7 @@ export function clipLoop(loop, box) {
   return pts;
 }
 
-/** Parcourt les segments qui touchent le rectangle. emit(x, y, début) */
+/** Walks the segments that touch the rectangle. emit(x, y, start) */
 export function visitVisible(line, box, emit) {
   if (outside(line, box)) return;
   const p = line.points, n = p.length;

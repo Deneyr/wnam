@@ -1,4 +1,4 @@
-/** Vignette d'un monde : le zoom Biomes, dessiné une fois dans un petit canvas. */
+/** Thumbnail of a world: the Biomes zoom, drawn once into a small canvas. */
 import { Camera } from './camera.js';
 import { ContourCache } from './contour-cache.js';
 import { drawBiomes, drawCoast, drawLand } from './layer-map.js';
@@ -21,7 +21,7 @@ export function worldThumbnail(world, width, height) {
   const [ox, oy] = camera.toScreen(0, 0);
   ctx.setTransform(camera.s * ratio, 0, 0, camera.s * ratio, ox * ratio, oy * ratio);
   const contours = new ContourCache().get(scene, camera);
-  const s = camera.s * 2.2; // traits plus fins qu'en plein écran
+  const s = camera.s * 2.2; // thinner strokes than full screen
   drawBiomes(ctx, scene, visibleChunks(camera, scene, false, 6), contours, { s, alpha: 1 });
   drawLand(ctx, contours, { s });
   drawCoast(ctx, contours, { s, alpha: 1 });

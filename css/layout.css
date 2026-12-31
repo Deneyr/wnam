@@ -2,11 +2,11 @@ body { display: grid; grid-template: var(--bar) 1fr / var(--rail) 1fr; grid-temp
 .topbar { grid-area: bar; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--frame); color: var(--on-frame); z-index: 3; }
 .rail { grid-area: rail; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--frame); color: var(--on-frame); overflow-y: auto; z-index: 2; }
 .stage { grid-area: stage; position: relative; overflow: hidden; border-top-left-radius: 14px; background: var(--sea); }
-/* Le coin arrondi laisse voir le cadre. */
+/* The rounded corner lets the frame show through. */
 body::before { content: ""; grid-area: stage; width: 20px; height: 20px; background: var(--frame); }
 body > .stage { margin: 0; }
 
-/* Accueil : la carte occupe tout. */
+/* Welcome screen: the map takes up everything. */
 body:not([data-ready]) .topbar, body:not([data-ready]) .rail, body:not([data-ready]) .zoom, body:not([data-ready]) .place { visibility: hidden; }
 body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 
@@ -26,22 +26,22 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 .zoom .steps button[aria-pressed="true"]::after { scale: 1 1; }
 .zoom .count { min-width: 128px; padding: 0 10px; border-left: 1px solid var(--line); color: var(--ink-soft); font-size: 15px; font-variant-numeric: tabular-nums; }
 
-/* Où l'on se trouve, au zoom Cases. Sous les panneaux : sur un écran étroit, ils passent devant. */
+/* Where we are, at the Hexes zoom. Below the panels: on a narrow screen, they come in front. */
 .place { position: absolute; left: 50%; top: 14px; translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); min-height: 40px; padding: 4px 18px 4px 13px; border-radius: 99px; background: var(--paper); box-shadow: var(--shadow); color: var(--ink-soft); font: 500 19px/1.1 var(--title); white-space: nowrap; pointer-events: none; animation: rise .28s var(--ease); }
 .place strong, .place > span:not(.icon) { overflow: hidden; text-overflow: ellipsis; }
 .place strong { color: var(--ink); font-weight: 600; font-size: 21px; }
 .place .then { flex: none; }
 .place em { font: italic 500 17px/1.1 var(--body); }
 
-/* Bandeau : on retire d'abord les textes que les icônes remplacent, jamais les actions. */
-@media (max-width: 1600px) { .topbar .save span:last-child { display: none; } }
-@media (max-width: 1460px) {
+/* Top bar: first drop the texts that icons can replace, never the actions. */
+@media (max-width: 1650px) { .topbar .save span:last-child { display: none; } }
+@media (max-width: 1500px) {
   .topbar { gap: 8px; }
   .topbar .segmented .icon { display: none; }
   .topbar .brand strong { max-width: 130px; }
   .topbar .group select { max-width: 140px; }
 }
-@media (max-width: 1160px) {
+@media (max-width: 1190px) {
   .topbar .group { gap: 6px; }
   .topbar .brand strong, .topbar .brand .icon, .topbar .btn .icon { display: none; }
   .topbar .segmented.on-dark button { padding: 0 9px; }
@@ -49,7 +49,8 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
   .topbar .save { padding: 0 6px; }
   .topbar .btn { padding: 0 12px; }
 }
-@media (max-width: 920px) { .topbar .group select { max-width: 104px; } .topbar .icon-btn[aria-label^="Rétablir"] { display: none; } .topbar .segmented.on-dark button { padding: 0 7px; } .topbar { gap: 5px; padding: 0 8px; } }
+@media (max-width: 920px) { .topbar .group select { max-width: 104px; } .topbar .icon-btn[data-action="redo"] { display: none; } .topbar .segmented.on-dark button { padding: 0 7px; } .topbar { gap: 5px; padding: 0 8px; } }
+@media (max-width: 800px) { .topbar .group select { max-width: 76px; } }
 @media (max-width: 760px) {
   body { grid-template: auto 1fr auto / 1fr; grid-template-areas: "bar" "stage" "rail"; }
   .topbar { flex-wrap: wrap; min-height: var(--bar); padding: 6px 10px; gap: 8px; }
@@ -57,13 +58,15 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
   .stage { border-radius: 0; }
   body::before { display: none; }
   .panel, .inspector { top: auto; bottom: 70px; left: 8px; right: 8px; width: auto; max-height: 46%; }
-  .zoom .count, .zoom .icon-btn[aria-label*="oomer"] { display: none; }
+  .zoom .count, .zoom .icon-btn[data-action="zoom"] { display: none; }
   .topbar .peers { display: none; }
   .topbar .status { font-size: 0; }
 }
 
-/* Message de secours : n'apparaît que si le démarrage tarde, pour ne pas clignoter à chaque ouverture. */
+/* Fallback message: appears only if startup is slow, so as not to flash on every opening. */
 .boot { position: fixed; inset: 0; z-index: 5; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 24px; background: var(--frame); color: var(--on-frame); font-size: 18px; animation: boot 0s 2.5s both; }
+.boot > div { display: grid; justify-items: center; gap: 14px; }
+html[lang="fr"] .boot [lang="en"], html[lang="en"] .boot [lang="fr"] { display: none; }
 .boot h1 { font: 600 40px/1 var(--title); }
 .boot p { max-width: 60ch; }
 .boot code { padding: 2px 7px; border-radius: 5px; background: var(--frame-raised); }

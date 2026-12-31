@@ -1,12 +1,14 @@
 /**
- * Niveaux de détail, choisis d'après la taille d'une case à l'écran (en pixels).
- * Chaque niveau dessine un nombre d'objets borné par l'écran, jamais par la taille du monde.
- * Entre deux niveaux, les deux sont dessinés et fondus l'un dans l'autre.
+ * Levels of detail, chosen from the size of a cell on screen (in pixels).
+ * Each level draws a number of objects bounded by the screen, never by the size of the world.
+ * Between two levels, both are drawn and faded into one another.
  */
+import { tr } from '../core/i18n.js';
+
 export const LEVELS = [
-  { id: 'cells', name: 'Cases', scale: 26 },
-  { id: 'biomes', name: 'Biomes', scale: 6 },
-  { id: 'continents', name: 'Continents', scale: 1.5 },
+  { id: 'cells', name: tr('Cases'), scale: 26 },
+  { id: 'biomes', name: tr('Biomes'), scale: 6 },
+  { id: 'continents', name: tr('Continents'), scale: 1.5 },
 ];
 const CELL_BAND = [10.5, 13.5];
 const BIOME_BAND = [2.3, 3.2];

@@ -1,11 +1,12 @@
-/** Encart du zoom Cases : le continent et le pays au centre de l'écran, dont les grands noms ne sont pas écrits à cette échelle. */
+/** Banner of the Hexes zoom: the continent and country at the centre of the screen, whose large names are not written at this scale. */
 import { worldToHex } from '../core/hex.js';
 import { poiType } from '../core/poi-types.js';
 import { fill, h, icon } from './dom.js';
+import { tr } from '../core/i18n.js';
 
-const NOWHERE = { sea: 'En mer', unknown: 'Terre inconnue' };
+const NOWHERE = { sea: tr('En mer'), unknown: tr('Terre inconnue') };
 
-/** Renvoie la fonction à appeler à chaque image. */
+/** Returns the function to call on every frame. */
 export function mountPlaceBanner(renderer, root) {
   const { camera } = renderer;
   let shown = null;
