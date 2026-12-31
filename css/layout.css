@@ -25,6 +25,9 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 .zoom .steps button[aria-pressed="true"] { color: var(--ink); }
 .zoom .steps button[aria-pressed="true"]::after { scale: 1 1; }
 .zoom .count { min-width: 128px; padding: 0 10px; border-left: 1px solid var(--line); color: var(--ink-soft); font-size: 15px; font-variant-numeric: tabular-nums; }
+.zoom-setting { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; width: min(430px, calc(100vw - 24px)); display: grid; gap: 8px; padding: 14px 16px; background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow); animation: rise .28s var(--ease); }
+.zoom-setting footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.zoom [aria-expanded="true"] { background: var(--mist); }
 
 /* Where we are, at the Hexes zoom. Below the panels: on a narrow screen, they come in front. */
 .place { position: absolute; left: 50%; top: 14px; translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); min-height: 40px; padding: 4px 18px 4px 13px; border-radius: 99px; background: var(--paper); box-shadow: var(--shadow); color: var(--ink-soft); font: 500 19px/1.1 var(--title); white-space: nowrap; pointer-events: none; animation: rise .28s var(--ease); }

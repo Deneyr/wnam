@@ -4,6 +4,7 @@ import { itemPoint } from '../core/campaign.js';
 import { hexToWorld } from '../core/hex.js';
 import { poiRank, poiType } from '../core/poi-types.js';
 import { iconPath } from './icon-path.js';
+import { PARCHMENT_FONT } from './layer-parchment.js';
 
 const INK = '#14233a';
 const TITLE = '"Grenze Gotisch", serif';
@@ -15,10 +16,16 @@ const LABELS = {
   country: { levels: [1, 2], size: (s) => clamp(14 + s * 3.5, 17, 30), weight: 500, spacing: '0.5px', color: '#7a2a22' },
   region: { levels: [0, 1], size: (s) => clamp(10 + s * 3, 16, 26), weight: 500, spacing: '0px', color: '#2f4a5c' },
 };
+/** The same on the parchment map, written by hand. */
+const HAND = {
+  continent: { ...LABELS.continent, size: (s) => clamp(29 + s * 8, 34, 62), spacing: '1px', color: '#2c1a0d' },
+  country: { ...LABELS.country, size: (s) => clamp(18 + s * 4, 21, 36), weight: 600, color: '#8a2f1c' },
+  region: { ...LABELS.region, size: () => 22, color: '#4a2d15' },
+};
 
 /** focus: { id, names } — the selected name, and all the large names when the current tool asks for them. */
-export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging, focus = {}, imageOf = () => null }) {
-  const { s } = camera;
+export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging, parchment = false, focus = {}, imageOf = () => null }) {
+  const { s } = camera, styles = parchment ? HAND : LABELS, titleFont = parchment ? PARCHMENT_FONT : TITLE;
   const hits = [];
   const taken = [];
   const free = (box) => {
@@ -33,7 +40,11 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     if (!free([x - w / 2 - 3, y - size * 0.6, x + w / 2 + 3, y + size * 0.6]) && !force) return;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.strokeStyle = halo; ctx.lineWidth = Math.max(3, size * 0.13);
-    ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+    if (parchment) { // light left around the writing, without a hard rim
+      ctx.save(); ctx.globalAlpha *= 0.42; ctx.lineWidth = size * 0.2; ctx.strokeStyle = ctx.shadowColor = '#efdcae'; ctx.shadowBlur = size * 0.42;
+      ctx.strokeText(text, x, y); ctx.strokeText(text, x, y); ctx.restore();
+    } else ctx.strokeText(text, x, y);
+    ctx.fillStyle = color; ctx.fillText(text, x, y);
   };
 
   // Marks grouped by cell, to spread them out when there are several.
@@ -59,12 +70,12 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     if (level === 0 || ann.sight || (ann.kind === 'token' && level === 1) || (level === 1 && s > 5)) place(ann, 'annotation');
   }
 
-  regions.sort((a, b) => LABELS[b.type].size(s) - LABELS[a.type].size(s));
+  regions.sort((a, b) => styles[b.type].size(s) - styles[a.type].size(s));
   for (const poi of regions) {
     const drag = dragging?.id === poi.id ? dragging : null;
     const [x, y] = drag ? camera.toScreen(drag.x, drag.y) : camera.toScreen(...hexToWorld(poi.q, poi.r));
     if (!onScreen(x, y, 200)) continue;
-    const style = LABELS[poi.type];
+    const style = styles[poi.type];
     // While editing the world, every name stays visible so it can be moved, except at the Hexes zoom:
     // a country does not fit on screen there, the banner names it (ui/place-banner.js).
     const wanted = drag || (!scene.hasFog() && (level > 0 || focus.names || focus.id === poi.id));
@@ -76,7 +87,8 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     const size = level === 0 ? 20 : style.size(s);
     ctx.globalAlpha = poi.hidden ? 0.55 : 1;
     ctx.letterSpacing = style.spacing;
-    label(poi.name || poiType(poi.type).name, x, y, `${style.weight} $ ${TITLE}`, size, { force: true, color: style.color });
+    label(poi.name || poiType(poi.type).name, x, y, `${style.weight} $ ${titleFont}`, size, { force: true, color: style.color });
+    if (parchment && poi.type === 'continent') underline(ctx, x, y + size * 0.42, ctx.measureText(poi.name || poiType(poi.type).name).width / 2 + 4, style.color);
     hits.push({ x, y, r: Math.min(110, Math.max(size, ctx.measureText(poi.name).width / 2)), id: poi.id, kind: 'poi', item: poi });
     ctx.letterSpacing = '0px';
   }
@@ -95,7 +107,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     const r = m.item.sight ? clamp(s * 0.6, 15, 26) : clamp(s * (m.small ? 0.34 : 0.5), level === 0 ? 9 : 8, 22);
     if (level === 2 && m.kind === 'poi' && !m.item.rank && names.some((t) => m.x + r > t[0] && m.x - r < t[2] && m.y + r > t[1] && m.y - r < t[3])) continue;
     ctx.globalAlpha = m.item.hidden ? 0.72 : 1;
-    if (m.kind === 'poi') drawPoi(ctx, m, r, m.item.icon ? imageOf(m.item.icon) : null); else drawAnnotation(ctx, m, r);
+    if (m.kind === 'poi') (parchment ? drawCrest : drawPoi)(ctx, m, r, m.item.icon ? imageOf(m.item.icon) : null); else drawAnnotation(ctx, m, r);
     ctx.globalAlpha = 1;
     taken.push([m.x - r, m.y - r, m.x + r, m.y + r]);
     hits.push({ x: m.x, y: m.y, r: r + 3, id: m.item.id, kind: m.kind, item: m.item });
@@ -106,7 +118,8 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
   labels.sort((a, b) => Number(b.pawn) - Number(a.pawn));
   for (const l of labels) {
     ctx.globalAlpha = l.hidden ? 0.8 : 1;
-    label(l.text.replace(/\s+/g, ' '), l.x, l.y, l.pawn ? `800 $ ${BODY}` : l.kind === 'poi' ? `700 $ ${BODY}` : `italic 500 $ ${BODY}`, l.pawn ? 16 : 14, { force: l.pawn });
+    if (parchment) label(l.text.replace(/\s+/g, ' '), l.x, l.y + 9, `700 $ ${PARCHMENT_FONT}`, l.pawn ? 23 : 21, { force: l.pawn, color: '#2c1a0d' });
+    else label(l.text.replace(/\s+/g, ' '), l.x, l.y, l.pawn ? `800 $ ${BODY}` : l.kind === 'poi' ? `700 $ ${BODY}` : `italic 500 $ ${BODY}`, l.pawn ? 16 : 14, { force: l.pawn });
   }
   ctx.globalAlpha = 1;
 
@@ -172,10 +185,43 @@ function drawPoi(ctx, { item, x, y }, r, image) {
     ctx.save(); ctx.translate(x - 12 * k, y - 12 * k); ctx.scale(k, k);
     ctx.lineWidth = 2.3; ctx.lineCap = ctx.lineJoin = 'round'; ctx.stroke(iconPath(type.icon)); ctx.restore();
   }
+  drawBadges(ctx, { item, x, y }, r);
+}
+function drawBadges(ctx, { item, x, y }, r) {
   const badge = [x + r * 0.8, y - r * 0.8, Math.max(6.5, r * 0.5)];
   if (item.withheld) drawBadge(ctx, ...badge, 'eye-off', '#c8372d', '#fff');
   else if (item.known === 0) drawBadge(ctx, ...badge, 'question', '#ffb84d', INK);
   else if (item.known === 1) drawBadge(ctx, ...badge, 'question', '#fff', '#a56a00');
+}
+
+/** On the parchment map: a coat of arms. An imported image is inked onto the paper. */
+function drawCrest(ctx, { item, x, y }, radius, image) {
+  const r = radius * 1.25, ink = '#24140a';
+  const shield = (k) => {
+    ctx.beginPath(); ctx.moveTo(x - r * k, y - r * k); ctx.lineTo(x + r * k, y - r * k); ctx.lineTo(x + r * k, y + r * 0.2 * k);
+    ctx.quadraticCurveTo(x + r * 0.92 * k, y + r * 0.88 * k, x, y + r * 1.28 * k); ctx.quadraticCurveTo(x - r * 0.92 * k, y + r * 0.88 * k, x - r * k, y + r * 0.2 * k); ctx.closePath();
+  };
+  ctx.save(); ctx.translate(1.3, 2); shield(1); ctx.fillStyle = 'rgba(58,32,10,.38)'; ctx.fill(); ctx.restore();
+  shield(1); ctx.fillStyle = '#f3e4bd'; ctx.fill();
+  if (image) {
+    ctx.save(); shield(0.93); ctx.clip(); ctx.globalCompositeOperation = 'multiply'; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, x - r, y - r * 0.95, 2 * r, 2 * r); ctx.restore();
+  }
+  ctx.lineJoin = 'round'; ctx.strokeStyle = ink;
+  shield(1); ctx.setLineDash(item.hidden ? [3, 3] : []); ctx.lineWidth = 1.9; ctx.stroke(); ctx.setLineDash([]);
+  if (!image) {
+    shield(0.84); ctx.lineWidth = 0.7; ctx.stroke();
+    const k = (r * 1.18) / 24;
+    ctx.save(); ctx.translate(x - 12 * k, y - 11.4 * k); ctx.scale(k, k); ctx.lineWidth = 2.3; ctx.lineCap = 'round'; ctx.stroke(iconPath(poiType(item.type).icon)); ctx.restore();
+  }
+  drawBadges(ctx, { item, x, y }, r);
+}
+/** Two strokes of the pen under a name. */
+function underline(ctx, x, y, half, color) {
+  ctx.lineCap = 'round'; ctx.strokeStyle = color;
+  for (const [dy, k, width] of [[0, 1, 2.2], [4, 0.82, 1]]) {
+    ctx.beginPath(); ctx.moveTo(x - half * k, y + dy + 0.8); ctx.quadraticCurveTo(x, y + dy - 1.6, x + half * k, y + dy); ctx.lineWidth = width; ctx.stroke();
+  }
 }
 
 /** Party token: a hexagonal medallion ringed with gold and a pennant, unlike anything else on the map. */

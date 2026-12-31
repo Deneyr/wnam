@@ -33,6 +33,8 @@ L'aimant (`findSpot`, touche Maj) compare les places libres proches et préfère
 ### Niveaux de détail plutôt qu'images
 Les trois niveaux sont dessinés à partir des mêmes données, avec un fondu entre eux (`render/lod.js`). Les côtes sont tracées arête par arête, simplifiées selon le zoom, puis découpées à l'écran (`core/contours.js`, `core/clip.js`, `render/contour-cache.js`).
 
+Le passage aux continents se fait à une taille de case fixe, sauf si le MJ en choisit une autre pour ce monde (`world.overview`). Il n'est pas déduit de la taille du monde : il bougerait pendant qu'on dessine, et dirait aux joueurs l'étendue de ce qui leur est caché. Ses bornes laissent toujours une place au zoom Biomes.
+
 Au zoom Biomes, chaque biome est un hexagone simple de même aire que ses 37 cases, puis un masque applique la côte exacte. Deux leçons de mesure (`npm run perf`) : dessiner les hexagones un par un va plus vite qu'un seul grand tracé, et les traits larges coûtent cher, d'où les halos de côte tracés sur un contour grossier.
 
 Trois canvas superposés : terrain, brume, marques. Rien n'est redessiné sans raison, sauf la brume, qui dérive lentement.
@@ -68,6 +70,16 @@ Le fichier du MJ n'est jamais gardé : il est redessiné en une image de 96 × 9
 
 ### Langues
 Le français est écrit dans le code et sert de clé ; `tr()` et `plural()` (`core/i18n.js`) cherchent l'anglais dans `core/locales/en.js`. Le code reste lisible et un oubli s'affiche en français, jamais vide. `js/lang.js`, chargé avant tout, choisit la langue : celle enregistrée, sinon celle du navigateur, sinon l'anglais. En changer recharge la page, donc aucun écran n'a à se redessiner. Rien de traduit ne passe par une room : chaque navigateur affiche les types et les messages dans sa langue.
+
+### Carte parchemin
+Une autre façon de dessiner le zoom Continents (`render/layer-parchment.js`), au choix du MJ pour son monde. Aucune image : tout vient des cases et d'un bruit fixe (`render/noise.js`), donc la même carte donne le même dessin sur tous les écrans.
+
+- **Lignes** : les dents des hexagones sont lissées, puis une seule déformation s'applique au plan entier. Déformer chaque ligne à part ferait se croiser les deux rives d'une rivière.
+- **Relief** : une grille de points, chacun prenant le dessin du terrain qu'il recouvre. Les dessins gardent leur taille à l'écran ; en zoomant, d'autres apparaissent entre eux sans déplacer les premiers.
+- **Vue d'un groupe** : deux cartes superposées, la silhouette donnée en encre pâle, puis la zone explorée tracée d'après les vraies cases, au bord fondu. Les vaguelettes couvrent aussi l'inconnu : un blanc y désignerait une terre cachée.
+- **Coût** : le calque déborde de l'écran et glisse avec la carte. Pendant un zoom, le dernier dessin est étiré, puis refait à l'arrêt ; pendant qu'on peint, il est refait par à-coups.
+
+Si le MJ accorde le relief partout (`campaign.relief`), la projection envoie un seul terrain par tuile (`buildRelief()`), jamais celui des cases : de quoi situer une chaîne de montagnes, pas dessiner un biome. Les îlots et les lacs absents de la silhouette n'y sont pas trahis.
 
 ### Carte des continents
 `core/atlas.js` calcule une silhouette grossière sans terrain. Les petits lacs et les îlots en sont absents, pour ne pas trahir une île secrète. Sur un grand monde, le calcul est espacé pendant que le MJ peint.

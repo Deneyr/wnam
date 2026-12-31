@@ -13,7 +13,10 @@
  *         at most, a cut says that the land goes on.
  * borders: on that map, those of the countries whose name the party knows, if the GM grants them (campaign.frontiers).
  *         Next to an unknown country, the line is the same as next to land that has none.
+ * relief: on that map, the main terrain of each tile, explored or not, if the GM grants it (campaign.relief) and draws it (world.parchment).
  * meta.lands: the GM uses territories in this world; says neither which ones nor where.
+ * meta.parchment: the continents are drawn as an old map.
+ * meta.overview: zoom of the switch to the continents, if the GM chose one. Set by hand: it does not follow what is hidden.
  */
 import { buildAtlas } from './atlas.js';
 import { CHUNK_CELLS, cellToChunk, chunkKey, parseKey } from './chunks.js';
@@ -22,17 +25,19 @@ import { FOG, KNOWN, hasLand, inSight, knownLevel, placePoi } from './campaign.j
 import { poiType, unknownType } from './poi-types.js';
 import { LAYERS, countrySpans, hasZones, readZones, writeZones, zoneAt } from './territories.js';
 
-export const emptyView = () => ({ meta: { name: '' }, atlas: {}, cuts: {}, borders: {}, chunks: {}, biomes: {}, pois: {}, icons: {}, annotations: {} });
-const COLLECTIONS = ['atlas', 'cuts', 'borders', 'chunks', 'biomes', 'pois', 'icons', 'annotations'];
+export const emptyView = () => ({ meta: { name: '' }, atlas: {}, cuts: {}, borders: {}, relief: {}, chunks: {}, biomes: {}, pois: {}, icons: {}, annotations: {} });
+const COLLECTIONS = ['atlas', 'cuts', 'borders', 'relief', 'chunks', 'biomes', 'pois', 'icons', 'annotations'];
 
 /** outline (buildAtlas) and spans (countrySpans): already computed, so as not to go through the whole world on every change */
 export function projectForPlayers(world, campaign, { outline = null, spans = null } = {}) {
   const view = emptyView();
   view.meta.name = campaign.name;
   spans ??= spansFor(world, campaign);
-  Object.assign(view, outline ?? buildAtlas(world, campaign.atlas, borderedCountries(world, campaign, spans)));
+  Object.assign(view, outline ?? buildAtlas(world, campaign.atlas, borderedCountries(world, campaign, spans), showsRelief(world, campaign)));
 
   if (hasZones(world)) view.meta.lands = true;
+  if (world.parchment) view.meta.parchment = true;
+  if (world.overview) view.meta.overview = world.overview;
   const named = new Map();
   const isNamed = (id) => {
     if (!named.has(id)) named.set(id, Boolean(world.pois[id]) && isPoiVisible(world.pois[id], campaign, world, spans));
@@ -107,6 +112,9 @@ export const spansFor = (world, { atlas }) => (atlas === 'all' || !atlas.length 
 /** Countries whose borders this party's map shows: a list of ids, or null if it shows none. */
 export const borderedCountries = (world, campaign, spans) => (!campaign.frontiers || !campaign.atlas.length ? null
   : Object.values(world.pois).filter((poi) => poi.type === 'country' && isPoiVisible(poi, campaign, world, spans)).map((poi) => poi.id));
+
+/** Does this party's map show the relief of places it has not explored? */
+export const showsRelief = (world, campaign) => Boolean(world.parchment && campaign.relief);
 
 export const isPoiVisible = (poi, campaign, world, spans) => Boolean(seenAt(poi, campaign, world, spans));
 

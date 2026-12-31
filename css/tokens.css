@@ -3,6 +3,7 @@
 @font-face { font-family: "Alegreya Sans"; src: url("../assets/fonts/alegreya-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "Alegreya Sans"; src: url("../assets/fonts/alegreya-sans-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Alegreya Sans"; src: url("../assets/fonts/alegreya-sans-latin-800-normal.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "Caveat"; src: url("../assets/fonts/caveat-latin-wght-normal.woff2") format("woff2"); font-weight: 400 700; font-display: swap; } /* parchment map */
 
 /* Style guide: the ink of the frame, the sea, the fog and the sealing wax. */
 :root {

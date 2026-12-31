@@ -1,5 +1,20 @@
 # Journal des versions
 
+## 1.13.0 (1er janvier 2027)
+
+- **Carte parchemin**, une option du monde pour le zoom Continents : papier vieilli, côtes à l'encre, montagnes, forêts, collines, marais et dunes dessinés d'après les biomes, noms manuscrits, blasons, rose des vents. À activer en mode Monde, avec le bouton de réglage à côté des niveaux de zoom. Les joueurs voient la même.
+- Côté groupe, les terres explorées sont à l'encre franche avec leur vraie côte et leur relief ; le reste de la carte est plus pâle et vide.
+- **Relief partout**, une option par groupe dans l'outil Brouillard, éteinte par défaut : le relief se voit aussi là où le groupe n'est pas allé, sur les seuls continents donnés.
+- Les icônes importées s'affichent dans un écu, comme encrées sur le papier.
+- Corrigé : lever la brume en vue Biomes ou Continents laissait la page se redessiner sans arrêt jusqu'au zoom suivant.
+- Formats de fichier et protocole des rooms inchangés. Un joueur resté sur la 1.12 garde la carte habituelle.
+
+## 1.12.0 (1er janvier 2027)
+
+- **Passage aux continents réglable**, pour les petites cartes. En mode Monde, le bouton à côté des niveaux de zoom permet de choisir la taille à partir de laquelle la carte passe aux continents. « Par défaut » rend le réglage habituel.
+- Le réglage appartient au monde : les joueurs ont le même. Le bouton « Continents » ramène exactement à la taille choisie.
+- Formats de fichier et protocole des rooms inchangés. Un joueur resté sur la 1.11 garde simplement le réglage habituel.
+
 ## 1.11.1 (31 décembre 2026)
 
 - L'option « Arrêt entre deux cases » est aussi dans le panneau des joueurs. C'est un réglage personnel : chacun l'active pour ses propres déplacements, et son navigateur s'en souvient.

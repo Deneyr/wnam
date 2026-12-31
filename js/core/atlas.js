@@ -3,9 +3,11 @@
  * Deliberately coarse: coves, small lakes and islets are left out, so as to give nothing away.
  *   atlas: { "x,y": [x0, y0, x1, y1, …] } — closed loops, in tenths of a world unit
  *   cuts:  same shape, open lines — where the land goes on into a continent the party knows nothing about: no shore there
+ *   relief: { "a,b": terrain } — main terrain of a tile, only if the party was given it. One per tile and never on land left out of the outline
  *   borders: same shape, open lines (an enclave's repeats its first point) — between countries, only if the party was given them
  */
-import { CHUNK_CELLS, parseKey } from './chunks.js';
+import { CHUNK_CELLS, chunkCenter, parseKey } from './chunks.js';
+import { hexToWorld } from './hex.js';
 import { indexBiomes, readChunk, worldChunks } from './biomes.js';
 import { buildContours, simplifyLine } from './contours.js';
 import { GROUND, IS_LAND, SEA_INDEX, TERRAINS, groundOf, terrainIndex } from './terrain.js';
@@ -24,8 +26,8 @@ const keyOf = (points, at = 0) => `${points[at]},${points[at + 1]}`;
 const toUnits = (points) => points.map((v) => Math.round(v * ATLAS_UNIT));
 
 /** given: 'all', or the list of the only continents to draw. countries: ids of those whose borders are drawn, or null for no border at all. */
-export function buildAtlas(world, given = 'all', countries = null) {
-  if (given !== 'all' && !given.length) return { atlas: {}, cuts: {}, borders: {} };
+export function buildAtlas(world, given = 'all', countries = null, withRelief = false) {
+  if (given !== 'all' && !given.length) return { atlas: {}, cuts: {}, borders: {}, relief: {} };
   const index = indexBiomes(world.biomes);
   const chunks = new Map([...worldChunks(world)].map((key) => {
     const [a, b] = parseKey(key);
@@ -55,7 +57,23 @@ export function buildAtlas(world, given = 'all', countries = null) {
       cuts[keyOf(points)] = points;
     }
   }
-  return { atlas, cuts, borders: countries?.length ? buildBorders(world, chunks, given, new Set(countries), drawn) : {} };
+  return { atlas, cuts, borders: countries?.length ? buildBorders(world, chunks, given, new Set(countries), drawn) : {}, relief: withRelief ? buildRelief(chunks, atlas) : {} };
+}
+
+/** A tile says one thing: enough for a mountain range, too little for the shape of a biome. Lakes are not mentioned, plains neither: nothing tells them apart. */
+function buildRelief(chunks, atlas) {
+  const outlines = Object.values(atlas).map((p) => {
+    const points = p.map((v) => v / ATLAS_UNIT), xs = points.filter((_, i) => i % 2 === 0), ys = points.filter((_, i) => i % 2);
+    return { points, x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  });
+  const relief = {};
+  for (const [key, { a, b, t, zones }] of chunks) {
+    const votes = new Map();
+    for (let i = 0; i < CHUNK_CELLS; i++) if (IS_LAND[t[i]] && (!zones || zones[i] === 'given')) votes.set(t[i], (votes.get(t[i]) ?? 0) + 1);
+    const [main] = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0])[0] ?? [PLAIN];
+    if (main !== PLAIN && isInside(...hexToWorld(...chunkCenter(a, b)), outlines)) relief[key] = TERRAINS[main].code;
+  }
+  return relief;
 }
 
 /** drawn: raw outlines kept in the atlas. A border on an islet left out of it would give the islet away. */

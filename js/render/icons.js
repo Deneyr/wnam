@@ -52,6 +52,7 @@ export const ICONS = {
   'folder-check': '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /><path d="m9 13 2 2 4-4" />',
   'triangle-alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" />',
   'flag': '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />',
+  'settings-2': '<path d="M14 17H5" /><path d="M19 7h-9" /><circle cx="17" cy="17" r="3" /><circle cx="7" cy="7" r="3" />',
   'question': '<path d="M7 8.200a5 5 0 0 1 9.800 1.600c0 3.300-4.800 4.300-4.800 7"/><path d="M12 21h.01"/>', // drawn for WNAM
   'river': '<path d="M11 3c4 5-8 6-8 12 0 3 1 5 2 6"/><path d="M15 3c5 6-5 6-5 11 0 3 5 4 11 7"/>', // drawn for WNAM
   'cave': '<path d="M2 21 5 10l4-6 5 1 5 5 3 11z"/><path d="M8 21v-4a4 4 0 0 1 8 0v4"/>', // drawn for WNAM

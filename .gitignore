@@ -1,5 +1,6 @@
 node_modules/
 _site/
+.mockup/
 .DS_Store
 Thumbs.db
 *.monde.json

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { applyViewPatch, diffViews, emptyView, keepKnowledge, projectForPlayers } from '../js/core/projection.js';
 import { createWorld, createPoi } from '../js/core/world.js';
 import { FOG, createCampaign, homeOf, setAtlas, setFog, setKnown, setMoved, setRevealed } from '../js/core/campaign.js';
-import { createGodScene } from '../js/render/scene.js';
+import { createGodScene, createPlayerScene } from '../js/render/scene.js';
+import { currentLevel, levelScales, levelWeights } from '../js/render/lod.js';
 import { isId } from '../js/core/annotations.js';
 import { parseDocument } from '../js/core/schema.js';
 import { createStore } from '../js/core/store.js';
@@ -27,6 +28,35 @@ test('sans exploration, les joueurs ne reçoivent rien', () => {
   const { view } = setup();
   assert.doesNotMatch(JSON.stringify(view()), /SECRET|Bourg/);
   assert.deepEqual([view().biomes, view().chunks], [{}, {}]);
+});
+
+test('passage aux continents : le réglage du monde est transmis, et rien si le MJ n’a rien choisi', () => {
+  const { world, view } = setup();
+  const before = view();
+  assert.deepEqual(before.meta, { name: 'Groupe' });
+  world.overview = 4.2;
+  const patch = diffViews(before, view());
+  assert.deepEqual(patch, { set: {}, del: {}, meta: { name: 'Groupe', overview: 4.2 } });
+  applyViewPatch(before, structuredClone(patch));
+  assert.equal(createPlayerScene(() => before).overview(), 4.2);
+  for (const wrong of ['4', NaN, 0, -3, 60, null]) assert.equal(createPlayerScene(() => ({ ...before, meta: { overview: wrong } })).overview(), undefined);
+});
+
+test('passage aux continents : relu du fichier, une valeur illisible rend le réglage habituel', () => {
+  const read = (overview) => parseDocument(JSON.stringify({ ...createWorld('M'), overview }));
+  assert.equal(read(4.2).overview, 4.2);
+  for (const wrong of [undefined, null, '4', 0, 60, {}]) assert.equal('overview' in read(wrong), false);
+});
+
+test('passage aux continents : chaque bouton mène à son niveau, quel que soit le réglage', () => {
+  assert.deepEqual(levelScales(), [26, 6, 1.5]);
+  assert.deepEqual([currentLevel(2.75), currentLevel(2.74)], [1, 2]);
+  for (const overview of [undefined, 2.3, 3, 4.2, 6]) {
+    const scales = levelScales(overview);
+    assert.deepEqual(scales.map((s) => currentLevel(s, overview)), [0, 1, 2]);
+    const pure = scales.map((s) => levelWeights(s, overview)).map(({ cells, biomes, continents }) => [cells, biomes, continents]);
+    assert.deepEqual(pure, [[1, 1, 0], [0, 1, 0], [0, 0, 1]]); // no level in the middle of a fade
+  }
 });
 
 test('case aperçue : terrain seul, sans lieu ni nom de biome', () => {

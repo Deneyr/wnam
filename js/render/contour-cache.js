@@ -10,6 +10,9 @@ const PADDING = 0.35; // margin around the screen, to reuse the paths while pann
 export class ContourCache {
   #scene = null; #version = -1; #raw = null; #tiers = new Map(); #soft = new Map(); #window = null;
 
+  /** Exact outlines of the last scene read by get(). */
+  get raw() { return this.#raw; }
+
   get(scene, camera) {
     if (scene !== this.#scene || scene.version !== this.#version) {
       this.#raw = buildContours(scene.chunks(), (key) => scene.chunk(key));

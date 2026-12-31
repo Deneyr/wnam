@@ -16,7 +16,7 @@ import { mountPlaceBanner } from './ui/place-banner.js';
 import { mountRevealPrompt } from './ui/reveal-prompt.js';
 import { mountToolbar } from './ui/toolbar.js';
 import { mountGmTopbar, mountPlayerTopbar } from './ui/topbar.js';
-import { mountZoomBar } from './ui/zoom-bar.js';
+import { mountZoomBar, mountZoomSetting } from './ui/zoom-bar.js';
 import { tr } from './core/i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,6 +45,8 @@ async function startGm() {
     assembled = true;
     assemble(app);
     mountRevealPrompt(app, $('reveal'));
+    frames.push(mountZoomSetting(app, $('zoom')));
+    renderer.invalidate();
     mountGmTopbar(app, $('topbar'), { openLibrary: () => openLibraryPanel({ library, app, openWorld }) });
   };
 

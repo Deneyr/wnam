@@ -28,7 +28,7 @@ export function mountToolbar(app, rail, panel) {
   };
   /** What the options show of a document, and which may therefore change without them, undo included. */
   const names = () => Object.values(listTerritories(app.world)).map((l) => l.map((p) => [p.id, p.name]));
-  const content = () => (app.ui.tool === 'territory' ? JSON.stringify(names()) : app.ui.tool === 'fog' ? JSON.stringify([app.campaign?.atlas, app.campaign?.frontiers, names()]) : '');
+  const content = () => (app.ui.tool === 'territory' ? JSON.stringify(names()) : app.ui.tool === 'fog' ? JSON.stringify([app.campaign?.atlas, app.campaign?.frontiers, app.campaign?.relief, app.world.parchment, names()]) : '');
   let last = content();
   app.onChange((reason) => {
     const now = content(), flipped = reason === 'data' && last !== now;
@@ -83,7 +83,9 @@ function atlas(app) {
     continents.length > 0 && h('div', { class: 'zone-list' }, continents.map((poi) =>
       toggle(poi.name || tr('Continent sans nom'), hasLand(app.campaign, poi.id), (on) => app.shareLand(poi.id, on)))),
     countries.length > 0 && app.campaign.atlas.length > 0 && toggle(tr('Frontières des pays'), app.campaign.frontiers, (on) => app.shareFrontiers(on),
-      tr('Sur les terres données, celles des pays dont le groupe connaît le nom. Sinon, il les découvre en explorant.')));
+      tr('Sur les terres données, celles des pays dont le groupe connaît le nom. Sinon, il les découvre en explorant.')),
+    app.world.parchment && app.campaign.atlas.length > 0 && toggle(tr('Relief partout'), app.campaign.relief, (on) => app.shareRelief(on),
+      tr('Sur les terres données de la carte parchemin, montagnes et forêts même là où le groupe n’est pas allé. Sinon, elles apparaissent en explorant.')));
 }
 
 const OPTIONS = {

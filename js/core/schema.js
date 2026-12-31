@@ -13,7 +13,7 @@ import { isPoiType, poiType } from './poi-types.js';
 import { isTerrain } from './terrain.js';
 import { layerOf, readZones, writeZones, zonesFromBiomes } from './territories.js';
 import { MAX_ICONS, isIconSrc } from './custom-icons.js';
-import { NO_TOUCH, WORLD_FORMAT, WORLD_VERSION, tidyBiome } from './world.js';
+import { NO_TOUCH, WORLD_FORMAT, WORLD_VERSION, cleanOverview, tidyBiome } from './world.js';
 import { tr } from './i18n.js';
 
 /** MIGRATIONS[format][n] turns a version n file into version n + 1. */
@@ -153,6 +153,8 @@ function cleanWorld(raw) {
     : { continents: cleanZones(raw.continents, pois, 'continents'), countries: cleanZones(raw.countries, pois, 'countries') };
   return {
     format: WORLD_FORMAT, version: WORLD_VERSION, ...stamp(raw), id: raw.id, name: cleanText(raw.name, 80) || tr('Monde sans nom'),
+    ...(cleanOverview(raw.overview) && { overview: raw.overview }),
+    ...(raw.parchment === true && { parchment: true }),
     biomes, cells, ...zones, pois, icons,
     annotations: collect(raw.annotations, (a, id) => (a?.id === id ? sanitizeAnnotation(a) : null)),
   };
@@ -166,6 +168,7 @@ function cleanCampaign(raw) {
     // Anything unreadable counts as no map at all: better to give it again than to give a secret away.
     atlas: raw.atlas === 'all' ? 'all' : Array.isArray(raw.atlas) ? [...new Set(raw.atlas.filter(isId))] : [],
     frontiers: raw.frontiers === true,
+    relief: raw.relief === true,
     fog: collect(raw.fog, (s, key) => (KEY.test(key) && /^[012]{37}$/.test(s) && s !== EMPTY_FOG ? s : null)),
     revealed: collect(raw.revealed, (on, id) => (typeof on === 'boolean' && isId(id) ? on : null)),
     known: collect(raw.known, (level, id) => ([0, 1, 2].includes(level) && isId(id) ? level : null)),

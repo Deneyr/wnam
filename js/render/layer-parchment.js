@@ -1,0 +1,458 @@
+/**
+ * The continent level drawn as an old map: paper, inked coasts, relief. A setting of the world (world.parchment).
+ * Everything comes from the cells and from fixed noise: the same map always gives the same drawing, on every screen.
+ *
+ * A party sees two maps in one: the outlines it was given, in pale ink, and over them what it has explored, drawn from the real cells.
+ */
+import { ATLAS_UNIT } from '../core/atlas.js';
+import { CHUNK_CELLS, OFFSETS, cellToChunk, chunkKey } from '../core/chunks.js';
+import { clipLoop, visitVisible } from '../core/clip.js';
+import { simplifyLine } from '../core/contours.js';
+import { hexToWorld, worldToHex } from '../core/hex.js';
+import { HAS_ISLES, IS_LAND, TERRAINS, terrainIndex } from '../core/terrain.js';
+import { Camera } from './camera.js';
+import { hash2, noise } from './noise.js';
+import { drawGlyph } from './parchment-glyphs.js';
+
+export const INK = '#3a2413';
+/** Overflow of its canvas around the screen (px), also in css/map.css: moving around slides the drawing instead of redoing it. */
+const MARGIN = 160;
+const MAX_STRETCH = 1.7; // beyond, the drawing looks blurred even in motion
+const PACE = 160;        // ms between two drawings while the terrain or the fog is being painted
+export const PARCHMENT_FONT = 'Caveat';
+const SEA = '#d3a866', LAND = '#ecd6a4', LIT = '#fbeec9';
+const PADDING = 0.35; // margin around the screen, so that panning reuses the lines
+const OVERFLOW = 40;  // px: widest stroke, and how far a line may be bent
+const FADE = [[18, 0.22], [15, 0.25], [12, 0.3], [9, 0.4], [6, 0.6], [3.5, 1]]; // around a cut, in world units: see layer-atlas.js
+
+const smooth = (t) => { const v = Math.min(1, Math.max(0, t)); return v * v * (3 - 2 * v); };
+
+// ——— Lines ———
+/**
+ * One deformation of the whole plane, [wavelength, amplitude] in world units, rather than one per line:
+ * the two banks of a river, a border and the coast it reaches bend together and never cross.
+ */
+const OCTAVES = [[9, 1.5], [3.9, 1], [2, 0.72], [1.05, 0.44], [0.55, 0.25], [0.28, 0.13]];
+function bend(x, y, detail) {
+  let dx = 0, dy = 0;
+  for (const [length, size] of OCTAVES) {
+    if (length < detail) break;
+    dx += size * noise(x / length + 31.7, y / length - 12.3);
+    dy += size * noise(x / length - 77.1, y / length + 45.9);
+  }
+  return [x + dx, y + dy];
+}
+
+function lineOf(points, closed) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < points.length; i += 2) {
+    x0 = Math.min(x0, points[i]); x1 = Math.max(x1, points[i]);
+    y0 = Math.min(y0, points[i + 1]); y1 = Math.max(y1, points[i + 1]);
+  }
+  return { points, closed, x0, y0, x1, y1 };
+}
+
+const softened = new WeakMap();
+/** A line without its hexagon teeth: the middle of each edge, then a weighted mean of its neighbours. Local, so a retouch moves nothing further away. */
+function soften(line) {
+  if (softened.has(line)) return softened.get(line);
+  const { points: p, closed } = line, n = p.length / 2, mid = [];
+  if (!closed) mid.push(p[0], p[1]);
+  for (let i = 0; i < (closed ? n : n - 1); i++) { const j = (i + 1) % n; mid.push((p[2 * i] + p[2 * j]) / 2, (p[2 * i + 1] + p[2 * j + 1]) / 2); }
+  if (!closed) mid.push(p[2 * n - 2], p[2 * n - 1]);
+  const m = mid.length / 2, weights = [6, 4, 1], out = [];
+  for (let i = 0; i < m; i++) {
+    let x = 0, y = 0, w = 0;
+    for (let k = -2; k <= 2; k++) {
+      const at = closed ? (i + k + 2 * m) % m : i + k;
+      if (at < 0 || at >= m || (!closed && (i === 0 || i === m - 1) && k)) continue; // the ends of an open line stay put
+      const v = weights[Math.abs(k)];
+      x += mid[2 * at] * v; y += mid[2 * at + 1] * v; w += v;
+    }
+    out.push(x / w, y / w);
+  }
+  const soft = lineOf(m < 6 ? mid : out, closed);
+  softened.set(line, soft);
+  return soft;
+}
+
+/** Corners cut off, for the coarse lines a party receives. */
+function rounded(points, closed) {
+  let p = points.map((v) => v / ATLAS_UNIT);
+  for (let t = 0; t < 3; t++) {
+    const out = closed ? [] : [p[0], p[1]], n = p.length / 2;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const j = (i + 1) % n, a = p[2 * i], b = p[2 * i + 1], c = p[2 * j], d = p[2 * j + 1];
+      out.push(a * 0.75 + c * 0.25, b * 0.75 + d * 0.25, a * 0.25 + c * 0.75, b * 0.25 + d * 0.75);
+    }
+    if (!closed) out.push(p[2 * n - 2], p[2 * n - 1]);
+    p = out;
+  }
+  return lineOf(p, closed);
+}
+
+/** points: flat list. Returns [[x, y], …], bent, with a point every pixel or so. */
+function roughen(points, closed, detail) {
+  const out = [], n = points.length / 2, step = detail * 0.36;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const j = (i + 1) % n, x = points[2 * i], y = points[2 * i + 1], dx = points[2 * j] - x, dy = points[2 * j + 1] - y;
+    const k = Math.max(1, Math.ceil(Math.hypot(dx, dy) / step));
+    for (let t = 0; t < k; t++) out.push(bend(x + (dx * t) / k, y + (dy * t) / k, detail));
+  }
+  if (!closed) out.push(bend(points[2 * n - 2], points[2 * n - 1], detail));
+  return out;
+}
+function addTo(path, pts, closed) {
+  pts.forEach(([x, y], i) => { if (i) path.lineTo(x, y); else path.moveTo(x, y); });
+  if (closed) path.closePath();
+}
+/** Broken line off a coast. The land lies on the right of its direction (see contours.js), hence the side. keep: share drawn, between -1 and 1. */
+function addOffshore(path, pts, gap, keep) {
+  const last = pts.length - 1;
+  let pen = false, px = 0, py = 0;
+  for (let i = 0; i <= last; i++) {
+    const [x0, y0] = pts[Math.max(0, i - 4)], [x1, y1] = pts[Math.min(last, i + 4)], [x, y] = pts[i];
+    const l = Math.hypot(x1 - x0, y1 - y0) || 1, d = gap * (1 + 0.28 * noise(x / gap / 2.2, y / gap / 2.2));
+    const nx = x + ((y1 - y0) / l) * d, ny = y - ((x1 - x0) / l) * d;
+    const back = i > 0 && (nx - px) * (x1 - x0) + (ny - py) * (y1 - y0) <= 0; // inside a sharp bend, the line would fold over itself
+    if (back || noise(x / gap / 1.5 + 9, y / gap / 1.5) > keep) pen = false;
+    else { if (pen) path.lineTo(nx, ny); else path.moveTo(nx, ny); pen = true; }
+    px = nx; py = ny;
+  }
+}
+
+// ——— Paper ———
+const TILE = 512;
+let sheet = null;
+/** Seamless sheet: fibres, grain and stains, as a brown veil of uneven strength. */
+function paperTile() {
+  if (sheet) return sheet;
+  sheet = Object.assign(document.createElement('canvas'), { width: TILE, height: TILE });
+  const ctx = sheet.getContext('2d'), img = ctx.createImageData(TILE, TILE);
+  const sum = (layers, u, v) => layers.reduce((n, [f, w]) => n + w * noise(u * f + 0.37, v * f + 0.71, f), 0);
+  // The broad shades are worked out on a coarser grid, then blended: four times faster, and it does not show.
+  const N = 128, broad = Float32Array.from({ length: N * N }, (_, i) => {
+    const u = (i % N) / N, v = Math.floor(i / N) / N;
+    return sum([[4, 0.34], [9, 0.24], [21, 0.17]], u, v) * 0.3 + Math.max(0, noise(u * 6 + 0.2, v * 6 + 0.6, 6) - 0.42) * 0.5;
+  });
+  const shade = (x, y) => {
+    const fx = (x / TILE) * N, fy = (y / TILE) * N, x0 = Math.floor(fx), y0 = Math.floor(fy), u = fx - x0, v = fy - y0, x1 = (x0 + 1) % N, y1 = (y0 + 1) % N;
+    return (broad[y0 * N + x0] * (1 - u) + broad[y0 * N + x1] * u) * (1 - v) + (broad[y1 * N + x0] * (1 - u) + broad[y1 * N + x1] * u) * v;
+  };
+  for (let y = 0, i = 0; y < TILE; y++) for (let x = 0; x < TILE; x++, i += 4) {
+    const v = shade(x, y) + 0.3 * sum([[52, 0.13], [128, 0.12]], x / TILE, y / TILE);
+    img.data[i] = 92; img.data[i + 1] = 52; img.data[i + 2] = 16;
+    img.data[i + 3] = 255 * Math.min(1, Math.max(0, 0.13 + v + (hash2(x, y) - 0.5) * 0.09));
+  }
+  ctx.putImageData(img, 0, 0);
+  ctx.lineWidth = 0.6;
+  for (let i = 0; i < 150; i++) {
+    const x = hash2(i, 1) * TILE, y = hash2(i, 2) * TILE, a = hash2(i, 3) * 6.28, l = 5 + hash2(i, 4) * 13;
+    ctx.strokeStyle = hash2(i, 5) > 0.5 ? 'rgba(70,38,12,.16)' : 'rgba(255,238,200,.2)';
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + Math.cos(a) * l, y + Math.sin(a) * l, x + Math.cos(a + 0.7) * l * 1.6, y + Math.sin(a + 0.7) * l * 1.6); ctx.stroke();
+  }
+  return sheet;
+}
+/** The sheet is fixed to the world and grows with it; a finer one takes over before it looks blown up. Same idea as the clouds of the fog. */
+function drawPaper(ctx, camera, strength = 1) {
+  const level = Math.log2(camera.s / 1.5), step = Math.floor(level), blend = smooth(level - step);
+  const [ox, oy] = camera.toScreen(0, 0);
+  for (const [n, alpha] of [[step, 1 - blend], [step + 1, blend]]) {
+    if (alpha < 0.01) continue;
+    const pattern = ctx.createPattern(paperTile(), 'repeat');
+    pattern.setTransform(new DOMMatrix().translate(ox, oy).scale(0.85 * 2 ** (level - n)));
+    ctx.globalAlpha = alpha * strength; ctx.fillStyle = pattern; ctx.fillRect(0, 0, camera.width, camera.height);
+  }
+  ctx.globalAlpha = 1;
+}
+/** What is fixed to the screen: the worn edges of the sheet, and a compass rose. */
+export function drawFrame(ctx, camera, alpha) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  drawEdges(ctx, camera);
+  if (camera.width > 700) drawRose(ctx, camera.width - 78, camera.height - 92, 50, alpha); // on a phone, the zoom bar takes up that corner
+  ctx.restore();
+}
+function drawEdges(ctx, { width: w, height: h }) {
+  const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+  g.addColorStop(0, 'rgba(84,42,10,0)'); g.addColorStop(0.55, 'rgba(84,42,10,.13)'); g.addColorStop(1, 'rgba(58,26,6,.55)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+}
+
+// ——— Relief ———
+/** Per terrain: drawing, spacing (px), size (px), share of the spots used. A plain stays bare. */
+const RELIEF = {
+  t: ['mountain', 25, 30, 1], x: ['peak', 25, 36, 1], v: ['volcano', 25, 29, 0.8], c: ['hill', 19, 17, 0.62], f: ['tree', 13, 13, 0.86], j: ['jungle', 13, 14, 0.92],
+  m: ['marsh', 19, 13, 0.6], d: ['dune', 25, 19, 0.42], a: ['mesa', 25, 20, 0.6], n: ['pine', 19, 13, 0.36], r: ['dead', 19, 14, 0.5],
+};
+const BY_INDEX = TERRAINS.map((t) => RELIEF[t.code] ?? null);
+const HIGH = TERRAINS.map((t) => 'txva'.includes(t.code));
+const SPACINGS = [...new Set(Object.values(RELIEF).map((r) => r[1]))];
+const ORDER = [0, 0.5, 0.75, 0.25]; // 2 × 2 ordered dither: an evenly thinned grid
+
+/** Reads the terrain under a point: an index, or -1. After each call, `pale` tells whether the party has not been there. */
+function terrainReader(scene) {
+  const distant = scene.relief(), fog = scene.hasFog();
+  let last = null, chunk = null, far = -1;
+  const read = (x, y) => {
+    const { a, b, i } = cellToChunk(...worldToHex(x, y)), key = chunkKey(a, b);
+    if (key !== last) { last = key; chunk = scene.chunk(key); far = Object.hasOwn(distant, key) ? terrainIndex(distant[key]) : -1; }
+    read.pale = fog && !chunk.fog[i];
+    return chunk.st[i] ? chunk.t[i] : far;
+  };
+  return read;
+}
+
+/** Glyphs keep their size on screen. As the zoom grows, new ones appear between the others, which do not move. onLand: for places known from the outline only. */
+function collectRelief(camera, read, onLand) {
+  const { s } = camera, box = camera.bounds(OVERFLOW / s), out = [];
+  const dry = (x, y) => { const t = read(x, y); return t < 0 || IS_LAND[t]; };
+  for (const spacing of SPACINGS) {
+    const w = 2 ** Math.floor(Math.log2(spacing / s)), h = w * 0.5; // on screen, between half the spacing and the whole of it
+    const density = ((w * s) / spacing) ** 2;
+    for (let j = Math.floor(box.y0 / h); j * h < box.y1; j++) for (let i = Math.floor(box.x0 / w); i * w < box.x1; i++) {
+      const hx = i * w * 64, hy = j * w * 64; // a spot keeps its identity from one grid to the next
+      const pick = hash2(hx, hy), grown = smooth((density - ORDER[(i & 1) + 2 * (j & 1)] - pick * 0.25) * 5);
+      if (grown <= 0.05) continue;
+      const x = i * w + ((hash2(hx + 7, hy) - 0.5) * spacing * 0.75) / s, y = j * h + ((hash2(hx, hy + 7) - 0.5) * spacing * 0.36) / s;
+      const t = read(x, y), pale = read.pale, relief = t < 0 ? null : BY_INDEX[t];
+      if (!relief || relief[1] !== spacing || hash2(hx + 3, hy + 5) > relief[3]) continue;
+      let size = relief[2] * (0.8 + 0.2 * grown) * (0.82 + 0.36 * hash2(hx + 11, hy));
+      const reach = (size * 0.42) / s;
+      if (!dry(x - reach, y) || !dry(x + reach, y) || !dry(x, y + 2 / s)) continue; // no foot in the water
+      if (pale && !(onLand(x - reach, y) && onLand(x + reach, y))) continue;
+      if (HIGH[t]) { // higher at the heart of a range
+        let mass = 0;
+        for (const [dx, dy] of [[5, 0], [-5, 0], [3, 3], [-3, 3], [3, -3], [-3, -3]]) if (HIGH[read(x + dx, y + dy)]) mass++;
+        size *= 0.72 + 0.075 * mass;
+      }
+      out.push({ x, y, size, kind: relief[0], variant: Math.floor(pick * 997), alpha: grown * (pale ? 0.4 : 1) });
+    }
+  }
+  return out.sort((a, b) => a.y - b.y);
+}
+
+/** Islets of an archipelago: a few when seen from afar. */
+function islesPath(scene, visible, px) {
+  const path = new Path2D();
+  for (const { key, x, y } of visible) {
+    const c = scene.chunk(key);
+    if (!c.isles) continue;
+    for (let i = 0; i < CHUNK_CELLS; i++) {
+      if (!c.st[i] || !HAS_ISLES[c.t[i]]) continue;
+      const [ox, oy] = hexToWorld(...OFFSETS[i]), cx = x + ox, cy = y + oy, h = hash2(Math.round(cx * 2), Math.round(cy * 2));
+      if (h > 0.28 + 0.12 / px) continue;
+      const r = Math.max(1.5 * px, 0.28 + 0.9 * h);
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * 2 * Math.PI, d = r * (0.72 + 0.5 * hash2(k + h * 999, 5));
+        path[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * d * 1.25, cy + Math.sin(a) * d * 0.85);
+      }
+      path.closePath();
+    }
+  }
+  return path;
+}
+
+/** Pen waves, also where nothing is known: leaving a blank there would point at the land hidden from the party. */
+function drawWaves(ctx, camera, isLand) {
+  const { s } = camera, box = camera.bounds(20 / s), w = 2 ** Math.round(Math.log2(74 / s)), r = 26 / s;
+  ctx.beginPath();
+  for (let j = Math.floor(box.y0 / w); j * w < box.y1; j++) for (let i = Math.floor(box.x0 / w); i * w < box.x1; i++) {
+    const h = hash2(i * w * 16 + 3, j * w * 16);
+    if (h > 0.5) continue;
+    const x = (i + hash2(i, j * 3 + 1) * 0.8) * w, y = (j + hash2(i * 3 + 1, j) * 0.8) * w;
+    if ([[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([dx, dy]) => isLand(x + dx, y + dy))) continue;
+    const [px, py] = camera.toScreen(x, y), k = (4.2 + 2 * h) * 1.6;
+    for (const [ox, oy, n] of [[0, 0, 3], [7, 5, 2]]) {
+      ctx.moveTo(px + ox, py + oy);
+      for (let q = 0; q < n; q++) ctx.quadraticCurveTo(px + ox + (q + 0.5) * k, py + oy - k / 2, px + ox + (q + 1) * k, py + oy);
+    }
+  }
+  ctx.globalAlpha = 0.34; ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.lineCap = 'round'; ctx.stroke(); ctx.globalAlpha = 1;
+}
+
+function drawRose(ctx, x, y, r, alpha) {
+  ctx.save(); ctx.translate(x, y); ctx.globalAlpha = 0.72 * alpha; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
+  for (const [k, w] of [[0.62, 1.1], [0.57, 0.6], [0.2, 0.8]]) { ctx.beginPath(); ctx.arc(0, 0, r * k, 0, 7); ctx.lineWidth = w; ctx.stroke(); }
+  ctx.beginPath();
+  for (let i = 0; i < 48; i++) { const c = Math.cos((i * Math.PI) / 24) * r, d = Math.sin((i * Math.PI) / 24) * r; ctx.moveTo(c * 0.57, d * 0.57); ctx.lineTo(c * 0.62, d * 0.62); }
+  ctx.lineWidth = 0.7; ctx.stroke();
+  for (const [turn, long, wide] of [[Math.PI / 4, r * 0.5, r * 0.12], [0, r * 0.86, r * 0.15]]) for (let i = 0; i < 4; i++) for (const side of [-1, 1]) {
+    const a = turn + (i * Math.PI) / 2, b = a + (side * Math.PI) / 4;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * long, Math.sin(a) * long); ctx.lineTo(Math.cos(b) * wide, Math.sin(b) * wide); ctx.closePath();
+    ctx.fillStyle = side > 0 ? INK : LAND; ctx.fill(); ctx.lineWidth = 0.8; ctx.stroke();
+  }
+  ctx.fillStyle = INK; ctx.font = `700 ${r * 0.34}px ${PARCHMENT_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('N', 0, -r * 1.05);
+  ctx.restore();
+}
+
+// ——— The layer ———
+export class ParchmentLayer {
+  #source = []; #coarse = null; #window = null; #view = new Camera(); #version = -1; #ratio = 0; #at = 0; #lastScale = 0;
+  #spare = document.createElement('canvas').getContext('2d'); #probe = document.createElement('canvas').getContext('2d');
+
+  /** Has anything it draws changed, besides the terrain and the fog? Those objects are replaced, never modified. */
+  stale(scene) {
+    const source = [scene, scene.atlas(), scene.cuts(), scene.frontiers(), scene.relief()];
+    return source.some((v, i) => v !== this.#source[i]);
+  }
+
+  /** Lines ready to draw around the screen, for the current zoom. raw: outlines of the scene (contours.js). */
+  #lines(scene, camera, raw) {
+    if (this.stale(scene)) {
+      this.#source = [scene, scene.atlas(), scene.cuts(), scene.frontiers(), scene.relief()];
+      const read = (lines, closed) => Object.values(lines ?? {}).map((p) => rounded(p, closed));
+      this.#coarse = scene.atlas() ? { land: read(scene.atlas(), true), cuts: read(scene.cuts(), false), borders: read(scene.frontiers(), false) } : null;
+      this.#window = null;
+    }
+    const tier = Math.round(Math.log2(camera.s) * 2) / 2, view = camera.bounds(OVERFLOW / camera.s), w = this.#window;
+    if (w && w.raw === raw && w.tier === tier && view.x0 >= w.box.x0 && view.x1 <= w.box.x1 && view.y0 >= w.box.y0 && view.y1 <= w.box.y1) return w;
+    const mx = (view.x1 - view.x0) * PADDING, my = (view.y1 - view.y0) * PADDING;
+    const box = { x0: view.x0 - mx, x1: view.x1 + mx, y0: view.y0 - my, y1: view.y1 + my };
+    const px = 2 ** -tier, detail = 2.8 * px; // size of a screen pixel at this tier
+
+    const thin = (lines) => lines.map((l) => (Math.max(l.x1 - l.x0, l.y1 - l.y0) < 1.5 * px ? null : simplifyLine(l, 0.3 * px))).filter(Boolean);
+    const area = (lines, fine = detail) => {
+      const path = new Path2D();
+      for (const l of lines) { const p = clipLoop(l, box); if (p.length >= 6) addTo(path, roughen(p, true, fine), true); }
+      return path;
+    };
+    const runs = (line) => {
+      const list = [];
+      visitVisible(line, box, (x, y, start) => { if (start) list.push([x, y]); else list.at(-1).push(x, y); });
+      return list;
+    };
+    const strokes = (lines, fine) => { const path = new Path2D(); for (const l of lines) for (const p of runs(l)) addTo(path, roughen(p, false, fine), false); return path; };
+    const shore = (lines) => {
+      const coast = new Path2D(), sketch = new Path2D(), near = new Path2D(), far = new Path2D();
+      for (const l of lines) for (const p of runs(l)) {
+        const pts = roughen(p, false, detail), calm = roughen(p, false, detail * 3);
+        addTo(coast, pts, false);
+        // A second stroke of the pen, never quite over the first one.
+        addTo(sketch, pts.map(([x, y]) => [x + px * noise(x / px / 6, y / px / 6), y + px * noise(x / px / 6 + 50, y / px / 6)]), false);
+        addOffshore(near, calm, 5.4 * px, 0.3); addOffshore(far, calm, 9.4 * px, 0);
+      }
+      return { coast, sketch, near, far };
+    };
+    const land = thin(raw.land.map(soften)), known = scene.hasFog() ? thin(raw.known.map(soften)) : [];
+    this.#window = { raw, tier, box,
+      real: { land: area(land), ...shore(thin(raw.coast.map(soften))), borders: strokes(thin(raw.borders.map(soften)), detail * 2) },
+      known: area(known, detail * 2),
+      given: this.#coarse && { land: area(thin(this.#coarse.land)), ...shore(thin(this.#coarse.land)), borders: strokes(thin(this.#coarse.borders), detail * 2), cuts: strokes(this.#coarse.cuts, detail * 2) } };
+    return this.#window;
+  }
+
+  /** Brings the canvas up to date. visible(margin): known tiles around the screen, margin in world units.
+   * Returns true if what shows is only the last drawing, stretched or out of date: call again shortly. A zoom or a brush stroke would otherwise redo it on every frame. */
+  show(ctx, { scene, camera, raw, visible, ratio }) {
+    const view = this.#view, { canvas } = ctx, width = camera.width + 2 * MARGIN, height = camera.height + 2 * MARGIN;
+    const dx = Math.round((view.x - camera.x) * camera.s * ratio) / ratio, dy = Math.round((view.y - camera.y) * camera.s * ratio) / ratio;
+    const zoom = camera.s / view.s, zooming = camera.s !== this.#lastScale, covers = (d, size) => Math.abs(d) <= ((size + 2 * MARGIN) * zoom - size) / 2;
+    this.#lastScale = camera.s;
+    if (view.width === width && view.height === height && this.#ratio === ratio && !this.stale(scene) && covers(dx, camera.width) && covers(dy, camera.height)) {
+      const exact = zoom === 1, current = this.#version === scene.version;
+      if ((exact || (zooming && zoom < MAX_STRETCH)) && (current || performance.now() - this.#at < PACE)) {
+        canvas.style.transform = `translate(${dx}px, ${dy}px) scale(${zoom})`;
+        return !exact || !current;
+      }
+    }
+    Object.assign(view, { x: camera.x, y: camera.y, s: camera.s, width, height });
+    this.#version = scene.version; this.#ratio = ratio; this.#at = performance.now();
+    const w = Math.round(width * ratio), h = Math.round(height * ratio);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    canvas.style.transform = '';
+    this.#draw(ctx, { scene, camera: view, raw, visible: visible(6 + MARGIN / camera.s), ratio });
+    return false;
+  }
+
+  #draw(ctx, { scene, camera, raw, visible, ratio }) {
+    const { real, given, known } = this.#lines(scene, camera, raw);
+    const { s, width, height } = camera, px = 1 / s, fog = scene.hasFog();
+    const [ox, oy] = camera.toScreen(0, 0);
+    const world = (c) => c.setTransform(s * ratio, 0, 0, s * ratio, ox * ratio, oy * ratio);
+    const screen = (c) => c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    /** Draws aside, for what must be partly erased before reaching the sheet. */
+    const aside = (paint) => {
+      const c = this.#spare, { canvas } = c;
+      if (canvas.width !== ctx.canvas.width || canvas.height !== ctx.canvas.height) { canvas.width = ctx.canvas.width; canvas.height = ctx.canvas.height; }
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
+      c.save(); paint(c); c.restore();
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(canvas, 0, 0); ctx.restore();
+    };
+    const blank = (c) => { screen(c); c.fillStyle = SEA; c.fillRect(0, 0, width, height); drawPaper(c, camera); };
+
+    /** Sea shading, land and inked coast. ink: strength of the pen. lit: part to brighten, true for all of it. */
+    const drawSheet = (c, shape, ink, lit = null) => {
+      world(c); c.lineJoin = c.lineCap = 'round';
+      for (const [w, a] of [[34, 0.045], [24, 0.05], [15, 0.07], [8, 0.1]]) { c.strokeStyle = `rgba(82,42,10,${a})`; c.lineWidth = w * px; c.stroke(shape.coast); }
+      c.strokeStyle = INK;
+      c.globalAlpha = 0.62; c.lineWidth = 0.95 * px; c.stroke(shape.near);
+      c.globalAlpha = 0.3; c.lineWidth = 0.8 * px; c.stroke(shape.far);
+      // Thicker on the side away from the light: the land stands out from the sheet.
+      c.globalAlpha = 0.6 + 0.25 * ink; c.fillStyle = '#4a2d15';
+      c.save(); c.translate(1.1 * px, 1.7 * px); c.fill(shape.land, 'evenodd'); c.restore();
+      c.globalAlpha = 1; c.fillStyle = LAND; c.fill(shape.land, 'evenodd');
+      c.save(); c.clip(shape.land, 'evenodd');
+      screen(c); drawPaper(c, camera, 0.55); world(c);
+      if (lit) {
+        c.fillStyle = c.strokeStyle = LIT; c.globalAlpha = 0.36;
+        if (lit === true) c.fill(shape.land, 'evenodd');
+        else { c.fill(lit, 'evenodd'); c.globalAlpha = 0.09; for (const w of [6, 12, 19, 27]) { c.lineWidth = w * px; c.stroke(lit); } }
+        c.globalAlpha = 1;
+      }
+      for (const [w, a] of [[26, 0.05], [15, 0.06], [7, 0.1]]) { c.strokeStyle = `rgba(116,66,20,${a})`; c.lineWidth = w * px; c.stroke(shape.coast); }
+      c.restore();
+      const pen = (strength) => {
+        c.strokeStyle = INK; c.globalAlpha = strength; c.lineWidth = 1.35 * px; c.stroke(shape.coast);
+        c.globalAlpha = strength * 0.5; c.lineWidth = 0.75 * px; c.stroke(shape.sketch); c.globalAlpha = 1;
+      };
+      pen(ink);
+      if (lit && lit !== true) { c.save(); c.clip(lit, 'evenodd'); pen(1); c.restore(); }
+    };
+    const drawBorders = (c, shape) => {
+      world(c); c.save(); c.clip(shape.land, 'evenodd'); c.lineJoin = 'round'; c.lineCap = 'butt';
+      c.strokeStyle = 'rgba(150,50,24,.15)'; c.lineWidth = 7 * px; c.stroke(shape.borders);
+      c.strokeStyle = '#8a2f1c'; c.lineWidth = 1.7 * px; c.setLineDash([7 * px, 3.5 * px, 1.6 * px, 3.5 * px]); c.stroke(shape.borders); c.setLineDash([]);
+      c.restore();
+    };
+    /** Where a known continent runs into one the party ignores, the drawing is lost in the paper: a shore would be a lie. */
+    const loseCuts = (c) => {
+      world(c); c.globalCompositeOperation = 'destination-out'; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = '#000';
+      for (const [w, strength] of FADE) { c.globalAlpha = strength; c.lineWidth = w; c.stroke(given.cuts); }
+      c.globalAlpha = 1;
+    };
+    /** Keeps the explored part only, with a rim that melts into the rest. */
+    const keepKnown = (c) => {
+      world(c); c.globalCompositeOperation = 'destination-in'; c.fillStyle = '#000'; c.fill(known, 'evenodd');
+      c.globalCompositeOperation = 'destination-out'; c.strokeStyle = '#000'; c.lineJoin = 'round';
+      for (const [w, strength] of [[16, 0.2], [11, 0.25], [7, 0.35], [3, 0.6]]) { c.globalAlpha = strength; c.lineWidth = w * px; c.stroke(known); }
+    };
+
+    ctx.save(); ctx.globalAlpha = 1;
+    blank(ctx);
+    if (given) {
+      aside((c) => { drawSheet(c, given, 0.6); loseCuts(c); });
+      aside((c) => { blank(c); drawSheet(c, real, 1, true); keepKnown(c); });
+    } else drawSheet(ctx, real, fog ? 0.6 : 1, fog ? known : null);
+
+    world(ctx);
+    const isles = islesPath(scene, visible, px);
+    ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(82,42,10,.16)'; ctx.lineWidth = 7 * px; ctx.stroke(isles);
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.7 * px; ctx.stroke(isles); ctx.fillStyle = LAND; ctx.fill(isles);
+
+    screen(ctx);
+    const read = terrainReader(scene);
+    const onLand = (x, y) => !given || this.#probe.isPointInPath(given.land, x, y, 'evenodd');
+    for (const g of collectRelief(camera, read, onLand)) { ctx.globalAlpha = g.alpha; drawGlyph(ctx, g.kind, g.variant, ...camera.toScreen(g.x, g.y), g.size); }
+    ctx.globalAlpha = 1;
+
+    if (given) {
+      aside((c) => { drawBorders(c, given); loseCuts(c); c.fillStyle = '#000'; c.fill(known, 'evenodd'); });
+      ctx.save(); world(ctx); ctx.clip(known, 'evenodd'); drawBorders(ctx, real); ctx.restore();
+    } else drawBorders(ctx, real);
+
+    screen(ctx);
+    drawWaves(ctx, camera, (x, y) => { const t = read(x, y); return (t >= 0 && IS_LAND[t]) || (given && onLand(x, y)); });
+    ctx.restore();
+  }
+}

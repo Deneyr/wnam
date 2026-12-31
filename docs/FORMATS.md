@@ -8,6 +8,8 @@ Les fichiers sont du JSON. Lecture, migration et nettoyage : `js/core/schema.js`
 {
   "format": "hexmonde/world", "version": 4,
   "id": "…", "name": "…", "savedAt": 1798656141000,
+  "overview": 4.2,              // facultatif : taille d'une case, en pixels, à partir de laquelle la carte passe aux continents (2,3 à 6)
+  "parchment": true,            // facultatif : le zoom Continents est dessiné comme une vieille carte
   "biomes": {
     "0,0": {                    // case centrale du biome, « q,r »
       "t": "f",                 // terrain (code de core/terrain.js)
@@ -56,6 +58,7 @@ Version 3 → 4 : un biome désignait son territoire (`z`), et un pays son conti
   "id": "…", "name": "…", "worldId": "…", "worldName": "…", "savedAt": 1798656141000,
   "atlas": ["<poiId>"],                 // continents dont le groupe a la carte, ou "all" : toutes les terres, même sans continent ou à venir
   "frontiers": true,                    // cette carte montre aussi les frontières des pays connus ; absent = false
+  "relief": true,                       // carte parchemin : relief aussi là où le groupe n'est pas allé ; absent = false
   "fog": { "0,0": "0012…" },            // 37 chiffres : 0 inconnue, 1 terrain seul, 2 explorée
   "revealed": { "<poiId>": true },      // true montré, false caché ; absent = automatique
   "known": { "<poiId>": 1 },            // 0 « ? », 1 type, 2 tout ; absent = 0, ou 2 si le pion est obvious
@@ -83,10 +86,11 @@ Produite par `projectForPlayers()`. C'est tout ce qu'un joueur reçoit.
 
 ```jsonc
 {
-  "meta": { "name": "Les Corbeaux gris", "lands": true },           // lands : ce monde a des territoires, sans dire lesquels
+  "meta": { "name": "Les Corbeaux gris", "lands": true, "overview": 4.2, "parchment": true }, // lands : ce monde a des territoires, sans dire lesquels ; overview, parchment : comme dans le monde
   "atlas": { "<clé>": [x0, y0, x1, y1] },          // silhouettes des continents connus, en dixièmes d'unité
   "cuts": { "<clé>": [x0, y0, x1, y1] },           // lignes où la terre continue vers un continent que le groupe ignore
   "borders": { "<clé>": [x0, y0, x1, y1] },        // frontières des pays connus sur cette carte ; vide sans l'accord du MJ
+  "relief": { "0,0": "t" },                        // par tuile, son terrain principal ; vide sans l'accord du MJ. Rien pour une plaine
   "chunks": { "0,0": { "s": "..fF…", "o": "0011…", "a": ["b1x…"], "continents": {}, "countries": {} } }, // s : . inconnue, minuscule terrain seul, MAJUSCULE explorée
                                                                     // o : rang de l'alias du biome dans a, plus un ; 0 = aucun ou inconnu
                                                                     // continents, countries : comme dans le monde, cases et noms connus seulement

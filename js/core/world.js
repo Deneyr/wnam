@@ -8,6 +8,8 @@
  *   continents, countries: territory of each cell, per tile; see territories.js
  *   icons       { id: { id, name, src } } — imported icons
  *   annotations { id: annotation }  — for the GM only, never sent
+ *   overview    optional: size of a cell (px) from which the map switches to the continents, chosen by the GM; absent, the usual one
+ *   parchment   optional, true: the continents are drawn as an old map, for the players too
  * A cell's terrain: its retouch, otherwise its biome, otherwise the sea.
  * The functions below are pure: they return operations for store.transact().
  */
@@ -21,6 +23,10 @@ import { LAYERS, layerOf, setZones, unlinkTerritory, zoneAt } from './territorie
 export const WORLD_FORMAT = 'hexmonde/world';
 export const WORLD_VERSION = 4;
 export const NO_TOUCH = '.'.repeat(CHUNK_CELLS);
+/** Bounds of world.overview, in px per cell. Below: already continents by default. Above: no room left for the biomes before the cells. */
+export const OVERVIEW_RANGE = [2.3, 6];
+/** The value if it is usable, otherwise undefined: the usual setting. Comes from a file or from the network. */
+export const cleanOverview = (value) => (Number.isFinite(value) && value >= OVERVIEW_RANGE[0] && value <= OVERVIEW_RANGE[1] ? value : undefined);
 
 export const createWorld = (name) => ({
   format: WORLD_FORMAT, version: WORLD_VERSION, id: randomId(), name,

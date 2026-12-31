@@ -11,6 +11,7 @@ import { EMPTY_FOG, homeOf, knownLevel, placePoi } from '../core/campaign.js';
 import { isPoiVisible, spansFor } from '../core/projection.js';
 import { HAS_ISLES, IS_LAND, isOpenSea, terrainIndex } from '../core/terrain.js';
 import { readZones } from '../core/territories.js';
+import { cleanOverview } from '../core/world.js';
 
 const NONE = {};
 const ALL_KNOWN = new Uint8Array(CHUNK_CELLS).fill(2);
@@ -42,7 +43,7 @@ const dominant = (votes) => {
  * places(): the tokens by id · poi(id): token or name, undecorated · iconSrc(id): image of an imported icon
  * nowhere(where): what to say where no territory is known ('sea' | 'unknown'); null to say nothing
  */
-function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName, places, iconSrc, nowhere, reset = () => {}, atlas = () => null, cuts = () => ({}), frontiers = () => ({}) }) {
+function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName, places, iconSrc, nowhere, reset = () => {}, atlas = () => null, cuts = () => NONE, frontiers = () => NONE, relief = () => NONE, overview, parchment }) {
   let cache = new Map();
   const chunk = (key) => {
     let c = cache.get(key);
@@ -71,6 +72,12 @@ function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName,
     annotations,
     /** Outline of the continents, in a party's view, where it is lost in the fog, and the borders it shows. */
     atlas, cuts, frontiers,
+    /** Main terrain of the tiles, where the party has not been; empty unless the GM gives it. */
+    relief,
+    /** Are the continents drawn as an old map? */
+    parchment,
+    /** Zoom of the switch to the continents chosen by the GM, or undefined. */
+    overview,
     /** Without an argument: everything is read again. fogOnly: neither biomes nor terrain have changed. */
     invalidate(changed, fogOnly = false) {
       reset(fogOnly);
@@ -104,6 +111,8 @@ export function createGodScene(getWorld, getCampaign) {
     biomeName: (id) => getWorld().biomes[id]?.n,
     places: () => getWorld().pois,
     iconSrc: (id) => getWorld().icons[id]?.src,
+    overview: () => getWorld().overview,
+    parchment: () => Boolean(getWorld().parchment),
     nowhere: () => null, // the GM knows where nothing has been attached
     pois() {
       const campaign = getCampaign();
@@ -180,6 +189,9 @@ export function createPlayerScene(getView) {
     biomeName: (id) => getView().biomes[id]?.n,
     places: () => getView().pois,
     iconSrc: (id) => getView().icons[id],
+    overview: () => cleanOverview(getView().meta.overview),
+    parchment: () => getView().meta.parchment === true,
+    relief: () => getView().relief ?? NONE, // absent from a GM still on 1.12
     // Same answer whether there is no country or the party is unaware of it: the difference would be a clue.
     nowhere: (where) => (getView().meta.lands ? { names: [], where } : null),
     atlas: () => getView().atlas,

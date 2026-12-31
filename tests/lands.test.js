@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPoi, createWorld, paintCells, placeBiome, removePoi } from '../js/core/world.js';
 import { paintTerritory } from '../js/core/territories.js';
-import { FOG, createCampaign, giveLand, hasLand, setAtlas, setFog, setFrontiers, setRevealed, unmappedLands } from '../js/core/campaign.js';
+import { FOG, createCampaign, giveLand, hasLand, setAtlas, setFog, setFrontiers, setRelief, setRevealed, unmappedLands } from '../js/core/campaign.js';
 import { applyViewPatch, borderedCountries, diffViews, isPoiVisible, projectForPlayers, spansFor } from '../js/core/projection.js';
 import { ATLAS_UNIT, buildAtlas } from '../js/core/atlas.js';
 import { parseDocument } from '../js/core/schema.js';
 import { createStore } from '../js/core/store.js';
 import { biomeCells } from '../js/core/biomes.js';
+import { chunkCenter, parseKey } from '../js/core/chunks.js';
 import { hexDistance, hexToWorld } from '../js/core/hex.js';
 
 /** Two continents joined by land, West (two biomes) and East (two biomes), an island further off, and a nameless land. Vael lies on both. */
@@ -44,6 +45,47 @@ test('un seul continent donné : rien ne trahit les autres, ni silhouette, ni no
   set(setFog(group.doc, [...biomeCells(21, -9), ...biomeCells(60, 0)], FOG.EXPLORED));
   assert.doesNotMatch(JSON.stringify(view()), leak);
   assert.equal(Object.keys(view().atlas).length, 1);
+});
+
+test('relief partout : seulement sur une carte parchemin, avec l’accord du MJ, et sur les continents donnés', () => {
+  const { store, edit, set, view, west, isle } = setup();
+  for (const [q, r] of [[0, 0], [14, -6], [60, 0], [0, 40]]) edit(paintCells(store.doc, biomeCells(q, r), 't'));
+  const middles = () => Object.keys(view().relief).map((key) => hexToWorld(...chunkCenter(...parseKey(key)))[0]);
+  assert.deepEqual([view().relief, view().meta.parchment], [{}, undefined]);
+  set(setRelief(true)); assert.deepEqual(view().relief, {}); // the usual map never shows any
+  edit([{ path: ['parchment'], value: true }]);
+  assert.equal(view().meta.parchment, true);
+  assert.ok(middles().some((x) => x > hexToWorld(55, 0)[0]));
+  assert.ok(Object.values(view().relief).every((code) => code === 't')); // nothing about the plains
+  set(setAtlas([west.id]));
+  assert.ok(middles().length > 0 && middles().every((x) => x < hexToWorld(11, 0)[0])); // no mountain of the East, nor of the nameless land
+  set(setAtlas([isle.id])); assert.ok(middles().every((x) => x > hexToWorld(55, 0)[0]));
+  set(setAtlas([])); assert.deepEqual(view().relief, {});
+  set([...setAtlas('all'), ...setRelief(false)]); assert.deepEqual(view().relief, {});
+});
+
+test('relief partout : ni un îlot ni un lac absents de la carte ne sont trahis', () => {
+  const { store, edit, set, view } = setup();
+  edit([{ path: ['parchment'], value: true }]); set(setRelief(true));
+  edit(paintCells(store.doc, biomeCells(0, 0), 't'));
+  const before = view();
+  edit(paintCells(store.doc, [[0, 20], [1, 20], [0, 21], [1, 21]], 't')); // an islet left out of the outline
+  assert.deepEqual([Object.keys(view().atlas).length, view().relief], [Object.keys(before.atlas).length, before.relief]);
+  edit(paintCells(store.doc, [[0, 0], [1, 0]], 'l'));
+  assert.deepEqual(view().relief, before.relief);
+});
+
+test('carte parchemin : relue du fichier, transmise par différence', () => {
+  const { store, group, set, edit, view } = setup();
+  const world = (parchment) => parseDocument(JSON.stringify({ ...store.doc, parchment })), party = (relief) => parseDocument(JSON.stringify({ ...group.doc, relief }));
+  assert.equal(world(true).parchment, true);
+  for (const wrong of [undefined, false, 'oui', 1]) assert.equal('parchment' in world(wrong), false);
+  assert.deepEqual([party(true).relief, party(undefined).relief, party('oui').relief], [true, false, false]);
+  edit(paintCells(store.doc, biomeCells(0, 0), 't'));
+  const before = view(), copy = structuredClone(before);
+  edit([{ path: ['parchment'], value: true }]); set(setRelief(true));
+  applyViewPatch(copy, structuredClone(diffViews(before, view())));
+  assert.deepEqual(copy, view());
 });
 
 test('terres jointes : la coupure est transmise, le long de la frontière seulement ; entre terres connues il n’y en a pas', () => {

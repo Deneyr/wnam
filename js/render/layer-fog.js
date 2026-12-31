@@ -55,6 +55,7 @@ export class FogLayer {
     ctx.fillStyle = ctx.strokeStyle = '#000';
     if (camera.s < FOG_CELL_SCALE) {
       ctx.fill(contours().knownPath, 'evenodd');
+      this.reset(); // too far to see the wave: without this, it would keep the page redrawing until the next zoom
       return;
     }
     const explored = new Path2D(), glimpsed = new Path2D();

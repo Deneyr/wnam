@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { PeerServer } from 'peer';
-import { campaign, cell, drag, newGroup, newPage, newWorld, noErrors, settle, setup } from './helpers.mjs';
+import { campaign, cell, drag, newGroup, newPage, newWorld, noErrors, settle, setup, world } from './helpers.mjs';
 
 setup();
 
@@ -42,6 +42,50 @@ async function join(link, name, options) {
   await p.waitForSelector('.status[data-state=open]', { timeout: 30000 });
   return p;
 }
+
+test('passage aux continents : le réglage du MJ vaut pour les joueurs, et s’annule', async () => {
+  const gm = await visitor();
+  await newWorld(gm);
+  await gm.keyboard.press('b'); await gm.mouse.click(...await cell(gm, 0, 0));
+  await newGroup(gm);
+  const setting = gm.locator('[aria-label="Régler la vue Continents"]');
+  assert.equal(await setting.isVisible(), false); // a setting of the world, not of a party
+  const ana = await join(await openRoom(gm), 'Ana');
+  await gm.click('dialog >> text=Retour à la carte');
+  await gm.click('.topbar >> text=Monde');
+  await setting.click();
+  const here = gm.locator('.zoom-setting button:has-text("à partir d’ici")');
+  assert.ok(await here.isDisabled()); // still too close
+  const level = (p) => p.textContent('.steps [aria-pressed=true]');
+  for (const p of [gm, ana]) { await p.click('.steps button:has-text("Biomes")'); await settle(p, 900); }
+  await gm.click('[aria-label="Dézoomer"]'); await settle(gm, 500); // 6 / 1.5 = 4 px per cell
+  assert.equal(await level(gm), 'Biomes');
+  await here.click(); await settle(gm);
+  assert.equal(await level(gm), 'Continents');
+  assert.ok(Math.abs((await world(gm)).overview - 4) < 0.02);
+  await ana.click('[aria-label="Dézoomer"]'); await settle(ana, 500);
+  assert.equal(await level(ana), 'Continents');
+  await gm.click('[aria-label^="Annuler"]'); await settle(gm);
+  assert.equal(await level(gm), 'Biomes');
+  assert.equal(await level(ana), 'Biomes'); // redrawn without the player touching anything
+  // The parchment map: same for everyone, drawn on its own canvas, without a change of terrain to trigger it.
+  const parchment = (p) => p.evaluate(() => { const c = document.querySelector('.layer-parchment'); return c.style.display !== 'none' && c.getContext('2d').getImageData(c.width >> 1, 40, 1, 1).data[3] === 255; });
+  for (const p of [gm, ana]) { await p.click('.steps button:has-text("Continents")'); await settle(p, 1000); }
+  assert.deepEqual([await parchment(gm), await parchment(ana)], [false, false]);
+  await gm.click('.toggle:has-text("Carte parchemin")'); await settle(gm, 1200);
+  assert.equal((await world(gm)).parchment, true);
+  assert.deepEqual([await parchment(gm), await parchment(ana)], [true, true]);
+  for (const p of [gm, ana]) await p.click('.steps button:has-text("Biomes")');
+  await settle(gm, 1000);
+  assert.deepEqual([await parchment(gm), await parchment(ana)], [false, false]); // only the continents
+  await gm.focus('.zoom-setting button:not(:disabled)'); await gm.keyboard.press('Escape');
+  assert.equal(await gm.locator('.zoom-setting').isVisible(), false);
+  // Relief of unexplored places: a choice for each party, offered only with this map.
+  await gm.click('.topbar >> text=Campagne'); await gm.keyboard.press('f');
+  await gm.click('.toggle:has-text("Relief partout")'); await settle(gm);
+  assert.equal((await campaign(gm)).relief, true);
+  noErrors(gm, ana);
+});
 
 test('une session complète, en WebRTC', async () => {
   const gm = await visitor();

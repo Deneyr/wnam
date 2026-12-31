@@ -37,7 +37,9 @@ console.table(await page.evaluate(async () => {
   renderer.setScene(createGodScene(() => world, () => null));
   const rows = [];
   // Then again with the Territory tool open.
-  for (const [s, tool] of [1.5, 2.8, 4, 6, 10, 14, 26].map((s) => [s, false]).concat([[1.5, true], [4, true], [10, true], [14, true]])) {
+  // Finally the parchment map, up to its closest setting.
+  for (const [s, tool, old] of [1.5, 2.8, 4, 6, 10, 14, 26].map((s) => [s, false]).concat([[1.5, true], [4, true], [10, true], [14, true], [0.8, false, true], [1.5, false, true], [4, false, true]])) {
+    world.parchment = old; world.overview = old && s > 2 ? s : undefined;
     renderer.zones = tool ? { tones: territoryTones(world), active: 'countries' } : null;
     renderer.camera.jumpTo({ x: 0, y: 0, s }); renderer.invalidate();
     await new Promise((ok) => setTimeout(ok, 300));
@@ -52,7 +54,7 @@ console.table(await page.evaluate(async () => {
       };
       renderer.invalidate();
     });
-    rows.push({ 'px par case': s, territoires: tool ? 'oui' : '', dessiné: `${renderer.stats.count} ${renderer.stats.unit}`, 'ms par image': Math.round(times.sort((x, y) => x - y)[12]) });
+    rows.push({ 'px par case': s, territoires: tool ? 'oui' : '', parchemin: old ? 'oui' : '', dessiné: `${renderer.stats.count} ${renderer.stats.unit}`, 'ms par image': Math.round(times.sort((x, y) => x - y)[12]), 'la pire': Math.round(times.at(-1)) });
   }
   return rows;
 }));

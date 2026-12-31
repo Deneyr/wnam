@@ -1,5 +1,5 @@
 /**
- * Conductor of the rendering: three stacked canvases (terrain, fog, marks),
+ * Conductor of the rendering: four stacked canvases (terrain, fog, parchment, marks),
  * redrawn only when necessary.
  */
 import { CHUNK_CELLS, chunkCell, chunkCenter } from '../core/chunks.js';
@@ -12,6 +12,7 @@ import { FOG_CELL_SCALE, FogLayer } from './layer-fog.js';
 import { iconImage } from './icon-image.js';
 import { drawBiomes, drawBorders, drawCells, drawCoast, drawLand } from './layer-map.js';
 import { drawMarks } from './layer-marks.js';
+import { PARCHMENT_FONT, ParchmentLayer, drawFrame } from './layer-parchment.js';
 import { ZoneLayer } from './layer-zones.js';
 import { currentLevel, levelWeights } from './lod.js';
 import { visibleChunks } from './visible.js';
@@ -30,9 +31,9 @@ export class Renderer {
   stats = { level: 0, count: 0, unit: 'cases', ms: 0 };
   onFrame = () => {};
 
-  #map; #fog; #marks; #scene = null; #fogLayer = new FogLayer(); #contours = new ContourCache(); #zoneLayer = new ZoneLayer();
+  #map; #fog; #old; #marks; #scene = null; #fogLayer = new FogLayer(); #contours = new ContourCache(); #zoneLayer = new ZoneLayer(); #parchment = new ParchmentLayer();
   #dirty = { map: true, fog: true, marks: true };
-  #effects = []; #hits = []; #frame = 0; #timer = 0; #dpr = 1;
+  #effects = []; #hits = []; #frame = 0; #timer = 0; #dpr = 1; #look = ''; #font = null; #settling = 0;
   #still = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(root) {
@@ -43,7 +44,7 @@ export class Renderer {
       return canvas.getContext('2d');
     };
     this.root = root;
-    this.#map = layer('map'); this.#fog = layer('fog'); this.#marks = layer('marks');
+    this.#map = layer('map'); this.#fog = layer('fog'); this.#old = layer('parchment'); this.#marks = layer('marks');
     new ResizeObserver(() => this.#resize()).observe(root);
     this.#resize();
     document.fonts?.ready.then(() => this.invalidate('marks'));
@@ -163,9 +164,12 @@ export class Renderer {
     const flying = camera.step(now);
     if (flying || this.#dirty.camera) this.#dirty = { map: true, fog: true, marks: true };
 
-    const { s } = camera;
-    const weights = levelWeights(s);
-    const level = currentLevel(s);
+    const { s } = camera, overview = scene.overview(), look = `${overview} ${scene.parchment()}`;
+    if (look !== this.#look) { this.#look = look; this.#dirty = { map: true, fog: true, marks: true }; } // no tile has changed, yet everything looks different
+    const weights = levelWeights(s, overview);
+    const level = currentLevel(s, overview);
+    const old = scene.parchment() && weights.continents > 0; // the continents are an old map, laid over the rest
+    const covered = old && weights.continents === 1;
     const showGrid = this.showGrid && !this.root.dataset.sealed;
     const withFog = scene.hasFog();
     let visible = null;
@@ -174,7 +178,12 @@ export class Renderer {
     const around = () => (wide ??= visibleChunks(camera, scene, false, 6));
     const contours = () => this.#contours.get(scene, camera);
 
-    if (this.#dirty.map) {
+    if (this.#dirty.map || (old && this.#parchment.stale(scene))) this.#drawParchment({ scene, contours, old, alpha: weights.continents });
+    if (this.#dirty.map && covered) {
+      let count = contours().points;
+      if (scene.atlas()) count += atlasPoints(scene.atlas()) + atlasPoints(scene.frontiers());
+      this.stats = { level, count, unit: tr('points de côte'), ms: performance.now() - now };
+    } else if (this.#dirty.map) {
       const ctx = this.#map;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -198,7 +207,8 @@ export class Renderer {
       this.stats = { level, count, unit, ms: performance.now() - now };
     }
 
-    if (withFog && (this.#dirty.fog || this.#fogLayer.busy)) {
+    if (covered) this.#fogLayer.reset();
+    else if (withFog && (this.#dirty.fog || this.#fogLayer.busy)) {
       this.#fogLayer.draw(this.#fog, {
         camera, scene, visible: s >= FOG_CELL_SCALE ? seen() : [], contours, now,
         ratio: FOG_RATIO, offset: FOG_MARGIN, drift: this.#still.matches ? 0 : now * 0.0025,
@@ -206,14 +216,14 @@ export class Renderer {
     }
 
     this.#effects = this.#effects.filter((e) => now - e.t0 < e.life);
-    if (this.#dirty.marks || this.#effects.length) this.#drawMarks({ scene, around, contours, level, weights, now });
+    if (this.#dirty.marks || this.#effects.length) this.#drawMarks({ scene, around, contours, level, weights, old, now });
 
     this.#dirty = { map: false, fog: false, marks: false };
     if (flying) { this.#dirty.camera = true; this.#schedule(); }
     else if (this.#effects.length || this.#fogLayer.busy) {
       this.#dirty.marks = this.#effects.length > 0;
       this.#schedule();
-    } else if (withFog && !this.#still.matches && !this.#timer) {
+    } else if (withFog && !covered && !this.#still.matches && !this.#timer) {
       this.#timer = setTimeout(() => { this.#timer = 0; if (!document.hidden) this.invalidate('fog'); else this.#wait(); }, AMBIENT_MS);
     }
     this.onFrame(this);
@@ -221,13 +231,26 @@ export class Renderer {
 
   #wait() { document.addEventListener('visibilitychange', () => this.invalidate('fog'), { once: true }); }
 
-  #drawMarks({ scene, around, contours, level, weights, now }) {
+  #drawParchment({ scene, contours, old, alpha }) {
+    const { canvas } = this.#old;
+    canvas.style.display = old ? '' : 'none';
+    if (!old) return;
+    canvas.style.opacity = alpha;
+    this.#font ??= document.fonts?.load(`700 20px ${PARCHMENT_FONT}`).then(() => this.invalidate('marks')); // only fetched for those who use it
+    contours();
+    clearTimeout(this.#settling);
+    const waiting = this.#parchment.show(this.#old, { scene, camera: this.camera, raw: this.#contours.raw, visible: (margin) => visibleChunks(this.camera, scene, false, margin), ratio: this.#dpr });
+    if (waiting) this.#settling = setTimeout(() => this.invalidate('map'), 120);
+  }
+
+  #drawMarks({ scene, around, contours, level, weights, old, now }) {
     const ctx = this.#marks;
     const { camera } = this;
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, 0, 0);
     ctx.clearRect(0, 0, camera.width, camera.height);
     const atlas = scene.atlas();
-    if (atlas && weights.continents > 0) drawAtlas(ctx, { atlas, cuts: scene.cuts(), frontiers: scene.frontiers(), camera, contours: contours(), alpha: weights.continents, ratio: this.#dpr });
+    if (atlas && !old && weights.continents > 0) drawAtlas(ctx, { atlas, cuts: scene.cuts(), frontiers: scene.frontiers(), camera, contours: contours(), alpha: weights.continents, ratio: this.#dpr });
+    if (old) drawFrame(ctx, camera, weights.continents);
     if (this.zones) this.#zoneLayer.draw(ctx, { ...this.zones, scene, camera, visible: around, contours, ratio: this.#dpr });
     if (this.selectedBiome && level < 2) this.#outlineBiome(ctx, this.selectedBiome);
     if (this.selection && level < 2) this.#outline(ctx, this.selection, '#ffffff', 3);
@@ -235,7 +258,7 @@ export class Renderer {
     const reach = this.brush?.explore ? this.brush : this.proposal;
     if (reach) this.#drawReach(ctx, reach);
     if (this.brush && !this.brush.explore) this.#drawBrush(ctx);
-    this.#hits = drawMarks(ctx, { scene, camera, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus,
+    this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus,
       imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
     for (const e of this.#effects) this.#drawEffect(ctx, e, (now - e.t0) / e.life);
   }

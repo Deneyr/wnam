@@ -1,14 +1,14 @@
 /** The GM's application: one open world, its campaigns, and the room if there is one. */
 import { BaseApp } from './base-app.js';
-import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, homeOf, knownLevel, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRevealed, settlePositions, unmappedLands } from '../core/campaign.js';
+import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, homeOf, knownLevel, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRelief, setRevealed, settlePositions, unmappedLands } from '../core/campaign.js';
 import { buildAtlas } from '../core/atlas.js';
-import { borderedCountries, isPoiVisible, keepKnowledge, projectForPlayers, spansFor } from '../core/projection.js';
+import { borderedCountries, isPoiVisible, keepKnowledge, projectForPlayers, showsRelief, spansFor } from '../core/projection.js';
 import { poiType } from '../core/poi-types.js';
 import { createStore } from '../core/store.js';
 import { parseKey } from '../core/chunks.js';
 import { hexToWorld } from '../core/hex.js';
 import { chunksTouching, findBiome } from '../core/biomes.js';
-import { editBiome, moveBiome, putAnnotation, putPoi, removeAnnotation, removeBiome, removePoi, retypePoi } from '../core/world.js';
+import { OVERVIEW_RANGE, cleanOverview, editBiome, moveBiome, putAnnotation, putPoi, removeAnnotation, removeBiome, removePoi, retypePoi } from '../core/world.js';
 import { MAX_ICONS, createIcons, putIcons, removeIcon } from '../core/custom-icons.js';
 import { followTerrain, layerOf, listTerritories, strayLand, territoryTones } from '../core/territories.js';
 import { HostSession } from '../net/host-session.js';
@@ -68,9 +68,9 @@ export class GmApp extends BaseApp {
   /** Rebuilding the outline of a huge world takes a while: at most once per ATLAS_DELAY while painting. */
   #currentAtlas() {
     const a = this.#atlas, given = this.campaign.atlas;
-    const countries = borderedCountries(this.world, this.campaign, this.#spans), bordered = countries?.join() ?? '';
-    if (!a.value || a.given !== given || a.bordered !== bordered || (a.dirty && performance.now() - a.at > ATLAS_DELAY)) {
-      this.#atlas = { value: buildAtlas(this.world, given, countries), given, bordered, dirty: false, at: performance.now(), timer: 0 };
+    const countries = borderedCountries(this.world, this.campaign, this.#spans), bordered = countries?.join() ?? '', relief = showsRelief(this.world, this.campaign);
+    if (!a.value || a.given !== given || a.bordered !== bordered || a.relief !== relief || (a.dirty && performance.now() - a.at > ATLAS_DELAY)) {
+      this.#atlas = { value: buildAtlas(this.world, given, countries, relief), given, bordered, relief, dirty: false, at: performance.now(), timer: 0 };
     } else if (a.dirty && !a.timer) {
       a.timer = setTimeout(() => {
         a.timer = 0;
@@ -245,6 +245,14 @@ export class GmApp extends BaseApp {
   redo() { const label = this.#store?.redo(); if (label) this.notify(tr('Rétabli : {label}', { label })); }
 
   rename(name) { this.editWorld(tr('Nom du monde'), [{ path: ['name'], value: name }]); }
+  /** Whether the current zoom may start the continents: 0 yes, 1 too close, -1 too far. */
+  get overviewFit() { const { s } = this.renderer.camera; return s > OVERVIEW_RANGE[1] ? 1 : s < OVERVIEW_RANGE[0] ? -1 : 0; }
+  /** here: the map switches to the continents from the zoom on screen; otherwise, back to the usual one. */
+  setOverview(here) {
+    const value = here ? cleanOverview(Math.ceil(this.renderer.camera.s * 100) / 100) : undefined;
+    if (!here || value) this.editWorld(tr('Passage aux continents'), [{ path: ['overview'], value }]);
+  }
+  setParchment(on) { this.editWorld(tr('Carte parchemin'), [{ path: ['parchment'], value: on || undefined }]); }
   /** Each campaign keeps a copy of its world's name. Copied here, so undo and redo are covered too. */
   #copyWorldName() {
     for (const c of this.campaigns) this.#editQuietly(c, [{ path: ['worldName'], value: this.world.name }]);
@@ -284,6 +292,7 @@ export class GmApp extends BaseApp {
   shareAtlas(on) { this.editCampaign(tr('Carte des continents'), setAtlas(on ? 'all' : [])); }
   shareLand(id, on) { this.editCampaign(tr('Carte des continents'), giveLand(this.world, this.campaign, id, on)); }
   shareFrontiers(on) { this.editCampaign(tr('Frontières des pays'), setFrontiers(on)); }
+  shareRelief(on) { this.editCampaign(tr('Relief partout'), setRelief(on)); }
   /** level: KNOWN.NOTHING, TYPE or ALL, for the open party */
   identify(poiId, level) { this.editCampaign(tr('Informations données'), setKnown(poiId, level)); }
   /** state: true (shown), false (hidden) or undefined (automatic), for the open party */
