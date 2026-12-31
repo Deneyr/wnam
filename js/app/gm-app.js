@@ -303,7 +303,7 @@ export class GmApp extends BaseApp {
   /** Places the party token, or brings it here if it exists: a campaign has only one. */
   placeGroup(q, r) {
     const pawn = this.groupPawn ?? { ...NEW_PAWN, id: randomId(), q, r, text: this.campaign.name, author: this.userName };
-    this.putAnnotation({ ...pawn, scope: 'campaign' }, this.groupPawn ? { q, r } : { q, r, sight: pawn.sight });
+    this.putAnnotation({ ...pawn, scope: 'campaign' }, this.groupPawn ? { q, r, toward: undefined, rest: undefined } : { q, r, sight: pawn.sight });
     this.select({ kind: 'annotation', id: pawn.id });
   }
   /** After a move: offers to lift the fog within range, or does it if the GM has set it so. */
@@ -410,11 +410,13 @@ export class GmApp extends BaseApp {
     if (!this.canEdit(hit.kind, hit.item)) return false;
     return !(hit.kind === 'poi' && poiType(hit.item.type).label) || this.selection?.id === hit.id;
   }
-  move(hit, q, r) {
+  /** spot: see pawnSpot(). */
+  move(hit, spot) {
+    const { q, r } = spot;
     const item = this.findItem(hit);
     if (!item) return;
     if (hit.kind === 'poi' && this.mode === 'campaign') this.moveCharacter(item.id, { q, r });
-    else if (hit.kind === 'poi') this.editPoi(item, { q, r }); else this.putAnnotation(item, { q, r });
+    else if (hit.kind === 'poi') this.editPoi(item, { q, r }); else this.putAnnotation(item, spot);
   }
 
   /** Names of the parties that find this character elsewhere than in the world. */
@@ -465,7 +467,7 @@ export class GmApp extends BaseApp {
         putAnnotation: (ann) => {
           const before = store.doc.annotations[ann.id];
           store.transact(tr('Joueur'), putAnnotation(ann), silent);
-          if (before && (before.q !== ann.q || before.r !== ann.r)) this.#lookAround(ann.id);
+          if (before && (before.q !== ann.q || before.r !== ann.r || before.toward !== ann.toward)) this.#lookAround(ann.id);
         },
         removeAnnotation: (id) => store.transact(tr('Joueur'), removeAnnotation(id), silent),
         onPeers: (peers) => { if (this.room?.session === session) { this.room.peers = peers; this.emit('context'); } },

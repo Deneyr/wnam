@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 1.11.1 (31 décembre 2026)
+
+- L'option « Arrêt entre deux cases » est aussi dans le panneau des joueurs. C'est un réglage personnel : chacun l'active pour ses propres déplacements, et son navigateur s'en souvient.
+
+## 1.11.0 (31 décembre 2026)
+
+- **Pion du groupe arrêté entre deux cases**, sur option, pour une marche interrompue par la fatigue. Glissé près d'un bord, il s'arrête sur la frontière. Le MJ et les joueurs peuvent l'y poser.
+- Rien ne se révèle tant qu'il n'est pas entièrement sur une case : ni brume, ni personnages.
+- Protocole des rooms version 8 : le MJ et les joueurs doivent recharger la page.
+
 ## 1.10.0 (31 décembre 2026)
 
 - Deux nouveaux types de lieu : **Rivière** et **Caverne**.

@@ -1,5 +1,5 @@
 /** What the GM and the players have in common: map, selection, tools. */
-import { hexToWorld } from '../core/hex.js';
+import { DIRS, hexToWorld } from '../core/hex.js';
 import { ANNOTATION_COLORS } from '../core/annotations.js';
 import { FOG } from '../core/campaign.js';
 
@@ -15,7 +15,17 @@ export class BaseApp {
   magnet = false; // Shift held: a biome snaps to its neighbours
   #listeners = new Set();
 
-  constructor(renderer) { this.renderer = renderer; }
+  /** Each person's own choice, kept in their browser: when they drag the party token near an edge, it stops between the two cells. */
+  midway = false;
+
+  constructor(renderer) {
+    this.renderer = renderer;
+    try { this.midway = localStorage.getItem('hexmonde.midway') === 'yes'; } catch { /* a convenience */ }
+  }
+  setMidway(on) {
+    this.midway = on;
+    try { localStorage.setItem('hexmonde.midway', on ? 'yes' : 'no'); } catch { /* a convenience */ }
+  }
 
   onChange(fn) { this.#listeners.add(fn); }
   /** reason: 'ui' | 'data' | 'selection' | 'context' */
@@ -35,7 +45,8 @@ export class BaseApp {
   updateSelectionMark() {
     const t = this.selection;
     const at = !t ? null : t.kind === 'cell' ? t : this.findItem(t);
-    this.renderer.selection = at ? [at.q, at.r] : null;
+    const next = DIRS[at?.toward]; // on a border: both cells
+    this.renderer.selection = at ? [[at.q, at.r], ...(next ? [[at.q + next[0], at.r + next[1]]] : [])] : null;
     this.renderer.focus = { ...this.renderer.focus, id: t?.id };
     this.renderer.invalidate('marks');
   }

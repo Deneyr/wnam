@@ -194,6 +194,24 @@ test('pion du groupe : un joueur le déplace, mais ne touche ni à sa portée ni
   r.end(a);
 });
 
+test('arrêt entre deux cases : un joueur peut y poser le pion, sans avancer la vision du groupe', async () => {
+  const r = await room();
+  const a = await r.join('Ana');
+  const { id } = Object.values(r.store.doc.annotations).find((x) => x.sight), pawn = () => r.store.doc.annotations[id];
+  const start = pawn();
+  a.putAnnotation({ ...start, sight: 10, autoReveal: true, q: start.q + 5, toward: 2, rest: { q: start.q + 5, r: start.r } }); // lies about where it last stood
+  await wait();
+  assert.deepEqual(pawn(), { ...start, q: start.q + 5, toward: 2, rest: { q: start.q, r: start.r } });
+  assert.deepEqual(a.view.annotations[id], pawn()); // and the player's screen is put right
+  a.putAnnotation({ ...pawn(), toward: 9 });
+  await wait();
+  assert.equal('toward' in pawn(), false);
+  a.putAnnotation(start);
+  await wait();
+  assert.deepEqual(pawn(), start);
+  r.end(a);
+});
+
 test('un joueur éloigne le pion : le personnage disparaît chez tous, le lieu reste', async () => {
   const r = await room();
   const pawn = Object.values(r.store.doc.annotations).find((x) => x.sight);

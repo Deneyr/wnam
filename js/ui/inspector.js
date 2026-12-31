@@ -173,19 +173,21 @@ function annotationPanel(app, ann) {
   if (!app.canEdit('annotation', ann)) return [title, paragraph(ann.text), author];
   const edit = (patch) => app.putAnnotation(current(app, 'annotation', ann), patch);
   return [title,
+    ann.toward !== undefined && h('p', { class: 'state' }, icon('waypoints', 18), tr('À mi-chemin entre deux cases')),
     ann.kind === 'token'
       ? field(tr('Nom'), text('input', ann.text, (v) => edit({ text: v }), { maxLength: 60 }))
       : field(tr('Texte'), text('textarea', ann.text, (v) => edit({ text: v }), { maxLength: MAX_TEXT, rows: 4 })),
     !ann.sight && segmented(tr('Type'), KINDS, ann.kind, (kind) => edit({ kind })),
     colorPicker(ann.color, (color) => edit({ color })),
-    ann.sight && app.role === 'gm' && app.mode === 'campaign' && pawnSettings(ann, edit),
+    ann.sight && app.role === 'gm' && app.mode === 'campaign' && pawnSettings(app, ann, edit),
     app.role === 'player' && ann.sight && h('p', { class: 'hint' }, tr('Pion du groupe : vous pouvez le déplacer, le MJ décide de ce que vous découvrez.')),
+    app.role === 'player' && ann.sight && midwayToggle(app, tr('Réglage personnel : glissez le pion près d’un bord pour l’arrêter sur la frontière. Rien ne se révèle tant qu’il n’est pas entièrement sur une case.')),
     app.role === 'gm' && app.mode === 'campaign' && toggle(tr('Réservée au MJ'), Boolean(ann.gmOnly), (gmOnly) => edit({ gmOnly }), tr('Les joueurs ne la reçoivent pas.')),
     app.mode === 'world' && h('p', { class: 'hint' }, tr('Annotation du monde : visible par toi seul, dans tous les groupes.')),
     author, !(app.role === 'player' && ann.sight) && remove(app, 'annotation', ann)];
 }
 
-function pawnSettings(ann, edit) {
+function pawnSettings(app, ann, edit) {
   const range = (label, key, min, name, hint) => {
     const value = h('output', {}, name(ann[key] ?? 0));
     const input = h('input', { type: 'range', min, max: MAX_SIGHT, value: ann[key] ?? 0,
@@ -196,8 +198,12 @@ function pawnSettings(ann, edit) {
   return h('div', { class: 'pawn' },
     range(tr('Portée d’exploration'), 'sight', 1, cells, tr('Tout est révélé : terrain et lieux. Les personnages ne se voient qu’à cette portée.')),
     range(tr('Portée de terrain'), 'glimpse', 0, (n) => (n ? plural(n, '{n} case de plus', '{n} cases de plus') : tr('Aucune')), tr('Au-delà, le groupe distingue le terrain, sans les lieux.')),
-    toggle(tr('Toujours lever la brume'), Boolean(ann.autoReveal), (autoReveal) => edit({ autoReveal }), tr('Sans demander, même si un joueur le déplace.')));
+    toggle(tr('Toujours lever la brume'), Boolean(ann.autoReveal), (autoReveal) => edit({ autoReveal }), tr('Sans demander, même si un joueur le déplace.')),
+    midwayToggle(app, tr('Réglage personnel : glisse le pion près d’un bord pour l’arrêter sur la frontière. Rien ne se révèle tant qu’il n’est pas entièrement sur une case.')));
 }
+
+/** Not a setting of the token: it only changes what this person's own gestures do. */
+const midwayToggle = (app, hint) => toggle(tr('Arrêt entre deux cases'), app.midway, (on) => app.setMidway(on), hint);
 
 /** Up-to-date version of the item: the panel may predate the last keystroke. */
 const current = (app, kind, item) => app.findItem({ kind, id: item.id }) ?? item;

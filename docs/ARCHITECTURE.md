@@ -42,6 +42,8 @@ Trois états par case : inconnue, terrain seul, explorée. Les données inconnue
 
 Visibilité d'un lieu, dans l'ordre : décision du MJ pour ce groupe (Montré ou Caché), puis « secret », puis règle automatique (case explorée ; carte du continent pour les noms de continents et de pays). Un personnage doit en plus être à portée d'exploration du pion du groupe : un lieu découvert reste connu, un personnage se perd de vue. Sans pion sur la carte, la case explorée suffit.
 
+Le pion du groupe peut s'arrêter sur la frontière entre deux cases si la personne qui le glisse a activé l'option. C'est une préférence de son navigateur (`app.midway`), pas un réglage du pion. Sa position est la case qu'il quitte, et `toward` dit vers quelle voisine il va. Rien ne se révèle avant qu'il soit entièrement sur une case : la brume ne se lève pas, et les personnages en vue se calculent depuis `rest`, la dernière case où il s'est posé (`lastStand()`). `HostSession` calcule `rest` lui-même : un joueur pourrait mentir.
+
 ### Biomes dans la vue d'un groupe
 Un joueur doit voir la limite entre deux biomes connus, mais pas apprendre où un biome s'arrête sous la brume. Il reçoit donc, pour ses seules cases connues, un alias par biome : ni centre, ni nombre de cases cachées. Son navigateur dessine un hexagone entier si les 37 cases sont connues, sinon les cases une par une.
 

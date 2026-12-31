@@ -41,6 +41,6 @@ export class PlayerApp extends BaseApp {
     const t = this.selection;
     if (t?.kind === 'annotation' && this.canEdit('annotation') && !this.findItem(t)?.sight) this.removeItem('annotation', t);
   }
-  move(hit, q, r) { const item = this.findItem(hit); if (item) this.putAnnotation(item, { q, r }); }
+  move(hit, spot) { const item = this.findItem(hit); if (item) this.putAnnotation(item, spot); }
   ping(q, r) { this.session.ping(q, r); }
 }

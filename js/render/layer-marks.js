@@ -1,5 +1,6 @@
 /** Places, annotations and names, above the fog. Keeps the position of each mark for clicks. */
 import { cellToChunk, chunkKey } from '../core/chunks.js';
+import { itemPoint } from '../core/campaign.js';
 import { hexToWorld } from '../core/hex.js';
 import { poiRank, poiType } from '../core/poi-types.js';
 import { iconPath } from './icon-path.js';
@@ -39,9 +40,9 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
   const cells = new Map();
   const place = (item, kind) => {
     const drag = dragging?.id === item.id ? dragging : null;
-    const [x, y] = drag ? camera.toScreen(drag.x, drag.y) : camera.toScreen(...hexToWorld(item.q, item.r));
+    const [x, y] = drag ? camera.toScreen(drag.x, drag.y) : camera.toScreen(...itemPoint(item));
     if (!onScreen(x, y)) return;
-    const key = drag ? 'drag' : `${item.q},${item.r}`;
+    const key = drag ? 'drag' : item.toward === undefined ? `${item.q},${item.r}` : item.id; // on a border, it shares no cell
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push({ item, kind, x, y });
   };

@@ -1,9 +1,10 @@
 /** Mouse, pen, touch and keyboard → camera moves and tool gestures. */
-import { pawnReach } from '../core/campaign.js';
+import { itemPoint, pawnReach, pawnSpot } from '../core/campaign.js';
 import { hexLine, worldToHex } from '../core/hex.js';
 import { TOOLS, TOOLSETS } from './tools.js';
 
 const CLICK_SLOP = 5;
+const BORDER_SCALE = 10; // pixels per cell radius below which a border is too fine to aim at
 
 export function bindInput(app, surface) {
   const { renderer } = app;
@@ -14,6 +15,8 @@ export function bindInput(app, surface) {
 
   const local = (e) => { const r = surface.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const cellAt = (p) => worldToHex(...camera.toWorld(...p));
+  /** Where the dragged item would land. Only a party token can stop on a border, if this person wants it to. */
+  const spotAt = (p, item) => pawnSpot(item, ...camera.toWorld(...p), Boolean(item.sight) && app.midway && camera.s >= BORDER_SCALE);
   const tool = () => TOOLS[app.ui.tool];
   const moved = () => { renderer.invalidate(); };
 
@@ -77,10 +80,10 @@ export function bindInput(app, surface) {
       gesture.travelled = true;
       if (gesture.type === 'pan') { camera.panBy(p[0] - gesture.prev[0], p[1] - gesture.prev[1]); moved(); }
       else {
-        const [x, y] = camera.toWorld(...p);
+        const { item } = gesture.hit, spot = spotAt(p, item), { q, r } = spot;
+        const [x, y] = spot.toward === undefined ? camera.toWorld(...p) : itemPoint(spot); // snaps to the border: seen before letting go
         renderer.dragging = { id: gesture.hit.id, x, y };
-        const [q, r] = cellAt(p), { item } = gesture.hit;
-        renderer.brush = item.sight ? pawnReach({ ...item, q, r }) : { cells: [[q, r]], color: '#ffffff' };
+        renderer.brush = spot.toward !== undefined ? null : item.sight ? pawnReach({ ...item, q, r }) : { cells: [[q, r]], color: '#ffffff' };
         renderer.invalidate('marks');
       }
       gesture.prev = p;
@@ -96,7 +99,7 @@ export function bindInput(app, surface) {
     const p = local(e);
     if (!g || e.type === 'pointercancel') return hover(null);
     if (g.type === 'paint') { if (g.pending) { gesture = g; paintTo(g.pending, e); gesture = null; } }
-    else if (g.type === 'move' && g.travelled) app.move(g.hit, ...cellAt(p));
+    else if (g.type === 'move' && g.travelled) app.move(g.hit, spotAt(p, g.hit.item));
     else if (!g.travelled && !g.wantsPan) {
       if (tool().click) tool().click(app, ...cellAt(p));
       else app.selectAt(g.hit, ...cellAt(p));

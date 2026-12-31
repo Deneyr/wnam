@@ -11,6 +11,9 @@ export const isId = (id) => typeof id === 'string' && /^[0-9a-z]{4,32}$/.test(id
 export const cleanText = (value, max = MAX_TEXT) =>
   String(value ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').slice(0, max);
 
+/** Rank of a neighbour in DIRS (hex.js). */
+export const isDirection = (d) => Number.isInteger(d) && d >= 0 && d < 6;
+
 /** Returns a clean annotation, or null. Apply it to anything coming from a file or the network. */
 export function sanitizeAnnotation(raw) {
   if (!raw || typeof raw !== 'object' || !isId(raw.id) || !isCoord(raw.q) || !isCoord(raw.r)) return null;
@@ -23,10 +26,15 @@ export function sanitizeAnnotation(raw) {
   };
   if (raw.gmOnly === true) out.gmOnly = true;
   // Party token: `sight` = exploration range in cells, `glimpse` = extra cells where only the terrain is made out, `autoReveal` = lift the fog without asking.
+  // `toward` = stopped on the border between two cells, on its way from (q, r) to that neighbour; `rest` = { q, r }, the last cell it stood fully on.
   if (out.kind === 'token' && Number.isInteger(raw.sight) && raw.sight >= 1 && raw.sight <= MAX_SIGHT) {
     out.sight = raw.sight;
     if (Number.isInteger(raw.glimpse) && raw.glimpse >= 1 && raw.glimpse <= MAX_SIGHT) out.glimpse = raw.glimpse;
     if (raw.autoReveal === true) out.autoReveal = true;
+    if (isDirection(raw.toward)) {
+      out.toward = raw.toward;
+      out.rest = isCoord(raw.rest?.q) && isCoord(raw.rest?.r) ? { q: raw.rest.q, r: raw.rest.r } : { q: raw.q, r: raw.r };
+    }
   }
   return out;
 }

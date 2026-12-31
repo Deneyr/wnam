@@ -230,7 +230,7 @@ export class Renderer {
     if (atlas && weights.continents > 0) drawAtlas(ctx, { atlas, cuts: scene.cuts(), frontiers: scene.frontiers(), camera, contours: contours(), alpha: weights.continents, ratio: this.#dpr });
     if (this.zones) this.#zoneLayer.draw(ctx, { ...this.zones, scene, camera, visible: around, contours, ratio: this.#dpr });
     if (this.selectedBiome && level < 2) this.#outlineBiome(ctx, this.selectedBiome);
-    if (this.selection && level < 2) this.#outline(ctx, [this.selection], '#ffffff', 3);
+    if (this.selection && level < 2) this.#outline(ctx, this.selection, '#ffffff', 3);
     // Same colours for what is offered and for the token's preview: both at once would blend together.
     const reach = this.brush?.explore ? this.brush : this.proposal;
     if (reach) this.#drawReach(ctx, reach);

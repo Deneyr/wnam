@@ -83,6 +83,19 @@ test('une session complète, en WebRTC', async () => {
   await gm.click('.reveal button:has-text("Toujours lever")'); await settle(gm);
   assert.ok(await known() > before);
 
+  // The player turns the option on, for themselves alone, and puts the token on an edge: nothing is lifted, even with "always lift".
+  const pawn = async () => Object.values((await campaign(gm)).annotations).find((a) => a.sight), lifted = await known();
+  await ana.click('[aria-label="Aller au pion du groupe"]'); await settle(ana, 900);
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  await ana.mouse.click(cx, cy); await ana.click('.toggle:has-text("Arrêt entre deux cases")'); await settle(gm, 800);
+  const mine = (p) => p.evaluate(() => localStorage.getItem('hexmonde.midway'));
+  assert.deepEqual([await mine(ana), await mine(gm), 'midway' in await pawn()], ['yes', null, false]);
+  await drag(ana, [cx, cy], [0, 19]); await settle(gm, 800);
+  assert.deepEqual([(await pawn()).toward, await known()], [1, lifted]);
+  await ana.waitForSelector('.inspector:has-text("mi-chemin entre deux cases")');
+  await ana.click('.toggle:has-text("Arrêt entre deux cases")'); await settle(ana);
+  assert.deepEqual([await mine(ana), (await pawn()).toward], ['no', 1]); // the token stays where it is
+
   // The GM reloads: same code, and Ana comes back by herself.
   gm.once('dialog', (d) => d.accept());
   await gm.reload(); await gm.waitForSelector('.rail .tool');
