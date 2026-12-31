@@ -2,6 +2,8 @@
 import { LEVELS } from '../render/lod.js';
 import { h, iconButton } from './dom.js';
 
+/** Renvoie la fonction à appeler à chaque image. */
+
 export function mountZoomBar(renderer, root) {
   const { camera } = renderer;
   const zoom = (factor) => { camera.flyTo({ s: camera.s * factor }, 220); renderer.invalidate(); };
@@ -11,7 +13,7 @@ export function mountZoomBar(renderer, root) {
   root.append(iconButton('minus', 'Dézoomer', () => zoom(1 / 1.5)), h('div', { class: 'steps', role: 'group', 'aria-label': 'Niveau de détail' }, steps),
     iconButton('plus', 'Zoomer', () => zoom(1.5)), iconButton('maximize', 'Tout voir', () => renderer.fit()), pawn, count);
   let last = '';
-  renderer.onFrame = () => {
+  return () => {
     pawn.hidden = !renderer.findPawn();
     const { level, count: n, unit } = renderer.stats;
     const text = `${n.toLocaleString('fr-FR')} ${unit}`;

@@ -7,6 +7,7 @@ export class BaseApp {
   ui = {
     tool: 'select', terrain: 'p', size: 0, poiType: 'city', characterType: 'npc', labelType: 'continent',
     annotationKind: 'note', color: ANNOTATION_COLORS[0], fogState: FOG.EXPLORED, fogSize: 1,
+    territory: undefined, // identifiant, null pour détacher, undefined tant que rien n'est choisi
   };
   selection = null;
   spaceHeld = false;
@@ -34,6 +35,7 @@ export class BaseApp {
     const t = this.selection;
     const at = !t ? null : t.kind === 'cell' ? t : this.findItem(t);
     this.renderer.selection = at ? [at.q, at.r] : null;
+    this.renderer.focus = { ...this.renderer.focus, id: t?.id };
     this.renderer.invalidate('marks');
   }
 

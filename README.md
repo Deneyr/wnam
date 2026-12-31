@@ -8,7 +8,7 @@ Site 100 % statique, en JavaScript natif, sans étape de build ni dépendance à
 
 ## Ce que ça fait
 
-- **Monde** : biomes de 37 cases posés librement à la case près, retouches case par case, lieux, personnages, noms de continents et de pays, notes et lieux secrets.
+- **Monde** : biomes de 37 cases posés librement à la case près, retouches case par case, lieux, personnages, icônes importées, continents et pays avec leurs territoires, notes et lieux secrets.
 - **Trois niveaux de zoom** : cases, biomes, continents. Seul ce qui est à l'écran est dessiné.
 - **Campagnes** : un brouillard, des pions à identifier (« ? », puis type, puis tout), des annotations et des positions de personnages propres à chaque groupe, sur un monde commun.
 - **Rooms** : les joueurs rejoignent avec un lien ou un code et ne reçoivent que ce que leur groupe connaît.
@@ -33,7 +33,7 @@ Ouvrir `index.html` par double-clic ne marche dans aucun navigateur : ils refuse
    ```
    git init -b main
    git add .
-   git commit -m "WNAM 1.3.2"
+   git commit -m "WNAM 1.4.0"
    git remote add origin https://github.com/TON-COMPTE/TON-DEPOT.git
    git push -u origin main
    ```

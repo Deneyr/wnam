@@ -12,7 +12,7 @@ export class ContourCache {
 
   get(scene, camera) {
     if (scene !== this.#scene || scene.version !== this.#version) {
-      this.#raw = buildContours(scene.chunks(), (key) => scene.chunk(key));
+      this.#raw = buildContours(scene.chunks(), (key) => scene.chunk(key), scene.zoneOf);
       this.#tiers.clear(); this.#soft.clear(); this.#window = null;
       this.#scene = scene; this.#version = scene.version;
     }
@@ -22,7 +22,7 @@ export class ContourCache {
       const tolerance = tier === -Infinity ? 0 : 2 ** tier;
       const simplify = (lines) => lines.map((l) => simplifyLine(l, tolerance)).filter(Boolean);
       // Les halos de côte sont larges et flous : un tracé grossier (3 à 6 px) y suffit et coûte bien moins.
-      this.#tiers.set(tier, { land: simplify(this.#raw.land), coast: simplify(this.#raw.coast), known: simplify(this.#raw.known) });
+      this.#tiers.set(tier, { land: simplify(this.#raw.land), coast: simplify(this.#raw.coast), known: simplify(this.#raw.known), borders: simplify(this.#raw.borders) });
     }
     const softTier = Math.floor(Math.log2(6 / camera.s));
     if (!this.#soft.has(softTier)) this.#soft.set(softTier, this.#raw.coast.map((l) => simplifyLine(l, 2 ** softTier)).filter(Boolean));
@@ -42,9 +42,12 @@ export class ContourCache {
     for (const line of lines.coast) {
       visitVisible(line, box, (x, y, start) => { points++; if (start) coastPath.moveTo(x, y); else coastPath.lineTo(x, y); });
     }
-    const softPath = new Path2D();
-    for (const line of lines.soft) visitVisible(line, box, (x, y, start) => { if (start) softPath.moveTo(x, y); else softPath.lineTo(x, y); });
-    return { tier, softTier, box, points, coastPath, softPath, landPath: areaPath(lines.land, box), knownPath: areaPath(lines.known, box) };
+    const pathOf = (list) => {
+      const path = new Path2D();
+      for (const line of list) visitVisible(line, box, (x, y, start) => { if (start) path.moveTo(x, y); else path.lineTo(x, y); });
+      return path;
+    };
+    return { tier, softTier, box, points, coastPath, softPath: pathOf(lines.soft), borderPath: pathOf(lines.borders), landPath: areaPath(lines.land, box), knownPath: areaPath(lines.known, box) };
   }
 }
 

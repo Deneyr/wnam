@@ -8,16 +8,17 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 - [ ] **Dossier de sauvegarde avec un vrai dossier**, y compris synchronisé dans le cloud.
 - [ ] **Firefox et Safari**, côté joueur au moins, puis un vrai téléphone.
 
-## 1.4 : la découverte du monde
+## 1.5 : la découverte du monde
 
 - [ ] **Donner les continents un par un.** Aujourd'hui, la carte des continents est tout ou rien. Un groupe échoué sur une plage devrait pouvoir découvrir son île sans apprendre que le reste du monde existe.
   - Remplacer le booléen `campaign.atlas` par « tout », « rien » ou une liste de continents. C'est un changement de sens : version 3 du format campagne et migration.
-  - Difficulté : identifier une terre de façon stable quand le MJ la retouche. Piste : la désigner par un nom de continent posé dessus (`poi` de type `continent`) plutôt que par son contour.
+  - Difficulté : identifier une terre de façon stable quand le MJ la retouche. Piste : la désigner par son continent, que les biomes connaissent depuis la 1.4 (`core/territories.js`), plutôt que par son contour.
   - Interface : la liste des continents dans l'outil Brouillard, et « Donner la carte de ce continent » dans le panneau de son nom.
-- [ ] **Pays avec territoire.** Rattacher des biomes à un pays, tracer la frontière et une teinte légère aux zooms Biomes et Continents. `core/contours.js` sait déjà tracer la limite entre deux ensembles de cases. À trancher : une frontière est-elle connue avec la carte des continents ?
+- [ ] **Frontières sur la carte des continents.** Depuis la 1.4, un groupe ne voit une frontière qu'entre des cases qu'il connaît, même s'il a la carte. À trancher : la carte devrait-elle aussi les montrer ?
+- [ ] **Terrains infranchissables.** « Archipel » et « Pics infranchissables » sont indicatifs : le site n'empêche pas d'y poser le pion. À relier à la mesure de distance, si elle se fait.
 - [ ] **Trajet du pion.** Écarté pour l'instant. Si le besoin revient : proposer aussi les cases traversées, en option par pion, avec `hexLine()`.
 
-## 1.5 : le confort en partie
+## 1.6 : le confort en partie
 
 - [ ] **Gérer la room** : exclure un joueur, la verrouiller, choisir qui peut annoter.
 - [ ] **Encadrer le pion du groupe.** Un joueur le déplace librement : choix assumé pour l'instant (31 décembre 2026), à revoir si une table en abuse.

@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 1.4.0 (31 décembre 2026)
+
+- **Territoires** : l'outil Territoire (T) rattache des biomes à un pays ou à un continent. Les frontières se voient aux zooms Continents et Biomes.
+- **Encart au zoom Cases** : il nomme le continent et le pays au centre de l'écran. Les grands noms ne sont plus écrits à cette échelle, sauf avec les outils Nom et Territoire. Un groupe qui ignore un nom lit « Terre inconnue ».
+- **Trois terrains** : Aride, Archipel (un îlot par case, compté comme de l'eau) et Pics infranchissables.
+- **Icônes importées** pour les lieux et les personnages, rangées dans le fichier monde. Un groupe ne les voit que s'il sait tout du pion.
+- Les deux mondes d'exemple montrent ces nouveautés. Ceux déjà ouverts ne changent pas.
+- Format monde version 3 et protocole des rooms version 5 : le MJ et les joueurs doivent recharger la page.
+
 ## 1.3.2 (31 décembre 2026)
 
 - Une annotation de joueur que le MJ ne retient pas (campagne pleine, note devenue réservée, envois trop rapides) ne reste plus affichée chez ce joueur : il retrouve la version du MJ.

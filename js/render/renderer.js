@@ -2,14 +2,15 @@
  * Chef d'orchestre du rendu : trois canvas superposés (terrain, brume, marques),
  * redessinés seulement quand c'est nécessaire.
  */
-import { CHUNK_CELLS, chunkCell, chunkCenter } from '../core/chunks.js';
+import { CHUNK_CELLS, OFFSETS, chunkCell, chunkCenter } from '../core/chunks.js';
 import { BIOME_CORNERS, biomeCells } from '../core/biomes.js';
 import { CORNERS, DIRS, hexToWorld } from '../core/hex.js';
 import { Camera } from './camera.js';
 import { ContourCache } from './contour-cache.js';
 import { atlasBounds, atlasPoints, drawAtlas } from './layer-atlas.js';
 import { FOG_CELL_SCALE, FogLayer } from './layer-fog.js';
-import { drawBiomes, drawCells, drawCoast, drawLand } from './layer-map.js';
+import { iconImage } from './icon-image.js';
+import { drawBiomes, drawBorders, drawCells, drawCoast, drawLand } from './layer-map.js';
 import { drawMarks } from './layer-marks.js';
 import { currentLevel, levelWeights } from './lod.js';
 import { visibleChunks } from './visible.js';
@@ -22,6 +23,8 @@ export class Renderer {
   camera = new Camera();
   /** Renseignés par l'application. */
   brush = null; selection = null; selectedBiome = null; proposal = null; dragging = null; showGrid = true;
+  /** Outil Territoire : Map territoire → couleur, pour teinter les biomes ; null sinon. focus : voir drawMarks. */
+  zoneTones = null; focus = {};
   stats = { level: 0, count: 0, unit: 'cases', ms: 0 };
   onFrame = () => {};
 
@@ -123,7 +126,7 @@ export class Renderer {
   fit(animated = true, withAtlas = true) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const c of this.#scene?.chunks() ?? []) {
-      if (this.#scene.hasFog() ? !c.fog.some(Boolean) : !c.land) continue;
+      if (this.#scene.hasFog() ? !c.fog.some(Boolean) : !c.land && !c.isles) continue;
       const [x, y] = hexToWorld(...chunkCenter(c.a, c.b));
       x0 = Math.min(x0, x - 6); x1 = Math.max(x1, x + 6); y0 = Math.min(y0, y - 6); y1 = Math.max(y1, y + 6);
     }
@@ -183,6 +186,7 @@ export class Renderer {
         if (weights.biomes > 0) { count = drawBiomes(ctx, scene, around(), c, { s, alpha: weights.biomes }); unit = 'biomes'; }
         drawLand(ctx, c, { s });
         drawCoast(ctx, c, { s, alpha: 1 });
+        drawBorders(ctx, c, { s, alpha: 1 - weights.cells });
       }
       if (weights.cells > 0) {
         const n = drawCells(ctx, scene, seen(), { s, alpha: weights.cells, showGrid });
@@ -222,12 +226,27 @@ export class Renderer {
     ctx.clearRect(0, 0, camera.width, camera.height);
     const atlas = scene.atlas();
     if (atlas && weights.continents > 0) drawAtlas(ctx, { atlas, camera, contours: contours(), alpha: weights.continents, ratio: this.#dpr });
+    if (this.zoneTones) this.#drawZones(ctx, scene.biomes(around()));
     if (this.selectedBiome && level < 2) this.#outlineBiome(ctx, this.selectedBiome);
     if (this.selection && level < 2) this.#outline(ctx, [this.selection], '#ffffff', 3);
     if (this.proposal) this.#drawProposal(ctx);
     if (this.brush) this.#drawBrush(ctx);
-    this.#hits = drawMarks(ctx, { scene, camera, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging });
+    this.#hits = drawMarks(ctx, { scene, camera, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus,
+      imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
     for (const e of this.#effects) this.#drawEffect(ctx, e, (now - e.t0) / e.life);
+  }
+
+  /** Teinte chaque biome selon son territoire, avec sa vraie forme quand on en est assez près. */
+  #drawZones(ctx, biomes) {
+    ctx.globalAlpha = 0.72;
+    for (const { x, y, zone } of biomes) {
+      const tone = this.zoneTones.get(zone);
+      if (!tone) continue;
+      if (this.camera.s < 12) this.#polygon(ctx, x, y, BIOME_CORNERS, 1);
+      else { ctx.beginPath(); for (const cell of OFFSETS) { const [dx, dy] = hexToWorld(...cell); this.#polygon(ctx, x + dx, y + dy, CORNERS, 1, true); } }
+      ctx.fillStyle = tone; ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** Cases que le MJ peut révéler d'un geste. */

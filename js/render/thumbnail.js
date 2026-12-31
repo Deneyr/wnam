@@ -11,7 +11,7 @@ export function worldThumbnail(world, width, height) {
   const ratio = 2;
   const canvas = Object.assign(document.createElement('canvas'), { width: width * ratio, height: height * ratio });
   const scene = createGodScene(() => world, () => null);
-  const points = [...scene.chunks()].filter((c) => c.land).map((c) => hexToWorld(...chunkCenter(c.a, c.b)));
+  const points = [...scene.chunks()].filter((c) => c.land || c.isles).map((c) => hexToWorld(...chunkCenter(c.a, c.b)));
   if (!points.length) return canvas;
   const span = (i) => { const v = points.map((p) => p[i]); return [Math.min(...v) - 5, Math.max(...v) + 5]; };
   const [x0, x1] = span(0), [y0, y1] = span(1);

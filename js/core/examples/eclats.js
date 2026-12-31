@@ -10,7 +10,7 @@ import { addPoi, annotate, explore, hash, isLand, know, paint, run } from './too
 
 /** Trois bras, du cœur vers le large : [terrain, nom facultatif]. */
 const ARMS = [
-  [['v', 'Braise'], ['v', 'Scorie'], ['v'], ['d', 'Sable-Rouge'], ['d', 'Mirage'], ['d'], ['c', 'Ocre'], ['d'], ['c', 'Dorsale'], ['c'], ['p', 'Dernier-Champ'], ['c'], ['p', 'Haleine'], ['p']],
+  [['v', 'Braise'], ['v', 'Scorie'], ['v'], ['d', 'Sable-Rouge'], ['d', 'Mirage'], ['a'], ['a', 'Ocre'], ['d'], ['c', 'Dorsale'], ['c'], ['p', 'Dernier-Champ'], ['c'], ['p', 'Haleine'], ['p']],
   [['j', 'Racine'], ['j', 'Canopée'], ['j'], ['f', 'Sous-Bois'], ['m', 'Fange'], ['f'], ['f', 'Vieille-Écorce'], ['j'], ['p', 'Clairière'], ['f'], ['m', 'Brume-Basse'], ['m'], ['j', 'Liane-Perdue'], ['f']],
   [['n', 'Givre'], ['t', 'Aiguille'], ['n'], ['n', 'Silence'], ['t', 'Enclume'], ['t'], ['r', 'Cendre-Morte'], ['n'], ['n', 'Blanche'], ['t'], ['r', 'Ossuaire'], ['n'], ['t', 'Sentinelle'], ['r']],
 ];
@@ -38,13 +38,15 @@ export function createEclats() {
   const world = createWorld('Les Éclats');
   const place = new Map(); // nom → centre
   const centres = [];
-  const put = (x, y, t, n) => {
+  const armOf = new Map(); // case centrale → bras
+  const put = (x, y, t, n, arm) => {
     const [q, r] = worldToHex(x, y);
     const spot = hexDisk(q, r, 5).sort((p, s) => hexDistance(p[0] - q, p[1] - r) - hexDistance(s[0] - q, s[1] - r))
       .find(([a, b]) => fits(world.biomes, a, b) && !hexDisk(a, b, 4).some((c) => isLand(world, ...c))); // au moins une case d'eau
     if (!spot) return;
     run(world, placeBiome(world, ...spot, t));
     centres.push(spot);
+    armOf.set(spot.join(), arm);
     if (n) { world.biomes[spot.join()].n = n; place.set(n, spot); }
   };
   put(0, 0, 'r', 'L’Œil');
@@ -57,7 +59,7 @@ export function createEclats() {
     const arm = [0, 1, 2].filter((k) => rows[k].length < ARMS[k].length).sort((a, b) => gap(a) - gap(b))[0];
     rows[arm].push([Math.cos(turn) * far, Math.sin(turn) * far]);
   }
-  for (let i = 0; i < ARMS[0].length; i++) ARMS.forEach((arm, k) => put(...rows[k][i], ...arm[i]));
+  for (let i = 0; i < ARMS[0].length; i++) ARMS.forEach((arm, k) => put(...rows[k][i], arm[i][0], arm[i][1], k));
 
   // Hauts-fonds : l'ancien plateau, visible sous l'eau autour de chaque éclat.
   for (const [q, r] of centres) paint(world, hexDisk(q, r, 5).filter((c) => !isLand(world, ...c) && hash(...c, 9) > 0.15), 'h');
@@ -90,8 +92,14 @@ export function createEclats() {
     addPoi(world, [q + dq, r + dr], type, name, { desc, ...extra });
   }
   const label = (x, y, type, name) => addPoi(world, worldToHex(x, y), type, name);
-  label(0, -edge - 12, 'continent', 'Les Éclats');
-  ['Bras de Feu', 'Bras Vert', 'Bras Pâle'].forEach((name, k) => label(Math.cos(angleOf(k, edge)) * edge * 0.72, Math.sin(angleOf(k, edge)) * edge * 0.72, 'country', name));
+  const whole = label(0, -edge - 12, 'continent', 'Les Éclats');
+  // Un pays par bras ; L'Œil, au centre, n'appartient à aucun.
+  const lands = [['Bras de Feu', 'vdcpa'], ['Bras Vert', 'jfmp'], ['Bras Pâle', 'ntrx']].map(([name, terrains], k) => {
+    const poi = label(Math.cos(angleOf(k, edge)) * edge * 0.72, Math.sin(angleOf(k, edge)) * edge * 0.72, 'country', name);
+    poi.continent = whole.id;
+    return { poi, terrains };
+  });
+  for (const [key, biome] of Object.entries(world.biomes)) biome.z = key === place.get('L’Œil').join() ? whole.id : lands[armOf.get(key)].poi.id;
   annotate(world, place.get('Haleine').map((v, i) => v + (i ? -2 : 1)), 'note', 'Le navire pirate arrive au 3e jour', '#7c4bb0', { author: 'MJ' });
 
   // Des naufragés, sans carte des continents : ils ignorent tout du reste du monde.

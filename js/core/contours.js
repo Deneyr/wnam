@@ -1,5 +1,5 @@
 /**
- * Contours terre / mer (et connu / inconnu), tracés case par case puis simplifiés selon le zoom.
+ * Contours terre / mer (et connu / inconnu, et frontières), tracés case par case puis simplifiés selon le zoom.
  * À un coin de case se rejoignent 3 cases : une frontière y entre et en sort au plus une fois,
  * ce qui permet de suivre les arêtes sans ambiguïté.
  */
@@ -15,11 +15,13 @@ const vertexKey = (X, Y) => (X + SHIFT) * SPAN + (Y + SHIFT);
  * @param chunks  itérable de { a, b, t, st, fog }. `st` dit ce que contiennent les données,
  *                `fog` ce que sait le groupe (les deux ne diffèrent que dans la vue du MJ).
  * @param getChunk (key) => chunk
+ * @param zoneOf   (biome) => territoire ou null ; sans lui, pas de frontières
  */
-export function buildContours(chunks, getChunk) {
+export function buildContours(chunks, getChunk, zoneOf = null) {
   const land = new Map();
   const coast = new Map();
   const known = new Map();
+  const borders = new Map(); // un tracé par territoire : à un coin où trois se touchent, un tracé commun serait ambigu
   const isKnownLand = (c, i) => c.st[i] > 0 && IS_LAND[c.t[i]];
 
   for (const chunk of chunks) {
@@ -42,7 +44,13 @@ export function buildContours(chunks, getChunk) {
         const other = at(da, db);
         const landEdge = self && !isKnownLand(other, j);
         const knownEdge = seen && !other.fog[j];
-        if (!landEdge && !knownEdge) continue;
+        let zone = null;
+        // Les terres retouchées hors de tout biome bordent les côtes : elles ne font pas une frontière.
+        if (zoneOf && self && !landEdge && other.own[j] && chunk.own[i] !== other.own[j]) {
+          const mine = zoneOf(chunk.own[i]), theirs = zoneOf(other.own[j]);
+          if (mine && mine !== theirs && !(theirs && theirs < mine)) zone = mine; // une seule fois par frontière
+        }
+        if (!landEdge && !knownEdge && !zone) continue;
         cell ??= chunkCell(chunk.a, chunk.b, i);
         const X = 3 * cell[0], Y = 2 * cell[1] + cell[0];
         const c0 = CORNERS_INT[d], c1 = CORNERS_INT[(d + 1) % 6];
@@ -53,10 +61,14 @@ export function buildContours(chunks, getChunk) {
           if (other.st[j]) coast.set(from, to);
         }
         if (knownEdge) known.set(from, to);
+        if (zone) {
+          if (!borders.has(zone)) borders.set(zone, new Map());
+          borders.get(zone).set(from, to);
+        }
       }
     }
   }
-  return { land: trace(land), coast: trace(coast), known: trace(known) };
+  return { land: trace(land), coast: trace(coast), known: trace(known), borders: [...borders.values()].flatMap(trace) };
 }
 
 function trace(edges) {

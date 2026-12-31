@@ -7,7 +7,7 @@ body::before { content: ""; grid-area: stage; width: 20px; height: 20px; backgro
 body > .stage { margin: 0; }
 
 /* Accueil : la carte occupe tout. */
-body:not([data-ready]) .topbar, body:not([data-ready]) .rail, body:not([data-ready]) .zoom { visibility: hidden; }
+body:not([data-ready]) .topbar, body:not([data-ready]) .rail, body:not([data-ready]) .zoom, body:not([data-ready]) .place { visibility: hidden; }
 body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 
 .panel { position: absolute; top: 14px; width: 264px; max-height: calc(100% - 92px); overflow-y: auto; display: grid; gap: 14px; padding: 16px; background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow); }
@@ -25,6 +25,13 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 .zoom .steps button[aria-pressed="true"] { color: var(--ink); }
 .zoom .steps button[aria-pressed="true"]::after { scale: 1 1; }
 .zoom .count { min-width: 128px; padding: 0 10px; border-left: 1px solid var(--line); color: var(--ink-soft); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* Où l'on se trouve, au zoom Cases. Sous les panneaux : sur un écran étroit, ils passent devant. */
+.place { position: absolute; left: 50%; top: 14px; translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); min-height: 40px; padding: 4px 18px 4px 13px; border-radius: 99px; background: var(--paper); box-shadow: var(--shadow); color: var(--ink-soft); font: 500 19px/1.1 var(--title); white-space: nowrap; pointer-events: none; animation: rise .28s var(--ease); }
+.place strong, .place > span:not(.icon) { overflow: hidden; text-overflow: ellipsis; }
+.place strong { color: var(--ink); font-weight: 600; font-size: 21px; }
+.place .then { flex: none; }
+.place em { font: italic 500 17px/1.1 var(--body); }
 
 /* Bandeau : on retire d'abord les textes que les icônes remplacent, jamais les actions. */
 @media (max-width: 1600px) { .topbar .save span:last-child { display: none; } }

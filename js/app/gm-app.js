@@ -7,7 +7,9 @@ import { poiType } from '../core/poi-types.js';
 import { createStore } from '../core/store.js';
 import { parseKey } from '../core/chunks.js';
 import { chunksTouching, findBiome } from '../core/biomes.js';
-import { editBiome, moveBiome, putAnnotation, putPoi, removeAnnotation, removeBiome, removePoi } from '../core/world.js';
+import { editBiome, moveBiome, putAnnotation, putPoi, removeAnnotation, removeBiome, removePoi, retypePoi } from '../core/world.js';
+import { MAX_ICONS, createIcons, putIcons, removeIcon } from '../core/custom-icons.js';
+import { listTerritories, territoryTones } from '../core/territories.js';
 import { HostSession } from '../net/host-session.js';
 import { getTransport } from '../net/transports.js';
 import { randomId, randomRoomCode } from '../core/ids.js';
@@ -147,7 +149,25 @@ export class GmApp extends BaseApp {
     scene.invalidate();
     this.renderer.root.dataset.sealed = this.mode === 'campaign' && this.view === 'group' ? 'yes' : '';
     this.renderer.selection = this.renderer.selectedBiome = null;
+    this.#markTerritories();
     this.renderer.setScene(scene);
+  }
+
+  // ——— Territoires ———
+  /** Territoire à peindre : un identifiant, null pour détacher, undefined s'il n'y en a aucun dans ce monde. */
+  get territory() {
+    const { territory: chosen } = this.ui;
+    if (chosen === null || this.world.pois[chosen]) return chosen;
+    return listTerritories(this.world)[0]?.poi.id;
+  }
+  territoryTone(id) { return territoryTones(this.world).get(id) ?? '#ffffff'; }
+  setTool(tool) { super.setTool(tool); this.#markTerritories(); }
+  /** L'outil Territoire teinte les biomes ; lui et l'outil Nom montrent les grands noms à tous les zooms. */
+  #markTerritories() {
+    const { tool } = this.ui, world = this.mode === 'world';
+    this.renderer.zoneTones = world && tool === 'territory' ? territoryTones(this.world) : null;
+    this.renderer.focus = { ...this.renderer.focus, names: world && (tool === 'territory' || tool === 'label') };
+    this.renderer.invalidate('marks');
   }
 
   // ——— Modifications ———
@@ -156,7 +176,11 @@ export class GmApp extends BaseApp {
     if (ops.some((op) => op.path[0] === 'biomes' || op.path[0] === 'cells')) this.#atlas.dirty = true;
     this.#checkProposal();
     const keys = ops.flatMap(({ path: [name, id] }) => (name === 'biomes' ? chunksTouching(...parseKey(id)) : name === 'cells' || name === 'fog' ? [id] : []));
-    if (keys.length) this.renderer.refresh([...new Set(keys)], store === this.#campaignStore); else this.renderer.invalidate('marks');
+    // Donner ou retirer un nom de pays déplace les frontières que voit le groupe.
+    const renamed = this.view === 'group' && this.mode === 'campaign' && ops.some((op) => op.path[0] === 'atlas' || op.path[0] === 'revealed');
+    if (this.renderer.zoneTones) this.#markTerritories();
+    if (renamed) this.renderer.refresh();
+    else if (keys.length) this.renderer.refresh([...new Set(keys)], store === this.#campaignStore); else this.renderer.invalidate('marks');
     this.#save(store.doc);
     this.room?.session.sync();
     this.#watchDiscoveries(store === this.#campaignStore);
@@ -180,8 +204,17 @@ export class GmApp extends BaseApp {
   }
   editPoi(poi, patch) {
     const { hidden, withheld, known, ...clean } = { ...poi, ...patch };
+    if ('type' in patch) { this.editWorld('Type', retypePoi(this.world, clean, patch.type)); return; }
     this.editWorld('Lieu', putPoi(clean), 'q' in patch ? null : `poi-${poi.id}-${Object.keys(patch)}`);
   }
+  /** Ajoute des icônes au monde et donne la première à un pion. Renvoie faux s'il n'y a plus de place. */
+  addIcons(poi, images) {
+    if (Object.keys(this.world.icons).length + images.length > MAX_ICONS) return false;
+    const icons = createIcons(images);
+    this.editWorld('Icône', [...putIcons(icons), ...putPoi({ ...this.world.pois[poi.id], icon: icons[0].id })]);
+    return true;
+  }
+  removeIcon(id) { this.editWorld('Suppression de l’icône', removeIcon(this.world, id)); }
   /** Biome sous une case : { key, q, r, biome }, ou null en mer et hors biome. */
   biomeAt(q, r) { return findBiome(this.world.biomes, q, r); }
   editBiome(key, patch) { this.editWorld('Biome', editBiome(this.world, key, patch), `biome-${key}-${Object.keys(patch)}`); }
@@ -283,7 +316,7 @@ export class GmApp extends BaseApp {
   }
 
   removeItem(kind, item) {
-    if (kind === 'poi') this.editWorld('Suppression', removePoi(item.id));
+    if (kind === 'poi') this.editWorld('Suppression', removePoi(this.world, item.id));
     else (item.scope === 'world' ? this.#worldStore : this.#campaignStore).transact('Suppression', removeAnnotation(item.id));
     this.select(null);
   }

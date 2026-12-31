@@ -48,6 +48,16 @@ Un joueur doit voir la limite entre deux biomes connus, mais pas apprendre où u
 ### Identification
 Voir un pion et savoir ce que c'est sont deux choses distinctes. `knownLevel()` (`core/campaign.js`) donne le savoir du groupe : rien, le type, ou tout. À « rien », la projection remplace le type par `unknown-place` ou `unknown-character` et vide le nom et la description : un joueur ne peut rien déduire des données reçues, sauf s'il s'agit d'un lieu ou d'un personnage. Le savoir est enregistré dans la campagne, donc un personnage perdu de vue puis retrouvé est reconnu.
 
+### Territoires
+Un biome désigne un seul territoire (`z`) : un pays, qui connaît son continent, ou directement un continent (`core/territories.js`). Prendre le nom le plus proche aurait évité cette saisie, mais se trompe près des frontières. Supprimer un nom, ou en faire une région, détache dans la même étape tout ce qui le désignait.
+
+Pour un groupe, la projection remplace le territoire par le plus petit dont il connaît le nom. Un pays inconnu se confond donc avec le reste de son continent, et l'encart dit « Terre inconnue » qu'il n'y ait pas de nom ou que le groupe l'ignore : distinguer les deux serait un indice.
+
+Les frontières sont tracées par territoire, car trois peuvent se rejoindre en un point. Les terres retouchées hors de tout biome n'en font pas, sinon chaque côte en serait bordée ; l'encart leur prête le territoire du biome connu le plus proche.
+
+### Icônes importées
+Le fichier du MJ n'est jamais gardé : il est redessiné en une image de 96 × 96 (`storage/icon-file.js`). Un SVG ne peut donc rien exécuter, et le monde reste léger. Un portrait en dit autant qu'un nom : il n'est envoyé qu'au dernier degré d'identification.
+
 ### Carte des continents
 `core/atlas.js` calcule une silhouette grossière sans terrain. Les petits lacs et les îlots en sont absents, pour ne pas trahir une île secrète. Sur un grand monde, le calcul est espacé pendant que le MJ peint.
 

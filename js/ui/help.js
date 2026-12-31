@@ -18,11 +18,11 @@ export function openHelp(role = 'gm') {
   }
   return openDialog({ title: 'Comment ça marche' }, () => h('div', {},
     h('ul', { class: 'steps-list' },
-      step('globe', '1. Monde', 'Ta carte complète, avec tes secrets. Pose des biomes, retouche les côtes, place des lieux et des personnages, nomme les continents et les pays.'),
+      step('globe', '1. Monde', 'Ta carte complète, avec tes secrets. Pose des biomes, retouche les côtes, place des lieux et des personnages, nomme les continents et les pays, puis rattache-leur des biomes avec l’outil Territoire.'),
       step('cloud-fog', '2. Campagne', 'Un fichier par groupe : son brouillard et ses annotations. Les personnages s’y déplacent pour lui seul. Le monde reste commun à tous.'),
       step('user', 'Pion du groupe', 'En campagne, pose-le avec l’outil Groupe et règle ce qu’il explore, et jusqu’où il distingue le terrain. Quand il bouge, le site te propose de lever la brume autour de lui.'),
       step('question', 'Pions inconnus', 'Un lieu ou un personnage découvert n’est d’abord qu’un « ? ». Clique dessus pour donner son type, puis tout le reste.'),
       step('radio', '3. Room', 'Tes joueurs rejoignent avec un lien et ne reçoivent que ce que leur groupe connaît.')),
     keys([['Molette', 'Zoomer'], ['Clic droit', 'Déplacer la carte avec n’importe quel outil'], ['Espace', 'Idem, en glissant'],
-      ['V B C L P N A', 'Outils du mode Monde'], ['V G F A P', 'Outils du mode Campagne'], ['Maj', 'Emboîter un biome avec ses voisins'], ['Alt', 'Cacher, avec l’outil Brouillard'], ['Entrée / Échap', 'Lever la brume proposée, ou la laisser'], ['Ctrl Z', 'Annuler'], ['Suppr', 'Supprimer la sélection']]), version()));
+      ['V B C L P N T A', 'Outils du mode Monde'], ['V G F A P', 'Outils du mode Campagne'], ['Maj', 'Emboîter un biome avec ses voisins'], ['Alt', 'Cacher, avec l’outil Brouillard'], ['Entrée / Échap', 'Lever la brume proposée, ou la laisser'], ['Ctrl Z', 'Annuler'], ['Suppr', 'Supprimer la sélection']]), version()));
 }

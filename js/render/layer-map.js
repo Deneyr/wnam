@@ -2,13 +2,15 @@
 import { CHUNK_CELLS, CHUNK_CORNERS, NEIGHBORS, OFFSETS, chunkKey } from '../core/chunks.js';
 import { BIOME_CORNERS } from '../core/biomes.js';
 import { CORNERS, SQRT3, hexToWorld } from '../core/hex.js';
-import { IS_LAND, TERRAINS } from '../core/terrain.js';
+import { HAS_ISLES, IS_LAND, TERRAINS } from '../core/terrain.js';
 import { MOTIFS } from './motifs.js';
 
 const CELL_XY = OFFSETS.map(([q, r]) => hexToWorld(q, r));
 const COAST_INK = '#12384a';
 const LAND_PLAIN = '#e4dcc2';
 const VARIANTS = 3;
+const MOTIF_LAYERS = TERRAINS.map((t) => [MOTIFS[t.code] ?? []].flat());
+const ALWAYS = MOTIF_LAYERS.map((layers) => layers.some((l) => l.always));
 
 const shade = (hex, amount) => {
   const n = parseInt(hex.slice(1), 16);
@@ -49,7 +51,8 @@ function strokeShallows(ctx, path, px) {
 export function drawCells(ctx, scene, visible, { s, alpha, showGrid }) {
   const px = 1 / s;
   const fills = new Map();
-  const motifCells = s > 17 ? new Map() : null;
+  const detail = s > 17;
+  const motifCells = new Map();
   const grid = new Path2D(), borders = new Path2D(), coast = new Path2D();
   let count = 0;
 
@@ -76,7 +79,7 @@ export function drawCells(ctx, scene, visible, { s, alpha, showGrid }) {
         if (!path) fills.set(f, (path = new Path2D()));
         addHex(path, x, y);
       }
-      if (motifCells) {
+      if (detail || ALWAYS[t]) {
         let list = motifCells.get(t);
         if (!list) motifCells.set(t, (list = []));
         list.push(x, y, (h >>> 8) % 6);
@@ -95,18 +98,17 @@ export function drawCells(ctx, scene, visible, { s, alpha, showGrid }) {
   strokeShallows(ctx, coast, px * Math.min(1.6, s / 16));
   for (const [f, path] of fills) { ctx.fillStyle = FILLS[f]; ctx.fill(path); }
 
-  if (motifCells) {
-    ctx.globalAlpha = alpha * Math.min(1, (s - 17) / 7);
-    ctx.lineWidth = 0.06; ctx.lineCap = 'round';
-    for (const [t, list] of motifCells) {
-      const motif = MOTIFS[TERRAINS[t].code];
-      if (!motif) continue;
+  ctx.lineWidth = 0.06; ctx.lineCap = 'round';
+  for (const [t, list] of motifCells) {
+    for (const motif of MOTIF_LAYERS[t]) {
+      if (!detail && !motif.always) continue;
+      ctx.globalAlpha = motif.always ? alpha : alpha * Math.min(1, (s - 17) / 7);
       ctx.beginPath();
       for (let i = 0; i < list.length; i += 3) motif.draw(ctx, list[i], list[i + 1], list[i + 2]);
       if (motif.mode === 'fill') { ctx.fillStyle = motif.color; ctx.fill(); } else { ctx.strokeStyle = motif.color; ctx.stroke(); }
     }
-    ctx.globalAlpha = alpha;
   }
+  ctx.globalAlpha = alpha;
   ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgba(12,40,56,.2)'; ctx.lineWidth = Math.max(px * 0.8, 0.025); ctx.stroke(grid);
   ctx.strokeStyle = 'rgba(12,32,46,.5)'; ctx.lineWidth = Math.max(px * 1.4, 0.07); ctx.stroke(borders);
@@ -157,7 +159,43 @@ export function drawBiomes(ctx, scene, visible, contours, { s, alpha }) {
   ctx.globalCompositeOperation = 'destination-in';
   ctx.fillStyle = '#000'; ctx.fill(contours.landPath, 'evenodd');
   ctx.globalCompositeOperation = 'source-over';
+  drawIsles(ctx, scene, visible, { s, alpha });
   return count;
+}
+
+/** Îlots d'un archipel vus de loin : quelques-uns par tuile suffisent à le reconnaître. Rien au niveau des continents : ce n'est pas de la terre. */
+const MANY_ISLES = 7;
+function drawIsles(ctx, scene, visible, { s, alpha }) {
+  const water = new Path2D(), sand = new Path2D();
+  const dot = (path, x, y, r) => { path.moveTo(x + r, y); path.arc(x, y, r, 0, 7); };
+  let any = false;
+  for (const { key, x, y } of visible) {
+    const chunk = scene.chunk(key);
+    if (!chunk.isles) continue;
+    any = true;
+    for (let i = 0; i < CHUNK_CELLS; i++) {
+      if (!chunk.st[i] || !HAS_ISLES[chunk.t[i]]) continue;
+      const cx = x + CELL_XY[i][0], cy = y + CELL_XY[i][1];
+      addHex(water, cx, cy);
+      if (chunk.isles <= MANY_ISLES || s > 7 || i % 4 === 0) dot(sand, cx, cy, s > 7 ? 0.42 : 0.62);
+    }
+  }
+  if (!any) return;
+  ctx.globalAlpha = alpha * 0.5; ctx.fillStyle = '#7fd0cd'; ctx.fill(water);
+  ctx.globalAlpha = alpha; ctx.strokeStyle = COAST_INK; ctx.lineWidth = 1.6 / s; ctx.stroke(sand);
+  ctx.fillStyle = '#d9d59a'; ctx.fill(sand);
+  ctx.globalAlpha = 1;
+}
+
+/** Frontières entre territoires, aux niveaux 2 et 3 seulement. */
+export function drawBorders(ctx, contours, { s, alpha }) {
+  ctx.globalAlpha = alpha;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  ctx.strokeStyle = 'rgba(255,248,232,.7)'; ctx.lineWidth = 4.6 / s; ctx.stroke(contours.borderPath);
+  ctx.setLineDash([8 / s, 4 / s]);
+  ctx.strokeStyle = '#7a2a22'; ctx.lineWidth = 2.2 / s; ctx.stroke(contours.borderPath);
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
 }
 
 /** Niveau 3 : la terre et son trait de côte. Se dessine sous ce qui est déjà là, donc sous les biomes au niveau 2. */

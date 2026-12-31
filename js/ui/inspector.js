@@ -1,11 +1,16 @@
 /** Panneau de droite : détail de ce qui est sélectionné. */
 import { MAX_SIGHT, MAX_TEXT } from '../core/annotations.js';
+import { MAX_ICONS } from '../core/custom-icons.js';
 import { cellToChunk } from '../core/chunks.js';
 import { FOG, KNOWN, fogAt, knownLevel } from '../core/campaign.js';
 import { CHARACTERS, LABELS, PLACES, isUnknown, poiType } from '../core/poi-types.js';
 import { TERRAINS, terrainByCode } from '../core/terrain.js';
+import { assignTerritory, isContinent, listTerritories } from '../core/territories.js';
+import { FileError } from '../core/schema.js';
+import { pickIcons } from '../storage/icon-file.js';
+import { toast } from './dialogs.js';
 import { terrainAt } from '../core/world.js';
-import { button, field, h, icon, iconButton, segmented, toggle } from './dom.js';
+import { button, field, h, icon, iconButton, poiIcon, segmented, toggle } from './dom.js';
 import { KINDS, colorPicker } from './toolbar.js';
 
 const ZOOMS = { 1: 'Continents', 2: 'Biomes', 3: 'Cases' };
@@ -36,24 +41,30 @@ function cellPanel(app, { q, r }) {
   const contents = app.itemsAt(q, r);
   const list = contents.length ? h('ul', { class: 'items' }, contents.map(({ kind, item }) => h('li', {},
     h('button', { type: 'button', onclick: () => app.select({ kind, id: item.id }) },
-      icon(kind === 'poi' ? poiType(item.type).icon : item.kind === 'token' ? 'user' : 'sticky-note', 18),
+      kind === 'poi' ? poiIcon(app.renderer.scene, item, poiType(item.type).icon, 18) : icon(item.kind === 'token' ? 'user' : 'sticky-note', 18),
       h('span', {}, (kind === 'poi' ? item.name || poiType(item.type).name : item.text) || 'Sans texte'))))) : null;
 
   if (app.role === 'player' || app.view === 'group') {
     const { a, b, i } = cellToChunk(q, r);
     const chunk = app.renderer.scene.chunk(`${a},${b}`);
     if (!chunk.st[i]) return ['Terre inconnue', paragraph('Votre groupe ne sait rien de cet endroit.'), list];
-    return [TERRAINS[chunk.t[i]].name, paragraph(app.renderer.scene.biomeName(chunk.own[i])), paragraph(chunk.st[i] === 1 ? 'Aperçu de loin : les lieux de cette case ne sont pas connus.' : ''), list];
+    const { name, about } = TERRAINS[chunk.t[i]];
+    return [name, about && h('p', { class: 'hint' }, about), paragraph(app.renderer.scene.biomeName(chunk.own[i])), paragraph(chunk.st[i] === 1 ? 'Aperçu de loin : les lieux de cette case ne sont pas connus.' : ''), list];
   }
 
   const { key, biome } = app.biomeAt(q, r) ?? {};
-  const terrain = terrainByCode(terrainAt(app.world, q, r)).name;
+  const { name: terrain, about } = terrainByCode(terrainAt(app.world, q, r));
+  const note = about && h('p', { class: 'hint' }, about);
   if (app.mode === 'campaign') {
-    return [terrain, h('p', { class: 'state' }, icon(fogAt(app.campaign, q, r) ? 'eye' : 'eye-off', 18), FOG_NAMES[fogAt(app.campaign, q, r)]),
+    return [terrain, note, h('p', { class: 'state' }, icon(fogAt(app.campaign, q, r) ? 'eye' : 'eye-off', 18), FOG_NAMES[fogAt(app.campaign, q, r)]),
       biome?.n && paragraph(`Biome : ${biome.n}`), paragraph(biome?.note), list];
   }
-  if (!biome) return [terrain, h('p', { class: 'hint' }, 'Cette case n’appartient à aucun biome. Tu peux la retoucher avec l’outil Case.'), list];
-  return [terrain,
+  if (!biome) return [terrain, note, h('p', { class: 'hint' }, 'Cette case n’appartient à aucun biome. Tu peux la retoucher avec l’outil Case.'), list];
+  const lands = listTerritories(app.world);
+  return [terrain, note,
+    lands.length > 0 && field('Territoire', h('select', { onchange: (e) => app.editWorld('Territoire', assignTerritory(app.world, [key], e.target.value || null)) },
+      h('option', { value: '' }, 'Aucun'),
+      lands.map(({ poi, depth }) => h('option', { value: poi.id, selected: poi.id === biome.z }, `${depth ? '\u2003' : ''}${poi.name || poiType(poi.type).name}`)))),
     field('Nom du biome', text('input', biome?.n ?? '', (n) => app.editBiome(key, { n }), { maxLength: 80, placeholder: 'Les Marches grises' }), 'Montré au groupe dès qu’il explore une case du biome.'),
     field('Note du MJ', text('textarea', biome?.note ?? '', (note) => app.editBiome(key, { note }), { maxLength: 2000, rows: 4 }), 'Jamais montrée aux joueurs.'),
     h('span', {}, button('Déplacer ce biome', () => app.carryBiome(key), { iconName: 'hexagon' })),
@@ -71,6 +82,8 @@ function poiPanel(app, poi) {
       field('Nom', text('input', poi.name, (name) => app.editPoi(poi = current(app, 'poi', poi), { name }), { maxLength: 80 })),
       field('Type', h('select', { onchange: (e) => app.editPoi(poi = current(app, 'poi', poi), { type: e.target.value }) },
         typeOptions(type.label ? LABELS : type.mobile ? CHARACTERS : PLACES, poi))),
+      poi.type === 'country' && continentField(app, poi),
+      !type.label && iconField(app, poi, type),
       !type.label && field('Visible jusqu’au zoom', h('select', { onchange: (e) => app.editPoi(poi = current(app, 'poi', poi), { rank: Number(e.target.value) || undefined }) },
         h('option', { value: '' }, `Par défaut (${ZOOMS[type.rank]})`),
         [3, 2, 1].map((rank) => h('option', { value: rank, selected: rank === poi.rank }, ZOOMS[rank]))), 'Un groupe ne le voit que s’il connaît ce lieu.'),
@@ -82,7 +95,7 @@ function poiPanel(app, poi) {
   }
   if (app.role === 'player' || app.view === 'group') {
     if (isUnknown(poi.type)) return [type.name, paragraph('Votre groupe l’a repéré, sans savoir encore ce que c’est.')];
-    return [poi.name || type.name, h('p', { class: 'state' }, icon(type.icon, 18), type.name), paragraph(poi.desc)];
+    return [poi.name || type.name, h('p', { class: 'state' }, poiIcon(app.renderer.scene, poi, type.icon, poi.icon ? 48 : 18), type.name), paragraph(poi.desc)];
   }
   return [poi.name || type.name,
     h('p', { class: 'state' }, icon(poi.hidden ? 'eye-off' : 'eye', 18), `Le groupe ${poi.hidden ? 'ne voit pas' : 'voit'} ce ${type.label ? 'nom' : type.mobile ? 'personnage' : 'lieu'}`),
@@ -91,6 +104,32 @@ function poiPanel(app, poi) {
     type.mobile && h('p', { class: 'hint' }, `Glisse ce personnage pour le déplacer. Sa position ne change que pour ${app.campaign.name}.`),
     type.mobile && app.campaign.moved[poi.id] && button('Remettre à sa position du monde', () => app.moveCharacter(poi.id)),
     paragraph(poi.desc), poi.note && field('Note du MJ', h('div', { class: 'prose' }, poi.note))];
+}
+
+function continentField(app, poi) {
+  const continents = listTerritories(app.world).map((t) => t.poi).filter(isContinent);
+  return field('Continent', h('select', { onchange: (e) => app.editPoi(current(app, 'poi', poi), { continent: e.target.value || undefined }) },
+    h('option', { value: '' }, continents.length ? 'Aucun' : 'Aucun dans ce monde'),
+    continents.map((c) => h('option', { value: c.id, selected: c.id === poi.continent }, c.name || 'Continent sans nom'))), 'Ses biomes se choisissent avec l’outil Territoire.');
+}
+
+/** Icône du type, ou l'une de celles importées dans ce monde. */
+function iconField(app, poi, type) {
+  const set = (id) => app.editPoi(current(app, 'poi', poi), { icon: id });
+  const load = async () => {
+    try {
+      const images = await pickIcons();
+      if (images.length && app.world.pois[poi.id] && !app.addIcons(poi, images)) toast(`Un monde contient au plus ${MAX_ICONS} icônes.`, 'error');
+    } catch (e) { toast(e instanceof FileError ? e.message : 'Import impossible.', 'error'); }
+  };
+  const choice = (id, label, content) => h('button', { type: 'button', 'aria-label': label, title: label, 'aria-pressed': String(poi.icon === id), onclick: () => set(id) }, content);
+  return h('div', { class: 'field' }, h('strong', {}, 'Icône'),
+    h('div', { class: 'icon-grid', role: 'group', 'aria-label': 'Icône' },
+      choice(undefined, `Icône du type : ${type.name}`, icon(type.icon, 22)),
+      Object.values(app.world.icons).map((i) => choice(i.id, i.name || 'Icône importée', h('img', { src: i.src, alt: '', width: 38, height: 38 }))),
+      h('button', { type: 'button', class: 'add', 'aria-label': 'Importer des icônes', title: 'Importer des icônes', onclick: load }, icon('plus', 20))),
+    h('p', { class: 'hint' }, 'PNG, JPEG, WebP, GIF ou SVG. Un groupe ne voit une icône importée que s’il sait tout du pion.'),
+    poi.icon && button('Retirer cette icône du monde', () => { app.removeIcon(poi.icon); toast('Icône retirée de tous les pions. Ctrl+Z pour revenir.'); }, { kind: 'quiet danger-text', iconName: 'trash-2' }));
 }
 
 /** Ce que le groupe sait du pion, une fois qu'il le voit. */

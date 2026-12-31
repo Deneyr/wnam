@@ -38,7 +38,7 @@ test('choisir, écrire, reconnecter, reprendre, nettoyer, supprimer', async () =
   await p.evaluate(() => { sessionStorage.lock = '1'; });
   await p.reload(); await p.waitForSelector('.rail .tool');
   assert.match(await p.textContent('.save'), /Reconnecter/);
-  await p.keyboard.press('b'); await p.mouse.click(300, 600); await settle(p, 2300);
+  await p.keyboard.press('b'); await p.mouse.click(1100, 600); await settle(p, 2300);
   assert.equal(await count(p), 1);
   await p.click('.save'); await p.click('dialog >> text=Reconnecter'); await settle(p);
   assert.equal(await count(p), 2);

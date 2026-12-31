@@ -3,11 +3,11 @@
  * Biomes emboîtés, côtes retouchées case par case, chaîne de montagnes, fleuves, lac et climat cohérent.
  */
 import { CHUNK_CELLS, chunkCell, chunkCenter, chunkKey } from '../chunks.js';
-import { biomeKey, findBiome } from '../biomes.js';
+import { biomeCells, biomeKey, findBiome, findSpot } from '../biomes.js';
 import { createCampaign } from '../campaign.js';
 import { hexDisk, hexLine, hexToWorld, worldToHex } from '../hex.js';
-import { NO_TOUCH, createWorld } from '../world.js';
-import { addPoi, annotate, explore, fbm, hash, isLand, know, landNear, paint } from './tools.js';
+import { NO_TOUCH, createWorld, placeBiome } from '../world.js';
+import { addPoi, annotate, explore, fbm, hash, isLand, know, landNear, paint, run } from './tools.js';
 
 /** Masses de terre : [x, y, rayon, force]. Une force négative creuse un golfe. */
 const MASSES = [
@@ -23,6 +23,9 @@ const RIVERS = [
   [[46, -20], [50, -36], [44, -50], [50, -64], [48, -84]],
 ];
 const LAKE = [24, 4, 3.4];
+
+/** Archipels, au large. */
+const ISLES = [[-70, 62], [-77, 70], [-66, 74], [128, 8], [136, 16], [-48, -72]];
 
 /** Noms de biomes, posés près d'un point. */
 const REGIONS = [
@@ -63,10 +66,11 @@ function climate(x, y, a, b) {
   const cold = -y / 70 + (fbm(x / 40, y / 40, 40) - 0.5) * 0.7;
   const wet = fbm(x / 34, y / 34, 51) + (x < 10 ? 0.08 : -0.1);
   if (Math.hypot(x - 63, y + 14) < 11) return 'v';
+  if (toRidge(x, y) < 2.6 && hash(a, b, 13) > 0.35) return 'x'; // le cœur de l'Échine ne se franchit que par ses cols
   if (ridge < 6.5) return cold > 0.42 ? 'n' : 't';
   if (cold > 0.66) return 'n';
   if (ridge < 13) return hash(a, b, 7) > 0.5 ? 'c' : 'f';
-  if (x > 24 && y > 12) return wet < 0.52 ? 'd' : 'c';
+  if (x > 24 && y > 12) return wet < 0.46 ? 'd' : wet < 0.54 ? 'a' : 'c';
   if (y > 36) return wet > 0.5 ? 'm' : 'j';
   if (y > 60) return 'j';
   if (Math.hypot(x + 8, y + 48) < 9) return 'r';
@@ -100,12 +104,22 @@ export function createAldemar() {
   for (const [x, y, type, name, desc = '', secret = false] of PEOPLE) {
     addPoi(world, landNear(world, x, y), type, name, { desc, secret, ...(secret && { note: 'Secret : le groupe ne le voit que si tu le montres.' }) });
   }
-  addPoi(world, landNear(world, 6, -2), 'continent', 'Aldémar');
-  addPoi(world, landNear(world, -112, -56), 'continent', 'Norrhal');
-  addPoi(world, landNear(world, 108, 84), 'continent', 'Ysmère');
-  addPoi(world, landNear(world, -56, 4), 'country', 'Royaume de Vael');
-  addPoi(world, landNear(world, 50, -44), 'country', 'Marches d’Orm');
-  addPoi(world, landNear(world, 46, 36), 'country', 'Ligue du Sel');
+  for (const [x, y] of ISLES) {
+    const spot = findSpot(world.biomes, ...worldToHex(x, y));
+    if (spot && biomeCells(...spot).every((c) => !isLand(world, ...c))) run(world, placeBiome(world, ...spot, 'i'));
+  }
+  const label = (x, y, type, name) => ({ x, y, poi: addPoi(world, landNear(world, x, y), type, name) });
+  const continents = [label(6, -2, 'continent', 'Aldémar'), label(-112, -56, 'continent', 'Norrhal'), label(108, 84, 'continent', 'Ysmère')];
+  const countries = [label(-56, 4, 'country', 'Royaume de Vael'), label(50, -44, 'country', 'Marches d’Orm'), label(46, 36, 'country', 'Ligue du Sel')];
+  for (const { poi } of countries) poi.continent = continents[0].poi.id;
+  // Chaque biome va au pays le plus proche ; au-delà, les terres libres ne relèvent que du continent.
+  for (const [key, biome] of Object.entries(world.biomes)) {
+    const [x, y] = hexToWorld(...key.split(',').map(Number));
+    const nearest = (list) => list.map((l) => ({ ...l, d: Math.hypot(l.x - x, l.y - y) + (fbm(x / 16, y / 16, 80) - 0.5) * 14 })).sort((p, q) => p.d - q.d)[0];
+    const home = x < -80 && y < -30 ? continents[1] : x > 82 && y > 60 ? continents[2] : null;
+    const country = nearest(countries);
+    biome.z = (home ?? (country.d < 46 ? country : continents[0])).poi.id;
+  }
   annotate(world, landNear(world, -26, 0), 'note', 'Embuscade prévue ici', '#7c4bb0', { author: 'MJ' });
 
   const at = (x, y) => landNear(world, x, y);

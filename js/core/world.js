@@ -1,9 +1,10 @@
 /**
  * Fichier « monde » : la source, vue du MJ. Commun à tous les groupes.
- *   biomes      { "q,r": { t: terrain, n?: nom, note?: note MJ } } — la clé est la case centrale
+ *   biomes      { "q,r": { t: terrain, n?: nom, note?: note MJ, z?: territoire } } — la clé est la case centrale
  *   cells       { "a,b": 37 caractères } — retouches case par case, par tuile (chunks.js) ; '.' = pas de retouche
- *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious? } } — rank remplace la visibilité du type ;
- *               obvious : reconnu au premier regard par tous les groupes
+ *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious?, icon?, continent? } } — rank remplace la visibilité du type ;
+ *               obvious : reconnu au premier regard par tous les groupes ; icon : voir custom-icons.js ; continent : voir territories.js
+ *   icons       { id: { id, name, src } } — icônes importées
  *   annotations { id: annotation }  — réservées au MJ, jamais envoyées
  * Terrain d'une case : sa retouche, sinon son biome, sinon la mer.
  * Les fonctions ci-dessous sont pures : elles renvoient des opérations pour store.transact().
@@ -12,14 +13,15 @@ import { CHUNK_CELLS, cellToChunk, chunkKey, parseKey } from './chunks.js';
 import { biomeCells, biomeKey, findBiome, fits } from './biomes.js';
 import { randomId } from './ids.js';
 import { SEA } from './terrain.js';
+import { isTerritory, unlinkTerritory } from './territories.js';
 
 export const WORLD_FORMAT = 'hexmonde/world';
-export const WORLD_VERSION = 2;
+export const WORLD_VERSION = 3;
 export const NO_TOUCH = '.'.repeat(CHUNK_CELLS);
 
 export const createWorld = (name) => ({
   format: WORLD_FORMAT, version: WORLD_VERSION, id: randomId(), name,
-  biomes: {}, cells: {}, pois: {}, annotations: {},
+  biomes: {}, cells: {}, pois: {}, icons: {}, annotations: {},
 });
 
 const touchAt = (world, q, r) => {
@@ -72,7 +74,7 @@ export function moveBiome(world, key, q, r) {
 }
 
 export const editBiome = (world, key, patch) => [setBiome(key, tidyBiome({ ...world.biomes[key], ...patch }))];
-export const tidyBiome = ({ t, n, note }) => ({ t, ...(n && { n }), ...(note && { note }) });
+export const tidyBiome = ({ t, n, note, z }) => ({ t, ...(n && { n }), ...(note && { note }), ...(z && { z }) });
 
 /** Peint des cases. terrain = null rend à chaque case le terrain de son biome. */
 export const paintCells = (world, cells, terrain) => touchCells(world, cells.map(([q, r]) => {
@@ -81,7 +83,14 @@ export const paintCells = (world, cells, terrain) => touchCells(world, cells.map
 }));
 
 export const putPoi = (poi) => [{ path: ['pois', poi.id], value: poi }];
-export const removePoi = (id) => [{ path: ['pois', id], value: undefined }];
+export const removePoi = (world, id) => [...(isTerritory(world.pois[id]) ? unlinkTerritory(world, id) : []), { path: ['pois', id], value: undefined }];
+/** Change le type d'un pion. Un territoire qui n'en est plus un, ou qui change de rang, est détaché de ce qui le désignait. */
+export function retypePoi(world, poi, type) {
+  const { continent, ...rest } = poi;
+  const next = { ...rest, type };
+  const links = isTerritory(poi) && type !== poi.type ? unlinkTerritory(world, poi.id, { biomes: !isTerritory(next) }) : [];
+  return [...links, ...putPoi(type === 'country' && continent ? { ...next, continent } : next)];
+}
 export const createPoi = (q, r, type) => ({ id: randomId(), q, r, type, name: '', desc: '', note: '', secret: false });
 export const putAnnotation = (ann) => [{ path: ['annotations', ann.id], value: ann }];
 export const removeAnnotation = (id) => [{ path: ['annotations', id], value: undefined }];

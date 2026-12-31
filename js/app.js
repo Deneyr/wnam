@@ -11,6 +11,7 @@ import { askText, openDialog, toast } from './ui/dialogs.js';
 import { button, h } from './ui/dom.js';
 import { mountInspector } from './ui/inspector.js';
 import { openLibraryPanel } from './ui/library-panel.js';
+import { mountPlaceBanner } from './ui/place-banner.js';
 import { mountRevealPrompt } from './ui/reveal-prompt.js';
 import { mountToolbar } from './ui/toolbar.js';
 import { mountGmTopbar, mountPlayerTopbar } from './ui/topbar.js';
@@ -19,7 +20,8 @@ import { mountZoomBar } from './ui/zoom-bar.js';
 const $ = (id) => document.getElementById(id);
 $('boot').remove(); // les modules sont chargés : le message de secours n'a plus lieu d'être
 const renderer = new Renderer($('map'));
-mountZoomBar(renderer, $('zoom'));
+const frames = [mountZoomBar(renderer, $('zoom')), mountPlaceBanner(renderer, $('place'))];
+renderer.onFrame = () => frames.forEach((update) => update());
 
 function assemble(app) {
   const input = bindInput(app, $('map'));

@@ -80,7 +80,8 @@ test('un nom de continent ne se déplace qu’une fois sélectionné', async () 
   await newWorld(p);
   await p.keyboard.press('n'); await p.mouse.click(...await cell(p, 0, 0)); await settle(p, 150);
   await p.keyboard.type('Aldémar');
-  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await settle(p);
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+  await p.click('.steps button:nth-child(2)'); await settle(p, 900); // au zoom Cases, un nom de continent n'est pas écrit
   const at = async () => { const [{ q, r }] = Object.values((await world(p)).pois); return [q, r]; };
   const home = await at();
   await drag(p, await cell(p, 0, 0), [66, 0]);
@@ -126,6 +127,74 @@ test('carte des continents : réglage gardé pour chaque groupe après rechargem
   assert.equal(await p.isChecked(`${box} input`), false);
   await p.selectOption('.group select', { index: 1 }); await settle(p, 300);
   assert.equal(await p.isChecked(`${box} input`), true);
+  noErrors(p);
+});
+
+/** Peint deux biomes voisins, nomme un continent et un pays, puis donne le premier biome au pays et l'autre au continent. */
+async function realm(p) {
+  await newWorld(p);
+  await p.keyboard.press('b');
+  await p.mouse.click(...await cell(p, 0, 0)); await p.mouse.click(...await cell(p, 7, -3));
+  await p.keyboard.press('n');
+  for (const [type, name, q, r] of [['Continent', 'Aldémar', 7, -5], ['Pays', 'Vael', 0, 0]]) {
+    await p.click(`.options [aria-label="Nom de"] button:has-text("${type}")`);
+    await p.mouse.click(...await cell(p, q, r)); await p.waitForSelector('.inspector input:focus');
+    await p.keyboard.type(name); await p.keyboard.press('Escape');
+  }
+  await p.keyboard.press('t');
+  await p.click('.options .swatch:has-text("Vael")'); await p.mouse.click(...await cell(p, 1, 1));
+  await p.click('.options .swatch:has-text("Aldémar")'); await p.mouse.click(...await cell(p, 8, -3));
+  await settle(p);
+}
+
+test('territoires : peindre, lire l’encart, et ne rien apprendre à un groupe qui ignore les noms', async () => {
+  const p = await newPage();
+  await realm(p);
+  const w = await world(p);
+  const id = (name) => Object.values(w.pois).find((x) => x.name === name).id;
+  assert.deepEqual([w.biomes['0,0'].z, w.biomes['7,-3'].z, w.pois[id('Vael')].continent], [id('Vael'), id('Aldémar'), id('Aldémar')]);
+  assert.match(await p.textContent('.place'), /Aldémar›Vael/);
+  await newGroup(p);
+  await p.keyboard.press('g'); await p.mouse.click(...await cell(p, 0, 0)); await p.keyboard.press('Enter');
+  await p.click('text=Vue du groupe'); await settle(p, 300);
+  assert.match(await p.textContent('.place'), /Aldémar›Vael/);
+  await p.keyboard.press('f'); await p.click('.toggle:has-text("Carte des continents")'); await settle(p, 300);
+  assert.equal(await p.textContent('.place'), 'Terre inconnue');
+  await p.click('.steps button:nth-child(2)'); await settle(p, 900);
+  assert.equal(await p.isHidden('.place'), true);
+  noErrors(p);
+});
+
+test('icône importée : réduite, portée par le pion, retirée puis rétablie', async () => {
+  const p = await newPage();
+  await newWorld(p);
+  await p.keyboard.press('p'); await p.mouse.click(...await cell(p, 0, 0)); await p.waitForSelector('.inspector input:focus');
+  const give = async (...files) => {
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('[aria-label="Importer des icônes"]')]);
+    await chooser.setFiles(files.map(([name, mimeType, text]) => ({ name, mimeType, buffer: Buffer.from(text) })));
+    await settle(p);
+  };
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">${inner}<script>alert(1)</script></svg>`;
+  await give(['Dragon rouge.svg', 'image/svg+xml', svg('<rect width="640" height="480" fill="#0000ff"/>')], ['Épée.svg', 'image/svg+xml', svg('<path d="M300 40h40v400h-40z"/>')]);
+  const state = async () => { const w = await world(p); return [Object.values(w.icons).map((i) => i.name).sort(), w.icons[Object.values(w.pois)[0].icon]?.name]; };
+  assert.deepEqual(await state(), [['Dragon rouge', 'Épée'], 'Dragon rouge']);
+  assert.ok(Object.values((await world(p)).icons).every((i) => /^data:image\/(webp|png);base64,/.test(i.src) && i.src.length < 64000));
+  // L'image est bien dessinée sur la carte, au centre du pion.
+  const [x, y] = await cell(p, 0, 0), box = await p.locator('#map').boundingBox();
+  await p.waitForFunction(([px, py]) => {
+    const c = [...document.querySelectorAll('canvas')].at(-1), k = c.width / c.clientWidth;
+    const [r, g, b, a] = c.getContext('2d').getImageData(px * k, py * k, 1, 1).data;
+    return b > 200 && r < 60 && g < 60 && a > 200;
+  }, [x - box.x, y - box.y], { timeout: 8000 });
+  await p.click('.icon-grid [aria-label="Épée"]'); await settle(p);
+  assert.equal((await state())[1], 'Épée');
+  await p.click('text=Retirer cette icône du monde'); await settle(p);
+  assert.deepEqual(await state(), [['Dragon rouge'], undefined]);
+  await p.keyboard.press('Control+z'); await settle(p);
+  assert.equal((await state())[1], 'Épée');
+  await give(['notes.txt', 'text/plain', 'bonjour']);
+  await p.waitForSelector('.toast.error');
+  assert.equal((await state())[0].length, 2);
   noErrors(p);
 });
 

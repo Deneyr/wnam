@@ -54,9 +54,10 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 
 ## Recettes
 
-- **Terrain** : une ligne dans `core/terrain.js` (nouveau `code` d'une lettre minuscule), un motif facultatif dans `render/motifs.js`.
+- **Terrain** : une ligne dans `core/terrain.js` (nouveau `code` d'une lettre minuscule), un motif facultatif dans `render/motifs.js`. Augmenter aussi la version du monde et `PROTOCOL_VERSION` : une page plus ancienne effacerait un code qu'elle ne connaît pas.
 - **Type de lieu ou de personnage** : une ligne dans `core/poi-types.js` (`mobile: true` pour un personnage).
 - **Outil** : une entrée dans `app/tools.js`, citée dans `TOOLSETS` ; ses options dans `ui/toolbar.js`.
+- **Référence d'un pion à un autre** (`biome.z`, `poi.continent`, `poi.icon`) : la supprimer dans la même transaction que sa cible, et la vérifier dans `core/schema.js`.
 - **Réglage par groupe** : champ dans `core/campaign.js`, nettoyage dans `core/schema.js`, effet dans `core/projection.js`, test.
 
 ## Pièges connus

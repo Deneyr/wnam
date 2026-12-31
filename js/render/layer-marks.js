@@ -15,7 +15,8 @@ const LABELS = {
   region: { levels: [0, 1], size: (s) => clamp(10 + s * 3, 16, 26), weight: 500, spacing: '0px', color: '#2f4a5c' },
 };
 
-export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging }) {
+/** focus : { id, names } — nom sélectionné, et tous les grands noms demandés par l'outil en cours. */
+export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging, focus = {}, imageOf = () => null }) {
   const { s } = camera;
   const hits = [];
   const taken = [];
@@ -61,8 +62,10 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     const [x, y] = drag ? camera.toScreen(drag.x, drag.y) : camera.toScreen(...hexToWorld(poi.q, poi.r));
     if (!onScreen(x, y, 200)) continue;
     const style = LABELS[poi.type];
-    // Pendant l'édition du monde, tous les noms restent visibles pour pouvoir les déplacer.
-    if (!drag && !style.levels.includes(level) && scene.hasFog()) continue;
+    // Pendant l'édition du monde, tous les noms restent visibles pour pouvoir les déplacer, sauf au zoom Cases :
+    // un pays n'y tient pas à l'écran, l'encart le nomme (ui/place-banner.js).
+    const wanted = drag || (!scene.hasFog() && (level > 0 || focus.names || focus.id === poi.id));
+    if (!wanted && !style.levels.includes(level)) continue;
     if (poi.type === 'country' && level === 1 && scene.atlas()) {
       const { a, b, i } = cellToChunk(poi.q, poi.r);
       if (!scene.chunk(chunkKey(a, b)).fog[i]) continue;
@@ -89,7 +92,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     const r = m.item.sight ? clamp(s * 0.6, 15, 26) : clamp(s * (m.small ? 0.34 : 0.5), level === 0 ? 9 : 8, 22);
     if (level === 2 && m.kind === 'poi' && !m.item.rank && names.some((t) => m.x + r > t[0] && m.x - r < t[2] && m.y + r > t[1] && m.y - r < t[3])) continue;
     ctx.globalAlpha = m.item.hidden ? 0.72 : 1;
-    if (m.kind === 'poi') drawPoi(ctx, m, r); else drawAnnotation(ctx, m, r);
+    if (m.kind === 'poi') drawPoi(ctx, m, r, m.item.icon ? imageOf(m.item.icon) : null); else drawAnnotation(ctx, m, r);
     ctx.globalAlpha = 1;
     taken.push([m.x - r, m.y - r, m.x + r, m.y + r]);
     hits.push({ x: m.x, y: m.y, r: r + 3, id: m.item.id, kind: m.kind, item: m.item });
@@ -126,15 +129,23 @@ function drawBadge(ctx, x, y, r, icon, fill, ink) {
   ctx.restore();
 }
 
-function drawPoi(ctx, { item, x, y }, r) {
+/** image : icône importée ; le cercle garde la couleur du type, pour rester lisible. */
+function drawPoi(ctx, { item, x, y }, r, image) {
   const type = poiType(item.type);
   ctx.beginPath(); ctx.arc(x, y + 1.5, r, 0, 7); ctx.fillStyle = 'rgba(12,32,46,.28)'; ctx.fill();
-  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = type.mobile ? type.tone : '#fbfcfd'; ctx.fill(); // personnage : jeton plein
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = type.mobile && !image ? type.tone : '#fbfcfd'; ctx.fill(); // personnage : jeton plein
+  if (image) {
+    ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
+    ctx.imageSmoothingQuality = 'high'; ctx.drawImage(image, x - r, y - r, 2 * r, 2 * r); ctx.restore();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+  }
   ctx.setLineDash(item.hidden ? [3, 3] : []);
-  ctx.lineWidth = Math.max(1.5, r * 0.13); ctx.strokeStyle = type.mobile ? '#fff' : type.tone; ctx.stroke(); ctx.setLineDash([]);
-  const k = (r * 1.25) / 24;
-  ctx.save(); ctx.translate(x - 12 * k, y - 12 * k); ctx.scale(k, k);
-  ctx.lineWidth = 2.3; ctx.lineCap = ctx.lineJoin = 'round'; ctx.stroke(iconPath(type.icon)); ctx.restore();
+  ctx.lineWidth = Math.max(1.5, r * 0.13); ctx.strokeStyle = type.mobile && !image ? '#fff' : type.tone; ctx.stroke(); ctx.setLineDash([]);
+  if (!image) {
+    const k = (r * 1.25) / 24;
+    ctx.save(); ctx.translate(x - 12 * k, y - 12 * k); ctx.scale(k, k);
+    ctx.lineWidth = 2.3; ctx.lineCap = ctx.lineJoin = 'round'; ctx.stroke(iconPath(type.icon)); ctx.restore();
+  }
   const badge = [x + r * 0.8, y - r * 0.8, Math.max(6.5, r * 0.5)];
   if (item.withheld) drawBadge(ctx, ...badge, 'eye-off', '#c8372d', '#fff');
   else if (item.known === 0) drawBadge(ctx, ...badge, 'question', '#ffb84d', INK);

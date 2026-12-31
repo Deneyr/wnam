@@ -1,0 +1,68 @@
+/** Icônes choisies sur l'ordinateur : redessinées en petites images carrées, seule forme acceptée dans un fichier monde. */
+import { cleanText } from '../core/annotations.js';
+import { ICON_SIZE, isIconSrc } from '../core/custom-icons.js';
+import { FileError } from '../core/schema.js';
+
+const MAX_FILE = 10 * 1024 * 1024;
+const TYPES = /^image\/(png|jpeg|webp|gif|svg\+xml)$/;
+const PICTO = 0.68; // part du pion occupée par un pictogramme détouré
+
+/** Ouvre le sélecteur de fichiers. Renvoie [{ name, src }], vide si le MJ renonce ; lève FileError sinon. */
+export function pickIcons() {
+  return new Promise((ok, ko) => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', multiple: true });
+    input.addEventListener('change', () => { Promise.all([...input.files].map(readIcon)).then(ok, ko); });
+    input.addEventListener('cancel', () => ok([]));
+    input.click();
+  });
+}
+
+async function readIcon(file) {
+  if (!TYPES.test(file.type)) throw new FileError(`« ${file.name} » n’est pas une image utilisable (PNG, JPEG, WebP, GIF ou SVG).`);
+  if (file.size > MAX_FILE) throw new FileError(`« ${file.name} » dépasse 10 Mo.`);
+  const image = await load(file);
+  const w = image.naturalWidth || ICON_SIZE, h = image.naturalHeight || ICON_SIZE;
+  const full = fillsDisc(image);
+  // Portrait ou jeton rond : il remplit le pion. Pictogramme détouré : il tient dedans, avec une marge.
+  const k = full ? ICON_SIZE / Math.min(w, h) : (ICON_SIZE * PICTO) / Math.max(w, h);
+  const { canvas, ctx } = blank(ICON_SIZE);
+  ctx.drawImage(image, (ICON_SIZE - w * k) / 2, (ICON_SIZE - h * k) / 2, w * k, h * k);
+  const src = [['image/webp', 0.9], ['image/png'], ['image/webp', 0.6]].map((format) => canvas.toDataURL(...format)).find(isIconSrc);
+  if (!src) throw new FileError(`« ${file.name} » n’a pas pu être convertie.`);
+  return { name: cleanText(file.name.replace(/\.[^.]+$/, ''), 40), src };
+}
+
+/** L'image couvre-t-elle presque tout le disque du pion ? */
+function fillsDisc(image, size = 32) {
+  const { ctx } = blank(size);
+  ctx.drawImage(image, 0, 0, size, size);
+  const { data } = ctx.getImageData(0, 0, size, size);
+  let inside = 0, solid = 0;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    if (Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) > size * 0.45) continue;
+    inside++;
+    if (data[(y * size + x) * 4 + 3] > 200) solid++;
+  }
+  return solid / inside > 0.92;
+}
+
+const blank = (size) => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  return { canvas, ctx };
+};
+
+/** Lue comme image, jamais comme document : un SVG ne peut ni exécuter de script ni charger quoi que ce soit. */
+const load = (file) => new Promise((ok, ko) => {
+  const fail = () => ko(new FileError(`« ${file.name} » est illisible.`));
+  const reader = new FileReader();
+  reader.onerror = fail;
+  reader.onload = () => {
+    const image = new Image();
+    image.onload = () => ok(image);
+    image.onerror = fail;
+    image.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});

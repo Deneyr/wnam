@@ -13,6 +13,7 @@ import { hexDisk, hexToWorld } from '../core/hex.js';
 import { randomId } from '../core/ids.js';
 import { poiType } from '../core/poi-types.js';
 import { SEA, terrainByCode } from '../core/terrain.js';
+import { assignTerritory, continentAt } from '../core/territories.js';
 import { createPoi, paintCells, placeBiome, putPoi, recolorBiome, removeBiome } from '../core/world.js';
 
 const unique = (pairs) => [...new Map(pairs.map((p) => [p.join(), p])).values()];
@@ -119,8 +120,23 @@ export const TOOLS = {
     brush: (app, q, r) => ({ cells: [[q, r]], color: '#ffffff' }),
     click(app, q, r) {
       const poi = createPoi(q, r, app.ui.labelType);
+      const continent = poi.type === 'country' && continentAt(app.world, q, r);
+      if (continent) poi.continent = continent;
       app.editWorld('Nom', putPoi(poi));
       app.select({ kind: 'poi', id: poi.id, fresh: true });
+    },
+  },
+  territory: {
+    name: 'Territoire', key: 'T', icon: 'flag', cursor: 'crosshair',
+    help: 'Choisis un pays ou un continent, puis peins les biomes qui en font partie. Un pays suit son continent : ne peins le continent que là où il n’y a pas de pays.',
+    brush(app, q, r) {
+      const here = app.biomeAt(q, r);
+      return here ? { biome: [here.q, here.r], color: app.territoryTone(app.territory) } : { cells: [[q, r]], color: '#ffffff' };
+    },
+    paint(app, cells, stroke) {
+      if (app.territory === undefined) return;
+      const keys = [...new Set(cells.map((c) => app.biomeAt(...c)?.key).filter(Boolean))];
+      app.editWorld('Territoire', assignTerritory(app.world, keys, app.territory), stroke);
     },
   },
   fog: {
@@ -160,7 +176,7 @@ export const TOOLS = {
 };
 
 export const TOOLSETS = {
-  world: ['select', 'biome', 'cell', 'poi', 'character', 'label', 'annotation'],
+  world: ['select', 'biome', 'cell', 'poi', 'character', 'label', 'territory', 'annotation'],
   campaign: ['select', 'group', 'fog', 'annotation', 'ping'],
   player: ['select', 'annotation', 'ping'],
 };

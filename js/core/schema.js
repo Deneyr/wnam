@@ -11,11 +11,18 @@ import { cleanText, isCoord, isId, sanitizeAnnotation } from './annotations.js';
 import { CAMPAIGN_FORMAT, CAMPAIGN_VERSION, EMPTY_FOG } from './campaign.js';
 import { isPoiType } from './poi-types.js';
 import { isTerrain } from './terrain.js';
+import { isContinent, isTerritory } from './territories.js';
+import { MAX_ICONS, isIconSrc } from './custom-icons.js';
 import { NO_TOUCH, WORLD_FORMAT, WORLD_VERSION, tidyBiome } from './world.js';
 
 /** MIGRATIONS[format][n] transforme un fichier de la version n vers la version n + 1. */
 const MIGRATIONS = {
-  [WORLD_FORMAT]: { 1: freeBiomes },
+  [WORLD_FORMAT]: {
+    1: freeBiomes,
+    // Version 3 : nouveaux terrains, territoires et icônes. Rien à convertir, mais une ancienne page doit refuser
+    // le fichier : elle effacerait en silence ce qu'elle ne connaît pas.
+    2: (raw) => ({ ...raw, version: 3 }),
+  },
   [CAMPAIGN_FORMAT]: {
     // Version 2 : les pions découverts sont d'abord des « ? ». Ce qu'un groupe voyait déjà doit rester identifié,
     // mais il faut le monde pour le savoir : marqué ici, réglé à l'ouverture par keepKnowledge().
@@ -79,7 +86,7 @@ function freeBiomes(raw) {
 }
 
 /** Biomes valides, sans chevauchement : le premier arrivé garde sa place. */
-function cleanBiomes(raw) {
+function cleanBiomes(raw, pois) {
   const out = {}, taken = new Map();
   for (const [key, b] of entries(raw)) {
     if (!KEY.test(key) || !isTerrain(b?.t)) continue;
@@ -90,24 +97,39 @@ function cleanBiomes(raw) {
     if (near.some(([x, y]) => hexDistance(q - x, r - y) < BIOME_SPACING)) continue;
     const home = chunkKey(a, c);
     taken.set(home, [...(taken.get(home) ?? []), [q, r]]);
-    out[biomeKey(q, r)] = tidyBiome({ t: b.t, n: cleanText(b.n, 80), note: cleanText(b.note, 2000) });
+    out[biomeKey(q, r)] = tidyBiome({ t: b.t, n: cleanText(b.n, 80), note: cleanText(b.note, 2000), z: isId(b.z) && isTerritory(pois[b.z]) ? b.z : undefined });
   }
   return out;
 }
 
+function cleanIcons(raw) {
+  const icons = collect(raw, (icon, id) => (icon?.id === id && isId(id) && isIconSrc(icon.src) ? { id, name: cleanText(icon.name, 40), src: icon.src } : null));
+  return Object.fromEntries(Object.entries(icons).slice(0, MAX_ICONS));
+}
+
+function cleanPois(raw, icons) {
+  const pois = collect(raw, (p, id) => (p?.id === id && isId(id) && isCoord(p.q) && isCoord(p.r) && isPoiType(p.type) ? {
+    id, q: p.q, r: p.r, type: p.type, name: cleanText(p.name, 80),
+    desc: cleanText(p.desc, 2000), note: cleanText(p.note, 2000), secret: p.secret === true,
+    ...([1, 2, 3].includes(p.rank) && { rank: p.rank }),
+    ...(p.obvious === true && { obvious: true }),
+    ...(isId(p.icon) && icons[p.icon] && { icon: p.icon }),
+    ...(p.type === 'country' && isId(p.continent) && { continent: p.continent }),
+  } : null));
+  for (const poi of Object.values(pois)) if (poi.continent && !isContinent(pois[poi.continent])) delete poi.continent;
+  return pois;
+}
+
 function cleanWorld(raw) {
   if (!isId(raw.id)) throw new FileError('Ce monde n’a pas d’identifiant valide.');
+  const icons = cleanIcons(raw.icons);
+  const pois = cleanPois(raw.pois, icons);
   return {
     format: WORLD_FORMAT, version: WORLD_VERSION, ...stamp(raw), id: raw.id, name: cleanText(raw.name, 80) || 'Monde sans nom',
-    biomes: cleanBiomes(raw.biomes),
+    biomes: cleanBiomes(raw.biomes, pois),
     cells: collect(raw.cells, (s, key) => (KEY.test(key) && typeof s === 'string' && s.length === CHUNK_CELLS && s !== NO_TOUCH
       && [...s].every((c) => c === '.' || isTerrain(c)) ? s : null)),
-    pois: collect(raw.pois, (p, id) => (p?.id === id && isId(id) && isCoord(p.q) && isCoord(p.r) && isPoiType(p.type) ? {
-      id, q: p.q, r: p.r, type: p.type, name: cleanText(p.name, 80),
-      desc: cleanText(p.desc, 2000), note: cleanText(p.note, 2000), secret: p.secret === true,
-      ...([1, 2, 3].includes(p.rank) && { rank: p.rank }),
-      ...(p.obvious === true && { obvious: true }),
-    } : null)),
+    pois, icons,
     annotations: collect(raw.annotations, (a, id) => (a?.id === id ? sanitizeAnnotation(a) : null)),
   };
 }

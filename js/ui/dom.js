@@ -25,6 +25,12 @@ export function icon(name, size = 20) {
   return span;
 }
 
+/** Icône d'un pion : celle importée par le MJ, sinon celle de son type. */
+export const poiIcon = (scene, poi, typeIcon, size = 20) => {
+  const src = poi.icon && scene.iconSrc(poi.icon);
+  return src ? h('img', { class: 'custom-icon', src, alt: '', width: size, height: size }) : icon(typeIcon, size);
+};
+
 export const button = (label, onclick, { iconName, kind = '', ...props } = {}) =>
   h('button', { type: 'button', class: `btn ${kind}`, onclick, ...props }, iconName && icon(iconName, 18), label);
 

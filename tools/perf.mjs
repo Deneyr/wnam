@@ -21,6 +21,14 @@ console.table(await page.evaluate(async () => {
   for (let a = -35; a <= 35; a++) for (let b = -35; b <= 35; b++) {
     if ((a * 13 + b * 7 + 9999) % 9) world.biomes[biomeKey(...chunkCenter(a, b))] = { t: codes[(a * 7 + b * 3 + 990) % 10] };
   }
+  // Neuf pays par blocs, pour que les frontières soient mesurées aussi.
+  const { createPoi } = await import('/js/core/world.js');
+  const lands = Array.from({ length: 9 }, () => createPoi(0, 0, 'country'));
+  for (const p of lands) world.pois[p.id] = p;
+  for (const [key, biome] of Object.entries(world.biomes)) {
+    const [q, r] = key.split(',').map(Number);
+    biome.z = lands[(((Math.floor(q / 45) % 3) + 3) % 3) * 3 + (((Math.floor(r / 45) % 3) + 3) % 3)].id;
+  }
   const root = document.createElement('div');
   root.style.cssText = 'position:fixed;inset:0;z-index:99';
   document.body.append(root);
