@@ -229,8 +229,10 @@ export class Renderer {
     if (this.zoneTones) this.#drawZones(ctx, scene.biomes(around()));
     if (this.selectedBiome && level < 2) this.#outlineBiome(ctx, this.selectedBiome);
     if (this.selection && level < 2) this.#outline(ctx, [this.selection], '#ffffff', 3);
-    if (this.proposal) this.#drawProposal(ctx);
-    if (this.brush) this.#drawBrush(ctx);
+    // Mêmes couleurs pour ce qui est proposé et pour l'aperçu du pion : les deux à la fois se confondraient.
+    const reach = this.brush?.explore ? this.brush : this.proposal;
+    if (reach) this.#drawReach(ctx, reach);
+    if (this.brush && !this.brush.explore) this.#drawBrush(ctx);
     this.#hits = drawMarks(ctx, { scene, camera, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus,
       imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
     for (const e of this.#effects) this.#drawEffect(ctx, e, (now - e.t0) / e.life);
@@ -249,9 +251,8 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  /** Cases que le MJ peut révéler d'un geste. */
-  #drawProposal(ctx) {
-    const { explore, glimpse } = this.proposal;
+  /** Portées du pion du groupe, ou cases que le MJ peut révéler d'un geste : ambre = exploration, blanc = terrain seul. */
+  #drawReach(ctx, { explore, glimpse }) {
     for (const [cells, tone, line] of [[glimpse, 'rgba(255,255,255,.34)', '#ffffff'], [explore, 'rgba(255,184,77,.42)', '#ffb84d']]) {
       if (!cells.length) continue;
       ctx.beginPath();

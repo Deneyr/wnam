@@ -114,6 +114,30 @@ test('pion du groupe : unique, propose de lever la brume, chaque déplacement s�
   noErrors(p);
 });
 
+test('glisser le pion du groupe : ses deux portées ont chacune leur couleur', async () => {
+  const p = await newPage();
+  await newWorld(p); await newGroup(p);
+  await p.keyboard.press('g'); await p.mouse.click(...await cell(p, 0, 0));
+  await p.locator('.pawn input[type=range]').nth(1).fill('2');
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+  /** Teinte posée sur une case : rouge moins bleu, forte en ambre, nulle en blanc ; null si rien n'est dessiné. */
+  const tint = async (q, r) => {
+    const box = await p.locator('#map').boundingBox(), [x, y] = await cell(p, q, r);
+    return p.evaluate(([px, py]) => {
+      const [red, , blue, alpha] = document.querySelector('.layer-marks').getContext('2d').getImageData(px * devicePixelRatio, py * devicePixelRatio, 1, 1).data;
+      return alpha ? red - blue : null;
+    }, [x - box.x, y - box.y]);
+  };
+  await p.mouse.move(...await cell(p, 0, 0)); await p.mouse.down();
+  await p.mouse.move(...await cell(p, 4, -2), { steps: 8 }); await settle(p, 200);
+  const [explored, glimpsed, beyond] = [await tint(6, -2), await tint(8, -2), await tint(9, -2)];
+  await p.mouse.up();
+  assert.ok(explored > 100, `exploration : ${explored}`);
+  assert.ok(glimpsed !== null && Math.abs(glimpsed) < 10, `terrain : ${glimpsed}`);
+  assert.equal(beyond, null);
+  noErrors(p);
+});
+
 test('carte des continents : réglage gardé pour chaque groupe après rechargement', async () => {
   const p = await newPage();
   await openDemo(p);

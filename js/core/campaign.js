@@ -47,14 +47,21 @@ export function setFogAreas(campaign, areas) {
   });
 }
 
+/** Les deux portées d'un pion du groupe, sans recouvrement : { explore, glimpse }, glimpse étant la couronne où il ne distingue que le terrain. */
+export function pawnReach({ q, r, sight, glimpse = 0 }) {
+  return {
+    explore: hexDisk(q, r, sight),
+    glimpse: glimpse ? hexDisk(q, r, sight + glimpse).filter(([cq, cr]) => hexDistance(cq - q, cr - r) > sight) : [],
+  };
+}
+
 /** Ce qu'un pion ferait découvrir là où il est : { explore, glimpse }. Ne propose jamais de cacher ce qui est connu. */
 export function cellsToReveal(campaign, pawn) {
   if (!pawn?.sight) return { explore: [], glimpse: [] };
-  const near = hexDisk(pawn.q, pawn.r, pawn.sight);
-  const far = pawn.glimpse ? hexDisk(pawn.q, pawn.r, pawn.sight + pawn.glimpse) : [];
+  const { explore, glimpse } = pawnReach(pawn);
   return {
-    explore: near.filter(([q, r]) => fogAt(campaign, q, r) !== FOG.EXPLORED),
-    glimpse: far.filter(([q, r]) => hexDistance(q - pawn.q, r - pawn.r) > pawn.sight && fogAt(campaign, q, r) === FOG.UNKNOWN),
+    explore: explore.filter(([q, r]) => fogAt(campaign, q, r) !== FOG.EXPLORED),
+    glimpse: glimpse.filter(([q, r]) => fogAt(campaign, q, r) === FOG.UNKNOWN),
   };
 }
 

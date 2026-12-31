@@ -9,7 +9,7 @@ import { biomeCells, findBiome, findSpot, fits, indexBiomes, readChunk, worldChu
 import { readFileSync } from 'node:fs';
 import { buildContours, simplifyLine } from '../js/core/contours.js';
 import { clipLoop, visitVisible } from '../js/core/clip.js';
-import { FOG, createCampaign, cellsToReveal, fogAt, setFog, setFogAreas } from '../js/core/campaign.js';
+import { FOG, createCampaign, cellsToReveal, fogAt, pawnReach, setFog, setFogAreas } from '../js/core/campaign.js';
 import { FileError, parseDocument } from '../js/core/schema.js';
 import { EXAMPLES } from '../js/core/examples/index.js';
 import { createAldemar } from '../js/core/examples/aldemar.js';
@@ -116,6 +116,13 @@ test('portée de terrain : une couronne en terrain seul, sans jamais dégrader c
   assert.equal(glimpse.length, 61 - 19 - 1);
   run(store, setFogAreas(store.doc, [[glimpse, FOG.GLIMPSED], [explore, FOG.EXPLORED]]));
   assert.deepEqual([[0, 0], [2, 0], [3, 0], [4, 0], [0, 4], [5, 0]].map(([q, r]) => fogAt(store.doc, q, r)), [2, 2, 1, 2, 1, 0]);
+});
+
+test('portées du pion : exploration et terrain ne se recouvrent pas', () => {
+  const { explore, glimpse } = pawnReach({ q: 3, r: -2, sight: 2, glimpse: 1 });
+  assert.deepEqual([explore.length, glimpse.length], [19, 18]);
+  assert.equal(new Set([...explore, ...glimpse].map(String)).size, 37);
+  assert.deepEqual(pawnReach({ q: 0, r: 0, sight: 1 }).glimpse, []);
 });
 
 test('contours : un biome isolé donne une côte fermée ; un lac en ajoute une', () => {

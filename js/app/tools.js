@@ -1,14 +1,14 @@
 /**
  * Outils. Ajouter un outil = ajouter une entrée ici et la citer dans TOOLSETS.
  * Un outil peut définir :
- *   brush(app, q, r)          aperçu sous le curseur : { cells } ou { biome }, plus color
+ *   brush(app, q, r)          aperçu sous le curseur : { cells } ou { biome }, plus color ; ou les portées d'un pion, { explore, glimpse }
  *   paint(app, cells, stroke, event, gesture) appelé en continu ; stroke identifie le geste, gesture garde son état
  *   click(app, q, r)          appelé au clic simple
  * help s'adresse au MJ (tutoyé) ; un outil des joueurs a aussi playerHelp (vouvoyé).
  */
 import { cellToChunk, chunkCenter } from '../core/chunks.js';
 import { biomeCells, findSpot, fits } from '../core/biomes.js';
-import { FOG, setFog } from '../core/campaign.js';
+import { FOG, pawnReach, setFog } from '../core/campaign.js';
 import { hexDisk, hexToWorld } from '../core/hex.js';
 import { randomId } from '../core/ids.js';
 import { poiType } from '../core/poi-types.js';
@@ -153,7 +153,7 @@ export const TOOLS = {
   group: {
     name: 'Groupe', key: 'G', icon: 'users', cursor: 'crosshair',
     help: 'Clique là où se trouve le groupe : son pion s’y pose, ou s’y déplace s’il est déjà sur la carte. Le site te propose alors de lever la brume autour.',
-    brush: (app, q, r) => { const { sight, glimpse = 0 } = app.groupPawn ?? NEW_PAWN; return { cells: hexDisk(q, r, sight + glimpse), color: '#ffc454' }; },
+    brush: (app, q, r) => pawnReach({ ...(app.groupPawn ?? NEW_PAWN), q, r }),
     click: (app, q, r) => app.placeGroup(q, r),
   },
   annotation: {

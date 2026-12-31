@@ -1,5 +1,6 @@
 /** Souris, stylet, tactile et clavier → déplacements de la caméra et gestes d'outil. */
-import { hexDisk, hexLine, worldToHex } from '../core/hex.js';
+import { pawnReach } from '../core/campaign.js';
+import { hexLine, worldToHex } from '../core/hex.js';
 import { TOOLS, TOOLSETS } from './tools.js';
 
 const CLICK_SLOP = 5;
@@ -78,7 +79,8 @@ export function bindInput(app, surface) {
       else {
         const [x, y] = camera.toWorld(...p);
         renderer.dragging = { id: gesture.hit.id, x, y };
-        renderer.brush = { cells: hexDisk(...cellAt(p), (gesture.hit.item.sight ?? 0) + (gesture.hit.item.glimpse ?? 0)), color: '#ffffff' };
+        const [q, r] = cellAt(p), { item } = gesture.hit;
+        renderer.brush = item.sight ? pawnReach({ ...item, q, r }) : { cells: [[q, r]], color: '#ffffff' };
         renderer.invalidate('marks');
       }
       gesture.prev = p;

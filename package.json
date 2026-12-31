@@ -1,6 +1,6 @@
 {
   "name": "wnam",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "type": "module",
   "description": "Cartes hexagonales et sessions de jeu de rôle avec brouillard de guerre",

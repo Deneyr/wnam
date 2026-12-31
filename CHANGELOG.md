@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.4.2 (31 décembre 2026)
+
+- Pendant le déplacement du pion du groupe, ses deux portées se distinguent : ambre pour l'exploration, blanc pour le terrain seul, comme les cases à révéler.
+
 ## 1.4.1 (31 décembre 2026)
 
 - La brume ne glisse plus sur la carte quand on zoome : les nuages grandissent avec elle.
