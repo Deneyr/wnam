@@ -53,6 +53,18 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 .hover-card .note { padding-left: 9px; border-left: 3px solid var(--c); }
 .hover-card .note span { color: var(--ink-soft); font-weight: 700; }
 .hover-card .also { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+/* Right click on the map: the menu, then the bubble to write in. */
+.ask { position: absolute; left: 0; top: 0; z-index: 2; display: grid; width: max-content; min-width: 200px; max-width: min(320px, calc(100% - 16px)); padding: 6px; background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow); animation: appear .12s ease-out; }
+.ask > button { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 12px; border-radius: 6px; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+.ask > button:hover, .ask > button:focus-visible { background: var(--mist); }
+.ask > hr { width: 100%; margin: 6px 0; border: 0; border-top: 1px solid var(--line); }
+.ask > .hint { margin: 6px 12px; }
+.ask .write { display: grid; gap: 10px; width: 290px; max-width: 100%; padding: 8px; }
+.ask .write > strong { font: 600 21px/1.1 var(--title); overflow-wrap: anywhere; }
+.ask .write p { margin: 0; overflow-wrap: anywhere; }
+.ask .said { padding-left: 9px; border-left: 3px solid var(--c); max-height: 4.2em; overflow: auto; }
+.ask .said span { color: var(--ink-soft); font-weight: 700; }
+.ask .row { display: flex; gap: 8px; }
 @keyframes appear { from { opacity: 0; } }
 
 /* Top bar: first drop the texts that icons can replace, never the actions. */

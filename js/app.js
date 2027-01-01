@@ -11,6 +11,7 @@ import { openLibrary } from './storage/library.js';
 import { mountBeacons } from './ui/beacons.js';
 import { askText, openDialog, toast } from './ui/dialogs.js';
 import { button, h } from './ui/dom.js';
+import { mountContextMenu } from './ui/context-menu.js';
 import { mountHoverCard } from './ui/hover-card.js';
 import { mountInspector } from './ui/inspector.js';
 import { languageButton } from './ui/language.js';
@@ -35,7 +36,7 @@ function assemble(app) {
   app.onChange((reason) => { if (reason === 'ui' || reason === 'context') input.refreshCursor(); });
   mountToolbar(app, $('rail'), $('options'));
   mountInspector(app, $('inspector'));
-  frames.push(mountHoverCard(app, $('map')));
+  frames.push(mountHoverCard(app, $('map')), mountContextMenu(app, $('map')));
   document.body.dataset.ready = 'yes';
 }
 

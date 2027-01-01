@@ -319,3 +319,41 @@ test('supprimer un groupe pendant sa room : il ne revient pas', async () => {
   assert.match(await gm.textContent('.topbar'), /Ouvrir une room/);
   noErrors(gm);
 });
+
+test('clic droit chez un joueur, et appui long au doigt : note sur une case, note signée sur un lieu', async () => {
+  const gm = await visitor();
+  await newWorld(gm);
+  const at = await cell(gm, 0, 0);
+  await gm.keyboard.press('l'); await gm.mouse.click(...at); await settle(gm, 200); await gm.fill('.inspector input', 'Valcendre'); await settle(gm);
+  await newGroup(gm);
+  const ana = await join(await openRoom(gm), 'Ana'), bo = await join(await gm.inputValue('.share input'), 'Bo', { hasTouch: true });
+  await gm.click('dialog >> text=Retour à la carte');
+  await gm.keyboard.press('v'); await gm.mouse.click(...at);
+  await gm.click('.inspector button:has-text("Montré")'); await gm.click('.inspector button:has-text("Montrer aux joueurs")'); await settle(ana, 1300);
+  const middle = async (p) => { const b = await p.locator('#map').boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const entries = (p) => p.locator('.ask [role="menuitem"]').allTextContents(), all = async () => { await settle(gm, 900); return Object.values((await campaign(gm)).annotations); };
+
+  // Not identified yet: the menu does not say what it is, nor offers to write on it.
+  const [x, y] = await middle(ana);
+  await ana.mouse.click(x, y, { button: 'right' });
+  assert.deepEqual(await entries(ana), ['Note', 'Pion libre', 'Signal']);
+  await ana.keyboard.press('Escape');
+  await gm.click('.inspector .segmented button:text-is("Tout")'); await settle(ana, 900);
+  await ana.mouse.click(x, y, { button: 'right' });
+  assert.deepEqual(await entries(ana), ['Note sur « Valcendre »', 'Note sur la case', 'Pion libre', 'Signal']);
+  await ana.click('.ask >> text=Valcendre'); await ana.keyboard.type('Le prévôt ment'); await ana.keyboard.press('Enter');
+  const [signed] = await all();
+  assert.deepEqual([signed.author, signed.text, signed.on], ['Ana', 'Le prévôt ment', Object.keys((await world(gm)).pois)[0]]);
+
+  // Bo has no mouse: holding a finger still opens the same menu; lifting it chooses nothing.
+  const touch = await bo.context().newCDPSession(bo), finger = (type, px, py) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] });
+  const [bx, by] = await middle(bo), side = bx + 2 * 1.5 * 22;
+  await finger('touchStart', side, by); await settle(bo, 150); await finger('touchEnd');
+  assert.equal(await bo.locator('.ask').isVisible(), false); // a tap stays a tap
+  await finger('touchStart', side, by); await finger('touchMove', side + 4, by + 3); await settle(bo, 700); await finger('touchEnd'); await settle(bo, 200);
+  assert.deepEqual(await entries(bo), ['Note', 'Pion libre', 'Signal']);
+  await bo.tap('.ask >> text=Note'); await bo.keyboard.type('Par ici'); await bo.tap('.ask button:has-text("Ajouter")');
+  const note = (await all()).find((a) => !a.on);
+  assert.deepEqual([note.author, note.text, note.gmOnly], ['Bo', 'Par ici', undefined]);
+  noErrors(gm, ana, bo);
+});

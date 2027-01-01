@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 1.18.0 (1er janvier 2027)
+
+- **Clic droit sur une case**, pour le MJ comme pour les joueurs : poser une note, un pion libre ou un signal sans changer d'outil. Au doigt, un appui long fait pareil. Rien n'est créé ni envoyé avant d'avoir validé.
+- Sur un lieu ou un personnage identifié, le menu propose d'y attacher une note signée. Sur une annotation, de l'ouvrir ou de la supprimer.
+- Le MJ peut réserver une note à lui seul avant de la poser. Glisser avec le clic droit déplace toujours la carte.
+
 ## 1.17.6 (1er janvier 2027)
 
 - **Carte parchemin** : plus fluide dans les gestes rapides. Seules les bandes qui entrent à l'écran sont dessinées, le reste est gardé.

@@ -4,7 +4,8 @@ import { hexLine, worldToHex } from '../core/hex.js';
 import { MOVES, actionFor } from './shortcuts.js';
 import { TOOLS } from './tools.js';
 
-const CLICK_SLOP = 5;
+const CLICK_SLOP = { touch: 10, other: 5 }; // a finger held still trembles more than a mouse
+const LONG_PRESS = 500;
 const PAN_SPEED = 950; // pixels per second while a key is held
 const PAN_TAP = 30;    // and at once: a brief press must move the map too
 const BORDER_SCALE = 10; // pixels per cell radius below which a border is too fine to aim at
@@ -15,6 +16,7 @@ export function bindInput(app, surface) {
   const pointers = new Map();
   let gesture = null;
   let strokes = 0;
+  let press = 0; // a finger held still asks for the menu: it has no right button
 
   const local = (e) => { const r = surface.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const cellAt = (p) => worldToHex(...camera.toWorld(...p));
@@ -22,6 +24,9 @@ export function bindInput(app, surface) {
   const spotAt = (p, item) => pawnSpot(item, ...camera.toWorld(...p), Boolean(item.sight) && app.midway && camera.s >= BORDER_SCALE);
   const tool = () => TOOLS[app.ui.tool];
   const moved = () => { renderer.invalidate(); };
+
+  const ask = (p) => { const hit = renderer.hit(...p); app.openMenu(hit, ...cellAt(p)); };
+  const slop = (e) => (e.pointerType === 'touch' ? CLICK_SLOP.touch : CLICK_SLOP.other);
 
   let pointer = null; // last hovered position, to react to a key without the mouse moving
   function hover(p) {
@@ -47,9 +52,18 @@ export function bindInput(app, surface) {
     surface.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, p);
     app.setBusy(true);
+    clearTimeout(press);
     document.activeElement?.blur?.();
     if (pointers.size === 2) { gesture = { type: 'pinch', ...pinch() }; renderer.dragging = null; return; }
     if (pointers.size > 2) return;
+    if (e.pointerType === 'touch') {
+      press = setTimeout(() => {
+        if (!gesture || gesture.travelled || (gesture.type === 'paint' && !gesture.pending)) return;
+        gesture = null; // lifting the finger does nothing more
+        renderer.dragging = null;
+        ask(p);
+      }, LONG_PRESS);
+    }
     const wantsPan = e.button === 1 || e.button === 2 || app.spaceHeld;
     if (!wantsPan && tool().paint && (tool().grips?.(app, ...cellAt(p)) ?? true)) {
       gesture = { type: 'paint', stroke: `geste-${++strokes}`, last: null };
@@ -58,7 +72,8 @@ export function bindInput(app, surface) {
       return;
     }
     const hit = !wantsPan && app.ui.tool === 'select' ? renderer.hit(...p) : null;
-    gesture = { type: hit && hit.kind !== 'pile' && app.canMove(hit) ? 'move' : 'pan', start: p, prev: p, hit, wantsPan, travelled: false };
+    const asks = e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)); // Ctrl+click is the right click of a Mac
+    gesture = { asks, type: hit && hit.kind !== 'pile' && app.canMove(hit) ? 'move' : 'pan', start: p, prev: p, hit, wantsPan, travelled: false };
     if (gesture.type === 'pan') surface.style.cursor = 'grabbing';
   });
 
@@ -80,7 +95,7 @@ export function bindInput(app, surface) {
       for (const c of e.getCoalescedEvents?.() ?? [e]) paintTo(local(c), e);
       hover(p);
     } else {
-      if (!gesture.travelled && Math.hypot(p[0] - gesture.start[0], p[1] - gesture.start[1]) < CLICK_SLOP) return;
+      if (!gesture.travelled && Math.hypot(p[0] - gesture.start[0], p[1] - gesture.start[1]) < slop(e)) return;
       gesture.travelled = true;
       if (gesture.type === 'pan') { camera.panBy(p[0] - gesture.prev[0], p[1] - gesture.prev[1]); moved(); }
       else {
@@ -96,6 +111,7 @@ export function bindInput(app, surface) {
 
   const release = (e) => {
     if (!pointers.delete(e.pointerId)) return;
+    clearTimeout(press);
     finish(e);
     if (!pointers.size) app.setBusy(false);
   };
@@ -108,6 +124,7 @@ export function bindInput(app, surface) {
     if (!g || e.type === 'pointercancel') return hover(null);
     if (g.type === 'paint') { if (g.pending) { gesture = g; paintTo(g.pending, e); gesture = null; } }
     else if (g.type === 'move' && g.travelled) app.move(g.hit, spotAt(p, g.hit.item));
+    else if (!g.travelled && g.asks) { ask(p); return; }
     else if (!g.travelled && !g.wantsPan) {
       if (tool().click) tool().click(app, ...cellAt(p));
       else if (g.hit?.kind !== 'pile') app.selectAt(g.hit, ...cellAt(p));

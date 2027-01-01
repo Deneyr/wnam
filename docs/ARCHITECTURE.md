@@ -81,6 +81,8 @@ Les frontières sont tracées par territoire, car trois peuvent se rejoindre en 
 
 La fiche au survol (`ui/hover-card.js`) ne lit que la scène affichée. Chez un joueur, elle ne contient donc rien de plus que la projection.
 
+Le menu du clic droit (`ui/context-menu.js`) suit la même règle. `input.js` reconnaît le geste (clic droit sans glisser, ou doigt immobile une demi-seconde) et appelle `app.openMenu`, que l'interface fournit. L'annotation n'est créée qu'une fois le texte validé : un clic parti par erreur ne doit pas arriver chez toute la table. En mode Monde, il n'y a pas de signal, qui pourrait désigner un secret ; de trop loin (`showsNotes()`), pas de note, qui tomberait au hasard sans se voir.
+
 ### Icônes importées
 Le fichier du MJ n'est jamais gardé : il est redessiné en une image carrée de 256 px, ou moins si elle pèse trop (`storage/icon-file.js`). La limite de poids ne doit pas monter : une page plus ancienne effacerait les icônes qui la dépassent. Un SVG ne peut donc rien exécuter, et le monde reste léger. Un portrait en dit autant qu'un nom : il n'est envoyé qu'au dernier degré d'identification.
 

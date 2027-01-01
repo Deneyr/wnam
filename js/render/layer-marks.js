@@ -35,6 +35,9 @@ const MAJOR = 60, MINOR = 20; // names always written; names that come after tho
 const AROUND = [0, -0.8, 0.8, -1.5, 1.5, -2.2, 2.2].flatMap((y) => [0, -0.25, 0.25, -0.5, 0.5].map((x) => [x, y])).sort((a, b) => Math.hypot(a[0] * 5, a[1]) - Math.hypot(b[0] * 5, b[1]));
 const BIOME_SPOTS = [0, -1.6, 1.6, -3, 3];
 
+/** From further away, a cell is too small for a note to be shown, or put in the right place. */
+export const showsNotes = (level, s) => level === 0 || (level === 1 && s > 5);
+
 export const emptyLayout = () => ({ spots: new Map(), piles: new Map() });
 
 /**
@@ -67,7 +70,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
   }
   for (const ann of scene.annotations()) {
     // The party token shows at every zoom; the others fade out at the continent level.
-    if (level === 0 || ann.sight || (ann.kind === 'token' && level === 1) || (level === 1 && s > 5)) add(ann, 'annotation');
+    if (level === 0 || ann.sight || (ann.kind === 'token' && level === 1) || showsNotes(level, s)) add(ann, 'annotation');
   }
   for (const m of marks) m.w = weight(m, focus.id);
   marks.sort((a, b) => b.w - a.w);

@@ -88,5 +88,7 @@ export class BaseApp {
   canRemove() { return true; }
   /** Attaches a note to a place or a character, signed by this person. */
   addNote({ id, q, r }, text) { this.putAnnotation({ id: randomId(), on: id, q, r, kind: 'note', text, color: this.noteColor, author: this.userName }); }
+  /** Right click or long press: (hit, q, r). Provided by the interface, which this module knows nothing about. */
+  openMenu() {}
   undo() {} redo() {} deleteSelection() {}
 }

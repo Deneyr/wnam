@@ -668,3 +668,53 @@ test('mode Monde : où sont les groupes, avec une bulle pour ceux hors de l’é
   assert.equal(await p.locator('.topbar select').evaluate((s) => s.selectedOptions[0].text), 'Les Loups');
   noErrors(p);
 });
+
+test('clic droit, en mode Monde puis en campagne : rien n’est créé avant d’avoir validé', async () => {
+  const p = await newPage();
+  await newWorld(p);
+  const at = await cell(p, 0, 0), ask = async (to = at) => { await p.mouse.click(...to, { button: 'right' }); await p.waitForSelector('.ask [role="menuitem"]'); };
+  const entries = () => p.locator('.ask [role="menuitem"]').allTextContents(), notes = async (doc) => { await settle(p); return Object.values((await doc(p)).annotations); };
+  // Dragging with the right button still moves the map, and says nothing.
+  await p.mouse.move(...at); await p.mouse.down({ button: 'right' }); await p.mouse.move(at[0] + 66, at[1], { steps: 6 }); await p.mouse.move(...at, { steps: 6 }); await p.mouse.up({ button: 'right' });
+  assert.equal(await p.locator('.ask').isVisible(), false);
+
+  await ask();
+  assert.deepEqual(await entries(), ['Note', 'Pion libre']); // no ping in World mode: it could point at a secret
+  await p.click('.ask >> text=Note');
+  await p.waitForSelector('.ask:has-text("visible par toi seul")');
+  // The letters are typed, not taken for shortcuts; an empty note goes nowhere; Escape drops everything.
+  await p.keyboard.press('Enter'); await p.keyboard.type('b'); await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.ask').isVisible(), false);
+  assert.equal(await p.locator('.rail .tool[aria-pressed="true"]').textContent().then((s) => s.includes('Sélection')), true);
+  assert.deepEqual(await notes(world), []);
+  // With a brush in hand, a click outside closes the menu without painting.
+  await p.keyboard.press('c'); await ask(); await p.mouse.click(at[0] - 200, at[1] + 100);
+  assert.equal(await p.locator('.ask').isVisible(), false);
+  await settle(p); assert.deepEqual((await world(p)).cells, {});
+  await ask(); await p.click('.ask >> text=Note'); await p.keyboard.type('Gué'); await p.keyboard.press('Shift+Enter'); await p.keyboard.type('à péage'); await p.keyboard.press('Enter');
+  assert.deepEqual((await notes(world)).map((a) => [a.q, a.r, a.kind, a.text]), [[0, 0, 'note', 'Gué\nà péage']]);
+
+  await newGroup(p);
+  const there = await cell(p, 2, 0);
+  await ask(there);
+  assert.deepEqual(await entries(), ['Note', 'Pion libre', 'Signal']);
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); // the keyboard is enough
+  await p.keyboard.type('Mule'); await p.click('.ask >> text=Réservée au MJ'); await p.click('.ask button:has-text("Ajouter")');
+  assert.deepEqual((await notes(campaign)).map((a) => [a.q, a.r, a.kind, a.text, a.gmOnly]), [[2, 0, 'token', 'Mule', true]]);
+  // A text under way survives a move of the map, and a second right click.
+  await ask(there); assert.deepEqual(await entries(), ['Ouvrir ce pion', 'Supprimer', 'Note', 'Pion libre', 'Signal']);
+  await p.click('.ask >> text=/^Note$/'); await p.keyboard.type('Boiteuse');
+  await drag(p, [there[0] - 300, there[1] + 150], [-60, 40]); await p.mouse.click(there[0] - 300, there[1] - 150, { button: 'right' });
+  assert.equal(await p.inputValue('.ask textarea'), 'Boiteuse');
+  await p.click('.ask >> text=Annuler');
+  await ask([there[0] - 60, there[1] + 40]); await p.click('.ask >> text=Supprimer');
+  assert.deepEqual(await notes(campaign), []);
+  await p.keyboard.press('Control+z'); assert.equal((await notes(campaign)).length, 1);
+
+  // From too far, a note would land anywhere, unseen.
+  await p.click('.steps button:has-text("Continents")'); await settle(p, 1000);
+  await p.mouse.click(at[0] + 200, at[1], { button: 'right' });
+  assert.deepEqual(await entries(), ['Signal']);
+  await p.waitForSelector('.ask:has-text("Zoome pour poser une note")');
+  noErrors(p);
+});
