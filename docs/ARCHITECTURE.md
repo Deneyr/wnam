@@ -112,6 +112,8 @@ L'historique de chaque joueur est tenu par `HostSession`, pas par son navigateur
 
 Les actions des joueurs n'entrent pas dans l'historique du MJ. `store.follow()` en informe toutefois ses étapes : annuler un changement de couleur ne doit pas ramener le pion qu'un joueur a déplacé ensuite. Les champs de position (`PLACE`) forment un tout.
 
+Une annotation appartient au MJ si elle est signée « MJ » ou « GM » (`isByGm()`), ce qui couvre aussi les anciens fichiers. `HostSession` refuse ce nom aux joueurs et signe lui-même leurs annotations.
+
 Deux modifications simultanées : chaque envoi est numéroté, et un message écrit par un joueur avant d'avoir reçu celle du MJ est écarté. Entre joueurs, la dernière arrivée compte.
 
 ### Sauvegarde

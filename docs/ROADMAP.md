@@ -21,6 +21,7 @@ Le lot A, confort de partie, est dans la 1.14 ; le lot B, joueurs, dans la 1.15.
   - Lieux en hexagone, arête en haut comme les cases ; personnages ronds. Le pion du groupe reste un hexagone pointe en haut, avec son halo et son fanion. Option « case entière » par lieu, par défaut pour les capitales ; un « ? » garde la petite taille, pour ne pas trahir ce qu'il est.
   - Noms : plusieurs positions possibles, priorités fixes, stabilité pendant le zoom, pile avec compteur pour les pions d'une même case.
   - Fiche au survol d'un pion, avec son image en grand ; agrandir la taille des icônes importées.
+  - Archipels de la carte parchemin : ils ressemblent à un tas de galets. Un dessin plus soigné, dans le style du reste de la carte.
 - [ ] **Lot D, savoir du groupe.**
   - Visibilité « Sur la carte » : un lieu connu au zoom Continents seulement, tant que sa case n'est pas explorée.
   - Notes signées attachées à un pion dont le groupe sait tout, propres à ce groupe.

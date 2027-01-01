@@ -403,6 +403,7 @@ export const EN = {
   'Votre dernière action est annulée.': 'Your last action is undone.',
   'Votre action est rétablie.': 'Your action is back.',
   'Impossible : quelqu’un a modifié cet élément depuis. Sa version reste.': 'Not possible: someone has changed this item since. Their version stays.',
+  'Cette note est au MJ : lui seul peut la supprimer.': 'This note is the GM’s: only they can delete it.',
   'Votre couleur': 'Your colour',
   'Celle de vos signaux, de vos prochaines notes et de vos prochains pions. Le MJ la garde pour vous d’une session à l’autre.': 'Used for your pings, your next notes and your next tokens. The GM’s side keeps it for you from one session to the next.',
   'Annuler votre dernière action (Ctrl+Z)': 'Undo your last action (Ctrl+Z)',

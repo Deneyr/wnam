@@ -196,7 +196,7 @@ function annotationPanel(app, ann) {
     app.role === 'player' && ann.sight && midwayToggle(app, tr('Réglage personnel : glissez le pion près d’un bord pour l’arrêter sur la frontière. Rien ne se révèle tant qu’il n’est pas entièrement sur une case.')),
     app.role === 'gm' && app.mode === 'campaign' && toggle(tr('Réservée au MJ'), Boolean(ann.gmOnly), (gmOnly) => edit({ gmOnly }), tr('Les joueurs ne la reçoivent pas.')),
     app.mode === 'world' && h('p', { class: 'hint' }, tr('Annotation du monde : visible par toi seul, dans tous les groupes.')),
-    author, !(app.role === 'player' && ann.sight) && remove(app, 'annotation', ann)];
+    author, app.canRemove(ann) && remove(app, 'annotation', ann)];
 }
 
 function pawnSettings(app, ann, edit) {

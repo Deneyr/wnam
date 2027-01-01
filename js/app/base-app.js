@@ -75,5 +75,6 @@ export class BaseApp {
     ];
   }
   showPing({ q, r, color }) { this.renderer.effect('ping', ...hexToWorld(q, r), color); }
+  canRemove() { return true; }
   undo() {} redo() {} deleteSelection() {}
 }

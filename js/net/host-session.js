@@ -2,7 +2,7 @@
  * GM side of a room. Has authority: filters what goes out, checks everything that comes in.
  * No DOM and no storage access, so that it could one day run on a server.
  */
-import { PLACE, changedFields, cleanText, isCoord, isDirection, isId, sanitizeAnnotation } from '../core/annotations.js';
+import { PLACE, changedFields, cleanText, isByGm, isCoord, isDirection, isGmName, isId, sanitizeAnnotation } from '../core/annotations.js';
 import { lastStand } from '../core/campaign.js';
 import { heldColors, seatPlayer, takeColor } from '../core/players.js';
 import { diffViews, emptyView } from '../core/projection.js';
@@ -105,7 +105,7 @@ export class HostSession {
     else if (msg.t === 'ann:del' && isId(msg.id)) {
       this.#touch(peer, msg.id);
       const current = this.deps.getAnnotation(msg.id);
-      if (current && !current.gmOnly && !current.sight && !this.#tooLate(msg.id, msg.n)) this.#change(peer, current, undefined);
+      if (current && !current.gmOnly && !current.sight && !isByGm(current) && !this.#tooLate(msg.id, msg.n)) this.#change(peer, current, undefined);
     } else if (msg.t === 'undo') this.#rewind(peer, 'undo', 'redo');
     else if (msg.t === 'redo') this.#rewind(peer, 'redo', 'undo');
     else if (msg.t === 'color') this.#recolor(peer, msg.color);
@@ -116,7 +116,8 @@ export class HostSession {
     const refuse = (reason) => { this.#send(peer.id, { t: 'refused', reason }); this.#wire.kick(peer.id); this.#peers.delete(peer.id); };
     if (msg.v !== PROTOCOL_VERSION) return refuse('version');
     if (this.peers.length >= MAX_PEERS) return refuse('full');
-    peer.name = cleanText(msg.name, 30).trim() || tr('Joueur');
+    peer.name = cleanText(msg.name, 30).trim();
+    if (!peer.name || isGmName(peer.name)) peer.name = tr('Joueur'); // their notes would pass for the GM's
     const present = new Set([...this.#peers.values()].filter((p) => p !== peer && p.name).map((p) => p.key ?? p.id));
     const { key, color, ops } = seatPlayer(this.deps.getPlayers(), present, { id: isId(msg.id) ? msg.id : null, name: peer.name }, Date.now());
     Object.assign(peer, { key, color });

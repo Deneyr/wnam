@@ -105,6 +105,23 @@ test('un joueur ne peut ni voir, ni modifier, ni supprimer une note réservée a
   r.end(a);
 });
 
+test('un joueur ne supprime pas une annotation du MJ, ni en prenant son nom ; celle d’un autre joueur, si', async () => {
+  const r = await room();
+  const a = await r.join('Ana'), liar = await r.join(' mj ');
+  assert.equal(liar.you.name, 'Joueur');
+  const note = (id, author) => ({ id, q: 0, r: 0, kind: 'note', text: 'Vu', color: '#2276b8', author });
+  for (const n of [note('notemj', 'MJ'), note('notegm', 'GM')]) r.store.transact('MJ', [{ path: ['annotations', n.id], value: n }]);
+  liar.putAnnotation(note('libre', 'MJ'));
+  await wait();
+  for (const id of ['notemj', 'notegm', 'libre']) a.removeAnnotation(id);
+  await wait();
+  assert.deepEqual(['notemj', 'notegm', 'libre'].map((id) => id in r.store.doc.annotations), [true, true, false]);
+  assert.deepEqual(a.view, r.getView()); // back on the screen of whoever tried
+  a.putAnnotation({ ...a.view.annotations.notemj, text: 'Vu, et revu' }); await wait();
+  assert.deepEqual([r.store.doc.annotations.notemj.text, r.store.doc.annotations.notemj.author], ['Vu, et revu', 'MJ']);
+  r.end(a, liar);
+});
+
 test('messages invalides et rafales ignorés', async () => {
   const r = await room();
   const a = await r.join('Ana');

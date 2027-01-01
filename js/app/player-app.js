@@ -4,7 +4,7 @@ import { GuestSession } from '../net/guest-session.js';
 import { getTransport } from '../net/transports.js';
 import { createPlayerScene } from '../render/scene.js';
 import { hexToWorld } from '../core/hex.js';
-import { isId } from '../core/annotations.js';
+import { isByGm, isId } from '../core/annotations.js';
 import { randomId } from '../core/ids.js';
 import { tr } from '../core/i18n.js';
 
@@ -77,6 +77,8 @@ export class PlayerApp extends BaseApp {
 
   get groupName() { return this.session.view.meta.name; }
   canEdit(kind) { return kind === 'annotation' && this.status === 'open'; }
+  /** For display only: the GM's side checks it again. */
+  canRemove(ann) { return !ann.sight && !isByGm(ann); }
   canMove(hit) { return this.canEdit(hit.kind); }
   putAnnotation(ann, patch = {}) {
     if (this.status !== 'open') return;
@@ -85,8 +87,9 @@ export class PlayerApp extends BaseApp {
   }
   removeItem(kind, item) { this.session.removeAnnotation(item.id); this.select(null); }
   deleteSelection() {
-    const t = this.selection;
-    if (t?.kind === 'annotation' && this.canEdit('annotation') && !this.findItem(t)?.sight) this.removeItem('annotation', t);
+    const t = this.selection, item = t?.kind === 'annotation' && this.canEdit('annotation') ? this.findItem(t) : null;
+    if (item && this.canRemove(item)) this.removeItem('annotation', t);
+    else if (item && !item.sight) this.notify(tr('Cette note est au MJ : lui seul peut la supprimer.'));
   }
   move(hit, spot) { const item = this.findItem(hit); if (item) this.putAnnotation(item, spot); }
   ping(q, r) { this.session.ping(q, r); }

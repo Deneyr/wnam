@@ -18,6 +18,12 @@ export const cleanText = (value, max = MAX_TEXT) =>
 /** Rank of a neighbour in DIRS (hex.js). */
 export const isDirection = (d) => Number.isInteger(d) && d >= 0 && d < 6;
 
+/** How the GM signs, in every language of the site. No player can bear this name: see HostSession. */
+const GM_NAMES = ['mj', 'gm'];
+export const isGmName = (name) => GM_NAMES.includes(String(name).trim().toLowerCase());
+/** Written by the GM: players may edit or move it, not delete it. */
+export const isByGm = (ann) => isGmName(ann.author);
+
 /** Returns a clean annotation, or null. Apply it to anything coming from a file or the network. */
 export function sanitizeAnnotation(raw) {
   if (!raw || typeof raw !== 'object' || !isId(raw.id) || !isCoord(raw.q) || !isCoord(raw.r)) return null;

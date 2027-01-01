@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.15.1 (1er janvier 2027)
+
+- Un joueur ne peut plus supprimer une note ou un pion libre du MJ. Il peut toujours les modifier et les déplacer.
+- Un joueur ne peut pas s'appeler « MJ » ou « GM » : il devient « Joueur ».
+
 ## 1.15.0 (1er janvier 2027)
 
 - **Une couleur par joueur** : douze couleurs, jamais deux fois la même, et le rouge réservé au MJ. Avant, deux joueurs pouvaient avoir la même après un départ, et le sixième recevait celle du MJ.
