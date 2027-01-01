@@ -27,12 +27,18 @@ export function mountInspector(app, panel) {
     if (reason !== 'selection' && shown === target && panel.contains(document.activeElement) && document.activeElement.matches('input:not([type="checkbox"]), textarea')) return;
     shown = target;
     const [title, ...body] = target.kind === 'cell' ? cellPanel(app, target) : target.kind === 'poi' ? poiPanel(app, item) : annotationPanel(app, item);
-    panel.replaceChildren(h('header', {}, h('h2', {}, title), iconButton('x', tr('Fermer'), () => app.select(null))), ...body.flat().filter(Boolean));
+    panel.replaceChildren(h('header', {}, h('h2', {}, title), iconButton('x', tr('Fermer'), () => app.select(null))), ...body.flat().filter(Boolean), ...[showButton(app, target)].filter(Boolean));
     panel.hidden = false;
     if (target.fresh) { delete target.fresh; panel.querySelector('input, textarea')?.focus(); }
   };
   app.onChange((reason) => { if (['selection', 'data', 'context'].includes(reason)) render(reason); });
 }
+
+/** For the GM, while players are connected: brings their screens here. */
+const showButton = (app, target) => app.role === 'gm' && app.canShow && h('span', {}, button(tr('Montrer aux joueurs'), () => {
+  const { q, r } = target.kind === 'cell' ? target : app.findItem(target);
+  app.showPlayers(q, r);
+}, { iconName: 'eye', title: tr('Amène la vue de tous les joueurs ici, à ton niveau de zoom. La brume ne change pas.') }));
 
 const text = (tag, value, oninput, props = {}) => h(tag, { value, oninput: (e) => oninput(e.target.value), autocomplete: 'off', ...props });
 const paragraph = (value) => value && h('p', { class: 'prose' }, value);
@@ -168,6 +174,10 @@ function visibility(app, poi, type) {
 }
 
 function annotationPanel(app, ann) {
+  if (ann.scope === 'group') {
+    return [ann.text, h('p', { class: 'state' }, icon('users', 18), tr('Pion du groupe')), h('p', { class: 'hint' }, tr('Il se déplace dans la campagne du groupe.')),
+      (!app.room || ann.campaign === app.campaign.id) && h('span', {}, button(tr('Ouvrir cette campagne'), () => app.openParty(ann.campaign), { iconName: 'cloud-fog' }))];
+  }
   const title = ann.sight ? tr('Pion du groupe') : ann.kind === 'token' ? tr('Pion') : tr('Note');
   const author = ann.author && h('p', { class: 'hint' }, tr('Ajouté par {name}', { name: ann.author }));
   if (!app.canEdit('annotation', ann)) return [title, paragraph(ann.text), author];

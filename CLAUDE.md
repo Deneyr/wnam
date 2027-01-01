@@ -60,6 +60,7 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 - **Dessin d'un terrain sur la carte parchemin** : une ligne dans `RELIEF` (`render/layer-parchment.js`), un dessin dans `render/parchment-glyphs.js`. Sans cela, il reste nu comme une plaine.
 - **Type de lieu ou de personnage** : une ligne dans `core/poi-types.js` (`mobile: true` pour un personnage).
 - **Outil** : une entrée dans `app/tools.js`, citée dans `TOOLSETS` ; ses options dans `ui/toolbar.js`.
+- **Raccourci clavier** : une entrée dans `ACTIONS` (`app/shortcuts.js`), son effet dans `ACTS` (`app/input.js`). Un outil y est ajouté tout seul.
 - **Référence à un pion ou à une icône** (`continents`, `countries`, `poi.icon`) : la supprimer dans la même transaction que sa cible, et la vérifier dans `core/schema.js`.
 - **Réglage par groupe** : champ dans `core/campaign.js`, nettoyage dans `core/schema.js`, effet dans `core/projection.js`, test.
 - **Langue** : un catalogue dans `js/core/locales/`, son entrée dans `core/i18n.js`, son code dans `js/lang.js`, son drapeau dans `assets/flags/`, son message de secours dans `index.html` et `css/layout.css`.

@@ -2,11 +2,13 @@
 import { GmApp } from './app/gm-app.js';
 import { PlayerApp } from './app/player-app.js';
 import { bindInput } from './app/input.js';
+import { loadShortcuts } from './app/shortcuts.js';
 import { EXAMPLES } from './core/examples/index.js';
 import { normalizeRoomCode } from './core/ids.js';
 import { Renderer } from './render/renderer.js';
 import { createGodScene } from './render/scene.js';
 import { openLibrary } from './storage/library.js';
+import { mountBeacons } from './ui/beacons.js';
 import { askText, openDialog, toast } from './ui/dialogs.js';
 import { button, h } from './ui/dom.js';
 import { mountInspector } from './ui/inspector.js';
@@ -24,7 +26,7 @@ for (const { attributes: { 'aria-label': label } } of document.querySelectorAll(
 document.querySelector('meta[name=description]').content = tr('Cartes hexagonales et sessions de jeu de rôle avec brouillard de guerre.');
 $('boot').remove(); // the modules are loaded: the fallback message is no longer needed
 const renderer = new Renderer($('map'));
-const frames = [mountZoomBar(renderer, $('zoom')), mountPlaceBanner(renderer, $('place'))];
+const frames = [mountZoomBar(renderer, $('zoom')), mountPlaceBanner(renderer, $('place')), mountBeacons(renderer, $('beacons'))];
 renderer.onFrame = () => frames.forEach((update) => update());
 
 function assemble(app) {
@@ -83,7 +85,7 @@ async function startPlayer(code) {
   if (!name) return leave();
   try { localStorage.setItem('hexmonde.name', name); } catch { /* a convenience */ }
 
-  const app = new PlayerApp(renderer, code, name);
+  const app = new PlayerApp(renderer, code, name, toast);
   assemble(app);
   mountPlayerTopbar(app, $('topbar'), { leave });
   app.onChange(() => {
@@ -98,7 +100,7 @@ async function startPlayer(code) {
 const roomCode = () => normalizeRoomCode(new URLSearchParams(location.hash.slice(1)).get('room') ?? '');
 addEventListener('hashchange', () => location.reload());
 const code = roomCode();
-(code.length === 6 ? startPlayer(code) : startGm()).catch((error) => {
+loadShortcuts().then(() => (code.length === 6 ? startPlayer(code) : startGm())).catch((error) => {
   console.error(error);
   openDialog({ title: tr('Le site n’a pas pu démarrer'), cls: 'small', closable: false }, () => h('div', {},
     h('p', {}, code.length === 6 ? tr('Rechargez la page pour réessayer.') : tr('Tes mondes sont toujours sur cet ordinateur. Recharge la page pour réessayer.')),

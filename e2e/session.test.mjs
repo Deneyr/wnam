@@ -140,6 +140,20 @@ test('une session complète, en WebRTC', async () => {
   await ana.click('.toggle:has-text("Arrêt entre deux cases")'); await settle(ana);
   assert.deepEqual([await mine(ana), (await pawn()).toward], ['no', 1]); // the token stays where it is
 
+  // The GM shows a spot: the players' screens go there, zoom included, and learn nothing more.
+  const level = (p) => p.textContent('.steps [aria-pressed=true]');
+  await ana.click('.steps button:has-text("Continents")'); await settle(ana, 900);
+  assert.equal(await level(ana), 'Continents');
+  await gm.keyboard.press('Escape'); await gm.keyboard.press('v');
+  await gm.mouse.click(...await cell(gm, -18, 9)); await gm.click('.inspector button:has-text("Montrer aux joueurs")');
+  await ana.waitForSelector('.toast:has-text("Le MJ vous montre un endroit")'); await settle(ana, 900);
+  assert.equal(await level(ana), 'Cases');
+  await ana.keyboard.press('Escape'); await ana.mouse.click(cx, cy); await settle(ana, 200);
+  assert.match(await ana.textContent('.inspector'), /^Terre inconnue/);
+  assert.equal(await ana.locator('.beacon').count(), 1); // their token is off screen
+  await ana.click('.beacon'); await settle(ana, 900);
+  assert.equal(await ana.locator('.beacon').count(), 0);
+
   // The GM reloads: same code, and Ana comes back by herself.
   gm.once('dialog', (d) => d.accept());
   await gm.reload(); await gm.waitForSelector('.rail .tool');

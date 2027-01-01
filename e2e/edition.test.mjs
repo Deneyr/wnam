@@ -439,7 +439,7 @@ test('le bandeau tient en entier à toutes les largeurs d’ordinateur et de tab
   noErrors(p);
 });
 
-test('pion inconnu : signalé au MJ, « ? » pour le groupe, puis type, puis tout', async () => {
+test('pion inconnu : signalé au MJ quand le groupe s’arrête dessus, « ? » pour le groupe, puis type, puis tout', async () => {
   const p = await newPage();
   await newWorld(p);
   await p.keyboard.press('p'); await p.mouse.click(...await cell(p, 1, 0)); await settle(p, 150);
@@ -453,6 +453,10 @@ test('pion inconnu : signalé au MJ, « ? » pour le groupe, puis type, puis tou
     await p.click('text=Vue MJ'); await settle(p, 200);
     return text;
   };
+  await settle(p);
+  assert.equal(await p.isHidden('.reveal'), true); // in sight, not reached: a "?" on the map, no banner
+  await p.mouse.click(...await cell(p, 1, 0)); await p.keyboard.press('Enter'); await settle(p);
+  await p.mouse.click(...await cell(p, 0, 0)); await settle(p); // the question stays while the GM has not answered
   await p.click('.reveal .found button:has-text("Maëlle")'); // the banner opens the token
   assert.match(await p.textContent('.inspector'), /Que sait le groupe/);
   assert.match(await seenByGroup(), /^Personnage inconnu/);
@@ -463,6 +467,12 @@ test('pion inconnu : signalé au MJ, « ? » pour le groupe, puis type, puis tou
   assert.ok(text.startsWith('PNJ') && !text.includes('Maëlle'));
   await give('Tout');
   assert.match(await seenByGroup(), /^Maëlle/);
+  // Or straight from the banner, when the party comes back to it.
+  await give('« ? »');
+  await p.keyboard.press('g'); await p.mouse.click(...await cell(p, 1, 0)); await settle(p);
+  await p.click('.reveal .found button:has-text("Tout révéler")'); await settle(p);
+  assert.equal(await p.isHidden('.reveal'), true);
+  assert.deepEqual(Object.values((await campaign(p)).known), [2]);
   noErrors(p);
 });
 
@@ -539,5 +549,64 @@ test('un monde enregistré par une ancienne version s’ouvre, converti', async 
   await p.reload(); await p.click('.world .open'); await p.waitForSelector('.rail .tool');
   await p.keyboard.press('b'); await p.click('.steps button:nth-child(2)'); await settle(p, 900);
   assert.match(await p.textContent('.count'), /biomes/);
+  noErrors(p);
+});
+
+test('clavier : touche maintenue, raccourcis modifiables et gardés', async () => {
+  const p = await newPage();
+  await newWorld(p);
+  // The selected cell tells where the map has moved to: a click in the same place lands on another one.
+  await p.keyboard.press('n'); await p.mouse.click(...await cell(p, 0, 0)); await settle(p, 150);
+  await p.keyboard.type('Repère'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await settle(p);
+  const spot = async () => { await p.keyboard.press('n'); await p.mouse.click(...await cell(p, 0, 0)); await settle(p, 800); const { q, r } = Object.values((await world(p)).pois).find((x) => !x.name); await p.keyboard.press('Escape'); await p.keyboard.press('Delete'); await p.keyboard.press('Escape'); await settle(p); return [q, r]; };
+  await p.keyboard.down('d'); await settle(p, 500); await p.keyboard.up('d');
+  const [q] = await spot();
+  assert.ok(q >= 8, `${q} cells to the right`); // a single press would give one
+  await settle(p, 400);
+  assert.equal((await spot())[0], q); // released: it stops
+  await p.keyboard.down('q'); await p.keyboard.down('z'); await settle(p, 300); await p.keyboard.up('q'); await p.keyboard.up('z');
+  const up = await spot();
+  assert.ok(up[0] < q && up[1] + up[0] / 2 < -2, `from ${q} to ${up}`);
+
+  await p.click('[aria-label="Aide"]'); await p.click('dialog button:has-text("Modifier les raccourcis")');
+  await p.click('.shortcuts [data-action="tool:biome"]'); await p.keyboard.press('Escape'); // gives up on the choice, not on the dialog
+  await p.click('.shortcuts [data-action="tool:biome"]'); await p.keyboard.press('l');
+  assert.match(await p.textContent('.shortcuts [role=status]'), /« Lieu » passe sur la touche B/);
+  await p.click('.shortcuts button:has-text("WASD")');
+  assert.match(await p.textContent('.shortcuts [role=status]'), /« Annotation » passe sur la touche Q/);
+  await p.click('dialog button:has-text("Terminé")');
+  const tool = () => p.textContent('.tool[aria-pressed=true]');
+  const tools = async () => { const out = []; for (const key of 'lbqa') { await p.keyboard.press(key); out.push(await tool()); } return out; };
+  const mine = ['Biome', 'Lieu', 'Annotation', 'Annotation'];
+  assert.deepEqual(await tools(), mine);
+  await p.reload(); await p.waitForSelector('.rail .tool');
+  assert.deepEqual(await tools(), mine);
+  noErrors(p);
+});
+
+test('mode Monde : où sont les groupes, avec une bulle pour ceux hors de l’écran', async () => {
+  const p = await newPage();
+  await newWorld(p);
+  for (const [name, q] of [['Les Loups', 0], ['Les Ours', 3]]) {
+    if (name === 'Les Loups') await newGroup(p, name);
+    else { await p.selectOption('.topbar select', '+'); await p.fill('#ask-text', name); await p.click('dialog button:has-text("Créer")'); await settle(p); }
+    await p.keyboard.press('g'); await p.mouse.click(...await cell(p, q, 0)); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await settle(p);
+  }
+  const [wolves, bears] = [await campaign(p, 'Les Loups'), await campaign(p, 'Les Ours')].map((c) => Object.values(c.annotations)[0]);
+  assert.notEqual(wolves.color, bears.color);
+  await p.click('.topbar >> text=Monde'); await settle(p);
+  assert.equal(await p.locator('.beacon').count(), 0);
+  const [x, y] = await cell(p, 0, 0);
+  await drag(p, [x, y], [0, 0]); // opens the token: here it can neither be moved nor edited
+  assert.match(await p.textContent('.inspector'), /^Les Loups.*campagne du groupe/);
+  await drag(p, [x, y], [40, 0]); await settle(p);
+  assert.deepEqual(Object.values((await campaign(p, 'Les Loups')).annotations)[0], wolves);
+  await p.keyboard.press('Escape');
+  for (let i = 0; i < 2; i++) await drag(p, [1300, 300], [-900, 0]);
+  assert.deepEqual((await p.locator('.beacon .name').allTextContents()).sort(), ['Les Loups', 'Les Ours']);
+  await p.click('.beacon[title="Aller à Les Loups"]'); await settle(p, 1100);
+  assert.equal(await p.locator('.beacon').count(), 0);
+  await p.mouse.click(x, y); await p.click('button:has-text("Ouvrir cette campagne")'); await settle(p, 1100);
+  assert.equal(await p.locator('.topbar select').evaluate((s) => s.selectedOptions[0].text), 'Les Loups');
   noErrors(p);
 });

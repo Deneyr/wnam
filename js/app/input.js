@@ -1,9 +1,12 @@
 /** Mouse, pen, touch and keyboard → camera moves and tool gestures. */
 import { itemPoint, pawnReach, pawnSpot } from '../core/campaign.js';
 import { hexLine, worldToHex } from '../core/hex.js';
-import { TOOLS, TOOLSETS } from './tools.js';
+import { MOVES, actionFor } from './shortcuts.js';
+import { TOOLS } from './tools.js';
 
 const CLICK_SLOP = 5;
+const PAN_SPEED = 950; // pixels per second while a key is held
+const PAN_TAP = 30;    // and at once: a brief press must move the map too
 const BORDER_SCALE = 10; // pixels per cell radius below which a border is too fine to aim at
 
 export function bindInput(app, surface) {
@@ -43,6 +46,7 @@ export function bindInput(app, surface) {
     renderer.flush();
     surface.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, p);
+    app.setBusy(true);
     document.activeElement?.blur?.();
     if (pointers.size === 2) { gesture = { type: 'pinch', ...pinch() }; renderer.dragging = null; return; }
     if (pointers.size > 2) return;
@@ -92,6 +96,10 @@ export function bindInput(app, surface) {
 
   const release = (e) => {
     if (!pointers.delete(e.pointerId)) return;
+    finish(e);
+    if (!pointers.size) app.setBusy(false);
+  };
+  const finish = (e) => {
     const g = gesture;
     if (g?.type === 'pinch') { if (!pointers.size) gesture = null; return; }
     gesture = null;
@@ -122,11 +130,50 @@ export function bindInput(app, surface) {
     return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])) };
   }
 
+  // Moving with the keyboard: every frame, for as long as a key is down.
+  const held = new Map(); // physical key → direction: the letter may change if Shift is pressed meanwhile
+  let last = 0;
+  const pan = (distance) => {
+    let dx = 0, dy = 0;
+    for (const [x, y] of held.values()) { dx += x; dy += y; }
+    const length = Math.hypot(dx, dy);
+    if (!length) return;
+    camera.panBy((dx / length) * distance, (dy / length) * distance);
+    moved();
+    if (pointer && !gesture) hover(pointer); // another cell has come under the cursor
+  };
+  const glide = (now) => {
+    if (document.querySelector('dialog[open]')) held.clear();
+    if (!held.size) { last = 0; return; }
+    pan(Math.min(50, now - last) / 1000 * PAN_SPEED);
+    last = now;
+    requestAnimationFrame(glide);
+  };
+  function hold(code, direction) {
+    if (held.has(code)) return;
+    held.set(code, direction);
+    pan(PAN_TAP);
+    if (!last) { last = performance.now(); requestAnimationFrame(glide); }
+  }
+  const letGo = () => held.clear();
+  addEventListener('blur', letGo); // the release of the key would go unseen
+  addEventListener('focusin', (e) => { if (typing(e.target)) letGo(); });
+
+  /** What a key does, other than moving and choosing a tool. Those "under the mouse" need it to be over the map. */
+  const ACTS = {
+    zoomIn: () => { camera.zoomAt(camera.width / 2, camera.height / 2, 1.3); moved(); },
+    zoomOut: () => { camera.zoomAt(camera.width / 2, camera.height / 2, 1 / 1.3); moved(); },
+    pawn: () => renderer.goToPawn(),
+    ping: (e) => { if (pointer && !e.repeat) app.ping(...cellAt(pointer)); },
+    show: (e) => { if (pointer && !e.repeat) app.showPlayers(...cellAt(pointer)); },
+  };
+
   const typing = (el) => el?.matches?.('input, textarea, select, [contenteditable]');
   addEventListener('keydown', (e) => {
     if (typing(e.target) && e.key === 'Escape' && !e.target.closest('dialog')) { e.target.blur(); return; }
     if (typing(e.target) || document.querySelector('dialog[open]')) return;
     const mod = e.ctrlKey || e.metaKey;
+    if (mod) letGo(); // macOS does not report keys released while Cmd is down
     const key = e.key.toLowerCase();
     if (mod && key === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else app.undo(); return; }
     if (mod && key === 'y') { e.preventDefault(); app.redo(); return; }
@@ -138,12 +185,12 @@ export function bindInput(app, surface) {
     if (app.discoveries?.length && e.key === 'Escape' && !app.selection) { app.dismissDiscoveries(); return; }
     if (e.key === 'Escape') { app.select(null); app.setTool('select'); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { app.deleteSelection(); return; }
-    const pan = { arrowleft: [60, 0], arrowright: [-60, 0], arrowup: [0, 60], arrowdown: [0, -60] }[key];
-    if (pan) { camera.panBy(...pan); moved(); return; }
-    if (key === '+' || key === '-') { camera.zoomAt(camera.width / 2, camera.height / 2, key === '+' ? 1.3 : 1 / 1.3); moved(); return; }
-    const id = TOOLSETS[app.toolset].find((t) => TOOLS[t].key.toLowerCase() === key);
-    if (id) app.setTool(id);
+    const action = key.startsWith('arrow') ? key.slice(5) : actionFor(key, app.toolset);
+    if (Object.hasOwn(MOVES, action ?? '')) { e.preventDefault(); hold(e.code, MOVES[action]); } // or the focused list would scroll along
+    else if (action?.startsWith('tool:')) app.setTool(action.slice(5));
+    else if (action) ACTS[action](e);
   });
+  addEventListener('keyup', (e) => { held.delete(e.code); });
   for (const type of ['keydown', 'keyup']) addEventListener(type, (e) => {
     if (e.key !== 'Shift' || typing(e.target)) return;
     app.magnet = type === 'keydown';

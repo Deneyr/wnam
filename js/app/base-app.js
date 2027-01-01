@@ -14,6 +14,7 @@ export class BaseApp {
   spaceHeld = false;
   magnet = false; // Shift held: a biome snaps to its neighbours
   #listeners = new Set();
+  #busy = false; #next = null;
 
   /** Each person's own choice, kept in their browser: when they drag the party token near an edge, it stops between the two cells. */
   midway = false;
@@ -26,6 +27,17 @@ export class BaseApp {
     this.midway = on;
     try { localStorage.setItem('hexmonde.midway', on ? 'yes' : 'no'); } catch { /* a convenience */ }
   }
+
+  /** on: a finger or a button is down on the map. */
+  setBusy(on) {
+    this.#busy = on;
+    if (on || !this.#next) return;
+    const run = this.#next;
+    this.#next = null;
+    run();
+  }
+  /** Runs fn now, or once the gesture under way is over. Only the latest one is kept. */
+  whenFree(fn) { if (this.#busy) this.#next = fn; else fn(); }
 
   onChange(fn) { this.#listeners.add(fn); }
   /** reason: 'ui' | 'data' | 'selection' | 'context' */

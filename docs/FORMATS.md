@@ -117,6 +117,7 @@ JSON, un objet par message.
 | | `patch` | `patch: { set, del, meta }` |
 | | `peers` | `list` |
 | | `ping` | `q`, `r`, `by`, `color` |
+| | `look` | `q`, `r`, `s` (zoom, en pixels par case), `color` : amener la vue ici. Ignoré avant la 1.14 |
 | | `alive`, `bye` | |
 | | `refused` | `reason: 'version' \| 'full'` |
 

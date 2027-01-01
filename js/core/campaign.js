@@ -103,6 +103,12 @@ export function inSight(campaign, q, r) {
   return !pawns.length || pawns.some((p) => { const at = lastStand(p); return hexDistance(q - at.q, r - at.r) <= p.sight; });
 }
 
+/** Has the party stopped on this cell? A token on a border is on neither. With no token on the map, nobody can tell: always yes. */
+export function standsOn(campaign, q, r) {
+  const pawns = Object.values(campaign.annotations).filter((a) => a.sight);
+  return !pawns.length || pawns.some((p) => p.toward === undefined && p.q === q && p.r === r);
+}
+
 /** The place or character where this party finds it. */
 export function placePoi(poi, campaign) {
   const at = campaign.moved[poi.id];

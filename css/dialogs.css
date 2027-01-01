@@ -67,6 +67,17 @@
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 kbd { font: 700 15px var(--body); padding: 2px 8px; border-radius: 5px; background: var(--mist); }
 
+/* Shortcuts */
+.key-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 26px; }
+.key-groups section { display: grid; align-content: start; gap: 8px; }
+.key-list { display: grid; gap: 2px; }
+.key-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.key-list button { flex: none; min-width: 46px; height: 36px; padding: 0 10px; border-radius: 6px; background: var(--mist); font-weight: 800; }
+.key-list button:hover { background: var(--line); }
+.key-list button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.dialog.shortcuts { width: min(680px, calc(100vw - 24px)); }
+@media (max-width: 600px) { .key-groups { grid-template-columns: 1fr; } }
+
 .toasts { inset: auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible; position: fixed; left: 50%; top: 72px; translate: -50% 0; display: grid; gap: 8px; justify-items: center; z-index: 10; pointer-events: none; }
 .toast { padding: 10px 18px; border-radius: var(--radius); background: var(--ink); color: #fff; font-weight: 700; box-shadow: var(--shadow); animation: rise .3s var(--ease); max-width: min(480px, 90vw); }
 .toast.error { background: var(--wax-deep); }

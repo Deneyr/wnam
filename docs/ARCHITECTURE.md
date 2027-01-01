@@ -46,6 +46,12 @@ Visibilité d'un lieu, dans l'ordre : décision du MJ pour ce groupe (Montré ou
 
 Le pion du groupe peut s'arrêter sur la frontière entre deux cases si la personne qui le glisse a activé l'option. C'est une préférence de son navigateur (`app.midway`), pas un réglage du pion. Sa position est la case qu'il quitte, et `toward` dit vers quelle voisine il va. Rien ne se révèle avant qu'il soit entièrement sur une case : la brume ne se lève pas, et les personnages en vue se calculent depuis `rest`, la dernière case où il s'est posé (`lastStand()`). `HostSession` calcule `rest` lui-même : un joueur pourrait mentir.
 
+### Pions des groupes en mode Monde
+La scène du monde reçoit les pions de toutes les campagnes (`partyPawns`), marqués `scope: 'group'`. Ce sont des copies en lecture seule : un groupe ne se déplace que dans sa campagne. `renderer.findPawn()` les ignore, `renderer.pawns()` les donne tous.
+
+### Raccourcis clavier
+`app/shortcuts.js` associe une touche à chaque action. Deux actions peuvent partager une touche si aucun mode ne propose les deux. Une touche est le caractère tapé, pas sa position : c'est ce que la personne lit sur son clavier. Les touches de départ suivent la disposition du clavier quand le navigateur la donne (Chrome, Edge), sinon la langue.
+
 ### Biomes dans la vue d'un groupe
 Un joueur doit voir la limite entre deux biomes connus, mais pas apprendre où un biome s'arrête sous la brume. Il reçoit donc, pour ses seules cases connues, un alias par biome : ni centre, ni nombre de cases cachées. Son navigateur dessine un hexagone entier si les 37 cases sont connues, sinon les cases une par une.
 
@@ -94,6 +100,8 @@ Les frontières des pays ne sont sur cette carte que si le MJ l'accorde (`campai
 Le navigateur du MJ héberge la partie en WebRTC ; PeerJS ne sert qu'à la mise en relation. `HostSession` fait autorité, sans DOM ni stockage. Le transport est un petit contrat (`net/transports.js`) : `peer`, ou `local` entre onglets pour essayer sans réseau (`js/config.js`).
 
 L'hôte garde la dernière vue envoyée et ne transmet que l'écart, regroupé toutes les 50 ms.
+
+« Montrer aux joueurs » (`look`) n'envoie qu'une case et un zoom, jamais ce qui s'y trouve. Un joueur en plein geste le termine d'abord (`whenFree()`). Le MJ ne peut le faire qu'en mode Campagne : en mode Monde, une touche malheureuse désignerait un secret.
 
 Un joueur voit ses propres modifications tout de suite, sans attendre l'accord du MJ. L'hôte retient donc les annotations que chacun a touchées : si l'écart ne les contient pas, il renvoie sa version à ce joueur. Après une rafale de messages écartés sans être lus, il lui renvoie toute la vue (`welcome`).
 

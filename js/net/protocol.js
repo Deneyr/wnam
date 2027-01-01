@@ -1,7 +1,7 @@
 /**
  * Messages exchanged in a room (JSON).
  *  player → GM : hello { v, name } · ann:put { ann } · ann:del { id } · ping { q, r } · alive
- *  GM → player : welcome { v, view, you } · patch { patch } · peers { list } · ping { q, r, by, color } · alive
+ *  GM → player : welcome { v, view, you } · patch { patch } · peers { list } · ping { q, r, by, color } · look { q, r, s, color } · alive
  *                refused { reason } · bye
  */
 export const PROTOCOL_VERSION = 8;

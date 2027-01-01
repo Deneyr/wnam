@@ -13,6 +13,21 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 - [ ] **Terrains infranchissables.** « Archipel » et « Pics infranchissables » sont indicatifs : le site n'empêche pas d'y poser le pion. À relier à la mesure de distance, si elle se fait.
 - [ ] **Trajet du pion.** Écarté pour l'instant. Si le besoin revient : proposer aussi les cases traversées, en option par pion, avec `hexLine()`.
 
+## Lots décidés avec le propriétaire (janvier 2027)
+
+Le lot A, confort de partie, est dans la 1.14.
+
+- [ ] **Lot B, joueurs.**
+  - Une couleur par joueur, toutes différentes : 12 couleurs, le rouge du MJ réservé, les prises grisées. Elle sert aussi par défaut à ses notes et à ses pions. La campagne retient qui avait laquelle, par un identifiant gardé dans le navigateur, sinon par le nom. La couleur d'un absent reste réservée ; les 12 prises, celle de l'absent le plus ancien se libère. Aujourd'hui, deux joueurs peuvent avoir la même après un départ.
+  - Ctrl+Z pour les joueurs, sur leurs propres actions. Le MJ a toujours priorité : sans effet s'il a modifié l'élément depuis, et son propre Ctrl+Z ne touche jamais aux actions des joueurs. Un bouton « Ramener le pion » annule pour lui un déplacement du pion par un joueur.
+- [ ] **Lot C, lisibilité.** Maquettes avant de coder.
+  - Lieux en hexagone, arête en haut comme les cases ; personnages ronds. Le pion du groupe reste un hexagone pointe en haut, avec son halo et son fanion. Option « case entière » par lieu, par défaut pour les capitales ; un « ? » garde la petite taille, pour ne pas trahir ce qu'il est.
+  - Noms : plusieurs positions possibles, priorités fixes, stabilité pendant le zoom, pile avec compteur pour les pions d'une même case.
+  - Fiche au survol d'un pion, avec son image en grand ; agrandir la taille des icônes importées.
+- [ ] **Lot D, savoir du groupe.**
+  - Visibilité « Sur la carte » : un lieu connu au zoom Continents seulement, tant que sa case n'est pas explorée.
+  - Notes signées attachées à un pion dont le groupe sait tout, propres à ce groupe.
+
 ## Ensuite : le confort en partie
 
 - [ ] **Gérer la room** : exclure un joueur, la verrouiller, choisir qui peut annoter.

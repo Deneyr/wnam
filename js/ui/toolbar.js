@@ -4,6 +4,7 @@ import { FOG, hasLand } from '../core/campaign.js';
 import { CHARACTERS, LABELS, PLACES } from '../core/poi-types.js';
 import { SEA, TERRAINS } from '../core/terrain.js';
 import { listTerritories, territoryTones } from '../core/territories.js';
+import { keyLabel, onShortcuts } from '../app/shortcuts.js';
 import { TOOLS, TOOLSETS } from '../app/tools.js';
 import { button, h, icon, segmented, toggle } from './dom.js';
 import { plural, tr } from '../core/i18n.js';
@@ -15,7 +16,7 @@ export function mountToolbar(app, rail, panel) {
     const { tool } = app.ui;
     rail.replaceChildren(...TOOLSETS[app.toolset].map((id) => {
       const t = TOOLS[id];
-      return h('button', { type: 'button', class: 'tool', 'aria-pressed': String(id === tool), title: `${t.name} (${t.key})`, onclick: () => app.setTool(id) },
+      return h('button', { type: 'button', class: 'tool', 'aria-pressed': String(id === tool), title: `${t.name} (${keyLabel(`tool:${id}`)})`, onclick: () => app.setTool(id) },
         icon(t.icon, 22), h('span', {}, t.name));
     }));
     const options = OPTIONS[tool]?.(app) ?? [];
@@ -35,6 +36,7 @@ export function mountToolbar(app, rail, panel) {
     last = now;
     if (reason === 'ui' || reason === 'context' || flipped) render();
   });
+  onShortcuts(render);
   render();
 }
 

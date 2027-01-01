@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FOG, cellsToReveal, createCampaign, inSight, itemPoint, pawnSpot, setFog } from '../js/core/campaign.js';
+import { FOG, cellsToReveal, createCampaign, inSight, itemPoint, pawnSpot, setFog, standsOn } from '../js/core/campaign.js';
 import { createWorld } from '../js/core/world.js';
 import { createStore } from '../js/core/store.js';
 import { sanitizeAnnotation } from '../js/core/annotations.js';
@@ -56,4 +56,12 @@ test('arrêt entre deux cases : une direction invalide ou sur un autre pion est 
   const read = (patch) => { const { toward, rest } = sanitizeAnnotation({ ...pawn, ...patch }); return [toward, rest?.q]; };
   assert.deepEqual([read({ toward: 5 }), read({ toward: 6 }), read({ toward: '1' }), read({ toward: 0 })], [[5, 0], [undefined, undefined], [undefined, undefined], [0, 0]]);
   assert.deepEqual([read({ toward: 2, rest: { q: 4, r: 1 } }), read({ toward: 2, rest: { q: 'x' } }), read({ sight: undefined, toward: 2 })], [[2, 4], [2, 0], [undefined, undefined]]);
+});
+
+test('arrivée sur une case : seulement une fois le pion entièrement dessus', () => {
+  const at = (pawn) => ({ annotations: { groupe: { id: 'groupe', kind: 'token', sight: 2, q: 0, r: 0, ...pawn }, autre: { id: 'autre', kind: 'token', q: 5, r: 5 } } });
+  assert.equal(standsOn(at({}), 0, 0), true);
+  assert.equal(standsOn(at({}), 1, 0), false); // in sight, but not reached
+  assert.equal(standsOn(at({ toward: 0, rest: { q: 0, r: 0 } }), 0, 0), false);
+  assert.equal(standsOn({ annotations: {} }, 7, 7), true); // no token: nothing to wait for
 });

@@ -4,7 +4,8 @@
  */
 import { CHUNK_CELLS, chunkCell, chunkCenter } from '../core/chunks.js';
 import { BIOME_CORNERS, biomeCells } from '../core/biomes.js';
-import { CORNERS, DIRS, hexToWorld } from '../core/hex.js';
+import { itemPoint, lastStand } from '../core/campaign.js';
+import { CORNERS, DIRS, hexDisk, hexDistance, hexToWorld } from '../core/hex.js';
 import { Camera } from './camera.js';
 import { ContourCache } from './contour-cache.js';
 import { atlasBounds, atlasPoints, drawAtlas } from './layer-atlas.js';
@@ -21,6 +22,24 @@ import { tr } from '../core/i18n.js';
 const FOG_RATIO = 0.5;
 const FOG_MARGIN = 16; // the fog overflows: its CSS blur must not lighten the edges
 const AMBIENT_MS = 60;
+
+const rims = new Map();
+/** Outline of every cell within n of the origin, in world units. */
+function rimOf(n) {
+  if (rims.has(n)) return rims.get(n);
+  const path = new Path2D();
+  for (const [q, r] of hexDisk(0, 0, n)) {
+    if (hexDistance(q, r) < n) continue;
+    const [x, y] = hexToWorld(q, r);
+    DIRS.forEach(([dq, dr], d) => {
+      if (hexDistance(q + dq, r + dr) <= n) return;
+      const a = CORNERS[d], b = CORNERS[(d + 1) % 6];
+      path.moveTo(x + a[0], y + a[1]); path.lineTo(x + b[0], y + b[1]);
+    });
+  }
+  rims.set(n, path);
+  return path;
+}
 
 export class Renderer {
   camera = new Camera();
@@ -115,12 +134,14 @@ export class Renderer {
     if (!sight.some(({ key }) => this.#scene.chunk(key).fog.some(Boolean))) this.fit(true, false);
   }
 
-  /** Centres the screen on the party token, without changing the zoom level. */
-  findPawn() { return this.#scene?.annotations().find((a) => a.sight) ?? null; }
-  goToPawn() {
-    const pawn = this.findPawn();
+  /** Party tokens on the map: those of every party in World mode. */
+  pawns() { return this.#scene?.annotations().filter((a) => a.sight) ?? []; }
+  /** The token of the open party. In World mode there is none: each has its own. */
+  findPawn() { return this.pawns().find((a) => a.scope !== 'group') ?? null; }
+  /** Centres the screen on a party token, without changing the zoom level. */
+  goToPawn(pawn = this.findPawn()) {
     if (!pawn) return;
-    const [x, y] = hexToWorld(pawn.q, pawn.r);
+    const [x, y] = itemPoint(pawn);
     this.camera.flyTo({ x, y });
     this.invalidate();
   }
@@ -256,7 +277,7 @@ export class Renderer {
     if (this.selection && level < 2) this.#outline(ctx, this.selection, '#ffffff', 3);
     // Same colours for what is offered and for the token's preview: both at once would blend together.
     const reach = this.brush?.explore ? this.brush : this.proposal;
-    if (reach) this.#drawReach(ctx, reach);
+    if (reach) this.#drawReach(ctx, reach); else if (level < 2) this.#drawRestingReach(ctx);
     if (this.brush && !this.brush.explore) this.#drawBrush(ctx);
     this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus,
       imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
@@ -272,6 +293,25 @@ export class Renderer {
       ctx.fillStyle = tone; ctx.fill();
       this.#outline(ctx, cells, line, 3);
     }
+  }
+
+  /** The same ranges while the token is at rest: thin lines, no fill. Solid = exploration, dashed = terrain only. */
+  #drawRestingReach(ctx) {
+    const pawn = this.findPawn();
+    if (!pawn || this.dragging?.id === pawn.id) return;
+    const { s } = this.camera, at = lastStand(pawn);
+    ctx.save();
+    ctx.translate(...this.camera.toScreen(...hexToWorld(at.q, at.r))); ctx.scale(s, s);
+    const stroke = (path, color, width) => { ctx.strokeStyle = 'rgba(12,32,46,.3)'; ctx.lineWidth = (width + 1.8) / s; ctx.stroke(path); ctx.strokeStyle = color; ctx.lineWidth = width / s; ctx.stroke(path); };
+    if (pawn.glimpse) {
+      const dash = s < 14 ? 0.5 : 0.25; // a whole number of dashes per edge: the pattern runs on around the corners
+      ctx.setLineDash([dash, dash]); ctx.lineDashOffset = dash / 2;
+      stroke(rimOf(pawn.sight + pawn.glimpse), 'rgba(255,255,255,.85)', 1.4);
+      ctx.setLineDash([]);
+    }
+    ctx.lineCap = 'round';
+    stroke(rimOf(pawn.sight), 'rgba(255,184,77,.95)', 1.8);
+    ctx.restore();
   }
 
   #drawBrush(ctx) {

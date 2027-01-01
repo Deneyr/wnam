@@ -3,13 +3,17 @@ import { BaseApp } from './base-app.js';
 import { GuestSession } from '../net/guest-session.js';
 import { getTransport } from '../net/transports.js';
 import { createPlayerScene } from '../render/scene.js';
+import { hexToWorld } from '../core/hex.js';
+import { tr } from '../core/i18n.js';
 
 export class PlayerApp extends BaseApp {
   role = 'player'; toolset = 'player'; mode = 'player'; view = 'group';
   status = 'connecting'; peers = []; saveState = 'saved';
 
-  constructor(renderer, code, name) {
+  /** notify(message): see GmApp. */
+  constructor(renderer, code, name, notify) {
     super(renderer);
+    this.notify = notify;
     this.code = code; this.userName = name;
     this.session = new GuestSession(getTransport(), code, name, {
       onView: (keys, first) => {
@@ -20,11 +24,19 @@ export class PlayerApp extends BaseApp {
       },
       onPeers: (peers) => { this.peers = peers; this.emit('context'); },
       onPing: (ping) => this.showPing(ping),
+      onLook: (look) => this.whenFree(() => this.#look(look)),
       onStatus: (status, detail) => { this.status = status; this.detail = detail; this.emit('context'); },
     });
     renderer.root.dataset.sealed = 'yes';
     renderer.setScene(createPlayerScene(() => this.session.view));
     addEventListener('pagehide', () => this.session.leave());
+  }
+  /** The GM shows the table a spot: the view glides there, at the GM's zoom. */
+  #look({ q, r, s, color }) {
+    const [x, y] = hexToWorld(q, r);
+    this.renderer.camera.flyTo({ x, y, s });
+    this.showPing({ q, r, color });
+    this.notify(tr('Le MJ vous montre un endroit.'));
   }
   start() { this.session.start(); }
 

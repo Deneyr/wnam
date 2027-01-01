@@ -1,4 +1,5 @@
 /** Player side of a room: holds only the view sent by the GM. Reconnects by itself. */
+import { isCoord } from '../core/annotations.js';
 import { applyViewPatch, emptyView } from '../core/projection.js';
 import { PROTOCOL_VERSION, SILENCE_MS, decode } from './protocol.js';
 
@@ -8,7 +9,7 @@ export class GuestSession {
   view = emptyView();
   #wire = null; #tries = 0; #timer = 0; #watch = 0; #ended = false; #joined = false;
 
-  /** @param deps.onView(keys|null) · onPeers(list) · onPing(ping) · onStatus(status, detail) */
+  /** @param deps.onView(keys|null) · onPeers(list) · onPing(ping) · onLook({ q, r, s, color }) · onStatus(status, detail) */
   constructor(transport, code, name, deps) { Object.assign(this, { transport, code, name, deps }); }
 
   start() { this.#connect(); }
@@ -76,6 +77,7 @@ export class GuestSession {
       case 'patch': if (this.#joined) this.deps.onView(applyViewPatch(this.view, msg.patch)); break;
       case 'peers': this.deps.onPeers(msg.list); break;
       case 'ping': this.deps.onPing(msg); break;
+      case 'look': if (isCoord(msg.q) && isCoord(msg.r) && msg.s > 0 && Number.isFinite(msg.s)) this.deps.onLook(msg); break;
       case 'refused': this.#end(msg.reason); break;
       case 'bye': this.#end('bye'); break;
     }

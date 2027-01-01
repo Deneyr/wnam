@@ -11,7 +11,7 @@ body:not([data-ready]) .topbar, body:not([data-ready]) .rail, body:not([data-rea
 body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 
 .panel { position: absolute; top: 14px; width: 264px; max-height: calc(100% - 92px); overflow-y: auto; display: grid; gap: 14px; padding: 16px; background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow); }
-.options { left: 14px; animation: from-left .28s var(--ease); }
+.options { left: 14px; width: 294px; animation: from-left .28s var(--ease); }
 .inspector { right: 14px; width: 300px; animation: from-right .28s var(--ease); }
 .inspector > header { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
 .inspector h2 { overflow-wrap: anywhere; padding-top: 5px; }
@@ -28,6 +28,13 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 .zoom-setting { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; width: min(430px, calc(100vw - 24px)); display: grid; gap: 8px; padding: 14px 16px; background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow); animation: rise .28s var(--ease); }
 .zoom-setting footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .zoom [aria-expanded="true"] { background: var(--mist); }
+
+/* Party tokens off screen. Below the panels too. */
+.beacons { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.beacon { position: absolute; left: -22px; top: -22px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--paper); color: var(--c); box-shadow: var(--shadow), inset 0 0 0 3px var(--c); pointer-events: auto; }
+.beacon::before { content: ""; position: absolute; inset: -13px; background: var(--c); clip-path: polygon(100% 50%, 87% 40%, 87% 60%); transform: rotate(var(--turn)); }
+.beacon .name { position: absolute; top: calc(100% + 5px); left: 50%; translate: -50% 0; max-width: 124px; padding: 1px 8px; border-radius: 99px; background: var(--paper); box-shadow: var(--shadow); color: var(--ink); font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.beacon .name:empty { display: none; }
 
 /* Where we are, at the Hexes zoom. Below the panels: on a narrow screen, they come in front. */
 .place { position: absolute; left: 50%; top: 14px; translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); min-height: 40px; padding: 4px 18px 4px 13px; border-radius: 99px; background: var(--paper); box-shadow: var(--shadow); color: var(--ink-soft); font: 500 19px/1.1 var(--title); white-space: nowrap; pointer-events: none; animation: rise .28s var(--ease); }
@@ -60,7 +67,7 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
   .rail { flex-direction: row; justify-content: center; }
   .stage { border-radius: 0; }
   body::before { display: none; }
-  .panel, .inspector { top: auto; bottom: 70px; left: 8px; right: 8px; width: auto; max-height: 46%; }
+  .panel, .options, .inspector { top: auto; bottom: 70px; left: 8px; right: 8px; width: auto; max-height: 46%; }
   .zoom .count, .zoom .icon-btn[data-action="zoom"] { display: none; }
   .topbar .peers { display: none; }
   .topbar .status { font-size: 0; }

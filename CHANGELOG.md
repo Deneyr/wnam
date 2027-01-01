@@ -1,5 +1,18 @@
 # Journal des versions
 
+## 1.14.0 (1er janvier 2027)
+
+- **Montrer aux joueurs** : le MJ amène la vue de tous les joueurs sur une case, à son niveau de zoom. Bouton dans le panneau de droite quand une room est ouverte avec des joueurs, ou touche R sous la souris. La brume ne change pas.
+- **Où sont les groupes** : le mode Monde montre le pion de chaque groupe, en lecture seule. Un nouveau pion prend une couleur qu'aucun autre groupe n'utilise.
+- **Bulles au bord de l'écran** vers les pions de groupe hors champ, pour le MJ et les joueurs. Un clic y mène.
+- **Portées visibles au repos** : trait fin pour l'exploration, pointillé pour le terrain, aux zooms Cases et Biomes.
+- **Pions inconnus** : annoncés au MJ quand le groupe s'arrête sur leur case, et non plus dès qu'ils sont en vue. Le bandeau permet de donner le type ou de tout révéler.
+- **Clavier** : la carte glisse tant que la touche est enfoncée, avec les flèches, ZQSD ou WASD. Nouvelles touches : E (signal sous la souris), C (aller au pion du groupe), R (montrer aux joueurs).
+- **Raccourcis modifiables**, propres à chaque personne et gardés dans son navigateur, depuis l'aide.
+- Avec WASD, l'outil Annotation passe de A à O.
+- Corrigé : « Pics infranchissables » débordait du panneau de l'outil Biome.
+- Formats de fichier et protocole des rooms inchangés. Un joueur resté sur la 1.13 ne suit pas « Montrer aux joueurs ».
+
 ## 1.13.0 (1er janvier 2027)
 
 - **Carte parchemin**, une option du monde pour le zoom Continents : papier vieilli, côtes à l'encre, montagnes, forêts, collines, marais et dunes dessinés d'après les biomes, noms manuscrits, blasons, rose des vents. À activer en mode Monde, avec le bouton de réglage à côté des niveaux de zoom. Les joueurs voient la même.

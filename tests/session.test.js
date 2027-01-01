@@ -227,3 +227,17 @@ test('un joueur éloigne le pion : le personnage disparaît chez tous, le lieu r
   assert.deepEqual(b.view, r.getView());
   r.end(a, b);
 });
+
+test('montrer aux joueurs : l’endroit et le zoom du MJ, à chacun, sans rien de plus', async () => {
+  const r = await room();
+  const a = await r.join('Ana'), b = await r.join('Bo');
+  const seen = [], view = structuredClone(a.view);
+  a.deps.onLook = (m) => seen.push(['a', m]); b.deps.onLook = (m) => seen.push(['b', m]);
+  r.host.look(40, -3, 18.5, '#d8432f');
+  r.host.look(1e9, 0, 18, '#d8432f'); r.host.look(0, 0, 0, '#d8432f'); // nonsense: ignored
+  await wait(20);
+  const look = { t: 'look', q: 40, r: -3, s: 18.5, color: '#d8432f' };
+  assert.deepEqual(seen, [['a', look], ['b', look]]);
+  assert.deepEqual(a.view, view); // an unknown cell stays unknown
+  r.end(a, b);
+});

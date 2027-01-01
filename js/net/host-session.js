@@ -77,6 +77,9 @@ export class HostSession {
     this.deps.onPing(ping);
   }
 
+  /** Brings the players' screens to a cell. s: zoom, in pixels per cell. */
+  look(q, r, s, color) { this.#broadcast({ t: 'look', q, r, s, color }); }
+
   get peers() { return [...this.#peers.values()].filter((p) => p.name).map(({ id, name, color }) => ({ id, name, color })); }
 
   #receive(id, text) {

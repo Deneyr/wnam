@@ -1,5 +1,5 @@
 /** Tools shared by the browser tests: real Chrome, real CSP, site served from a subfolder as on GitHub Pages. */
-import { after, before } from 'node:test';
+import { after, afterEach, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../tools/serve.mjs';
@@ -14,12 +14,16 @@ export function setup() {
     url = `http://localhost:${server.address().port}${BASE}`;
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   });
+  // A page left open keeps drawing: each test would slow down the next ones, up to their time limit.
+  afterEach(async () => { for (const context of browser.contexts()) await context.close(); });
   after(async () => { await browser?.close(); server?.closeAllConnections(); server?.close(); });
 }
 
 /** A blank browser. Any page error, CSP violation included, makes the test fail through page.errors. */
 export async function newPage({ prepare, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, locale: 'fr-FR', ...options });
+  // The browser may tell which keyboard the computer has: the shortcuts would change from one computer to the next.
+  await context.addInitScript(() => Object.defineProperty(navigator, 'keyboard', { value: undefined }));
   await prepare?.(context);
   const page = await context.newPage();
   page.errors = [];

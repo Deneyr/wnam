@@ -30,7 +30,7 @@ test('en anglais : aucun texte français, de l’accueil à la room', async () =
   await p.fill('#ask-text', 'Test'); await p.click('dialog button:has-text("Create")');
   await p.waitForSelector('.rail .tool'); await settle(p, 300);
 
-  for (const key of 'bclpnta') { await p.keyboard.press(key); await allEnglish(p, `world, tool ${key}`); }
+  for (const key of 'bclpnto') { await p.keyboard.press(key); await allEnglish(p, `world, tool ${key}`); }
   await p.keyboard.press('b'); await p.mouse.click(...await cell(p, 0, 0));
   for (const [key, q] of [['l', 0], ['p', 1], ['n', -1]]) {
     await p.keyboard.press(key); await p.mouse.click(...await cell(p, q, 0)); await p.waitForSelector('.inspector input:focus');
@@ -45,7 +45,7 @@ test('en anglais : aucun texte français, de l’accueil à la room', async () =
   await p.click('.topbar >> text=Campaign'); await allEnglish(p, 'new party');
   await p.fill('#ask-text', 'The Wolves'); await p.click('dialog button:has-text("Create")');
   await p.waitForSelector('.rail .tool:has-text("Fog")');
-  for (const key of 'gfap') { await p.keyboard.press(key); await allEnglish(p, `campaign, tool ${key}`); }
+  for (const key of 'gfop') { await p.keyboard.press(key); await allEnglish(p, `campaign, tool ${key}`); }
   await p.keyboard.press('g'); await p.mouse.click(...await cell(p, 0, 0));
   await p.waitForSelector('.reveal:not([hidden])'); await allEnglish(p, 'fog to lift');
   await p.keyboard.press('Enter'); await settle(p, 200); await allEnglish(p, 'discoveries');
@@ -54,7 +54,10 @@ test('en anglais : aucun texte français, de l’accueil à la room', async () =
   for (const q of [2, 9]) { await p.mouse.click(...await cell(p, q, 0)); await allEnglish(p, `party view, hex ${q}`); }
   await p.keyboard.press('Control+z'); await allEnglish(p, 'undo');
 
-  await p.click('.topbar [aria-label="Help"]'); await allEnglish(p, 'help'); await p.keyboard.press('Escape');
+  await p.click('.topbar [aria-label="Help"]'); await allEnglish(p, 'help');
+  await p.click('dialog button:has-text("Change the shortcuts")'); await p.click('.shortcuts [data-action=ping]'); await allEnglish(p, 'choosing a key');
+  await p.keyboard.press('c'); await allEnglish(p, 'shortcuts'); await p.click('dialog button:has-text("Done")');
+  await p.click('.topbar >> text=World'); await settle(p, 200); await p.keyboard.press('v'); await p.mouse.click(...await cell(p, 0, 0)); await allEnglish(p, 'party token in the world');
   await p.click('.save'); await allEnglish(p, 'my worlds'); await p.click('dialog.library [aria-label="Close"]');
   await p.click('text=Open a room'); await allEnglish(p, 'room');
   noErrors(p);

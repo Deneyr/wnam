@@ -113,5 +113,6 @@ input[type="range"] { min-height: 28px; padding: 0; border: 0; background: none;
 .reveal p, .reveal div { display: flex; align-items: center; gap: 9px; }
 .reveal .btn.quiet { margin: 0; }
 
-.reveal .found { flex-wrap: wrap; justify-content: center; }
-.reveal .found .btn:not(.quiet) { max-width: 200px; overflow: hidden; }
+.reveal .found { flex-direction: column; align-items: stretch; gap: 6px; }
+.reveal .found > div { flex-wrap: wrap; }
+.reveal .found > div .btn:first-child { flex: 1; justify-content: start; max-width: 240px; overflow: hidden; }

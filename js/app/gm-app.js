@@ -1,10 +1,11 @@
 /** The GM's application: one open world, its campaigns, and the room if there is one. */
 import { BaseApp } from './base-app.js';
-import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, homeOf, knownLevel, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRelief, setRevealed, settlePositions, unmappedLands } from '../core/campaign.js';
+import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, homeOf, knownLevel, placePoi, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRelief, setRevealed, settlePositions, standsOn, unmappedLands } from '../core/campaign.js';
 import { buildAtlas } from '../core/atlas.js';
 import { borderedCountries, isPoiVisible, keepKnowledge, projectForPlayers, showsRelief, spansFor } from '../core/projection.js';
 import { poiType } from '../core/poi-types.js';
 import { createStore } from '../core/store.js';
+import { ANNOTATION_COLORS } from '../core/annotations.js';
 import { parseKey } from '../core/chunks.js';
 import { hexToWorld } from '../core/hex.js';
 import { chunksTouching, findBiome } from '../core/biomes.js';
@@ -18,6 +19,7 @@ import { createGodScene, createPlayerScene } from '../render/scene.js';
 import { NEW_PAWN, TOOLSETS } from './tools.js';
 import { tr } from '../core/i18n.js';
 
+const GM_COLOR = '#d8432f';
 const SAVE_DELAY = 400;
 const ATLAS_DELAY = 1500;
 const STRAY_DELAY = 250;
@@ -30,11 +32,11 @@ export class GmApp extends BaseApp {
   room = null;         // { session, code, status, peers }
   saveState = 'saved';
   carried = null;      // key of the biome being moved
-  discoveries = [];    // tokens the party has just seen without knowing what they are (ids)
+  discoveries = [];    // tokens the party has just reached without knowing what they are (ids)
   landfalls = [];      // continents the party has just set foot on without owning their map (ids)
   stray = { count: 0, at: null }; // land without a continent, known while the Territory tool is in use
   proposal = null;     // fog to lift around a token: { id, q, r, name, explore, glimpse }
-  #worldStore = null; #campaignStore = null; #scenes = {}; #group = null; #atlas = { value: null }; #spans = null; #pending = new Map(); #timer = 0; #release = null; #inView = new Set(); #trodden = new Set(); #strayTimer = 0;
+  #worldStore = null; #campaignStore = null; #scenes = {}; #group = null; #atlas = { value: null }; #spans = null; #pending = new Map(); #timer = 0; #release = null; #met = new Set(); #trodden = new Set(); #strayTimer = 0;
 
   /** notify(message, kind): shows a message; provided by the interface, which this module knows nothing about. */
   constructor(renderer, library, notify) {
@@ -42,7 +44,7 @@ export class GmApp extends BaseApp {
     this.library = library;
     this.notify = notify;
     const world = () => this.world;
-    this.#scenes.world = createGodScene(world, () => null);
+    this.#scenes.world = createGodScene(world, () => null, () => this.partyPawns);
     this.#scenes.god = createGodScene(world, () => this.campaign);
     this.#scenes.group = createPlayerScene(() => this.groupView);
     const secure = () => this.flush().then(() => library.folder.flush());
@@ -308,10 +310,23 @@ export class GmApp extends BaseApp {
     if (!toWorld && ['q', 'r', 'sight', 'glimpse'].some((k) => k in patch)) this.#lookAround(clean.id);
   }
   // ——— Party token ———
+  /** Where each party of this world is, for World mode. Read only: a party's token moves in its campaign. */
+  get partyPawns() {
+    return this.campaigns.flatMap((c) => Object.values(c.annotations).filter((a) => a.sight).map((a) => ({ ...a, text: a.text || c.name, scope: 'group', campaign: c.id })));
+  }
+  /** Opens the campaign of a token met in World mode. Refused if it would close the room of another party. */
+  async openParty(id) {
+    if (this.room && id !== this.campaign.id) return;
+    await this.useCampaign(id);
+    this.setMode('campaign');
+    this.renderer.goToPawn();
+  }
   get groupPawn() { return Object.values(this.campaign?.annotations ?? {}).find((a) => a.sight) ?? null; }
   /** Places the party token, or brings it here if it exists: a campaign has only one. */
   placeGroup(q, r) {
-    const pawn = this.groupPawn ?? { ...NEW_PAWN, id: randomId(), q, r, text: this.campaign.name, author: this.userName };
+    const taken = new Set(this.partyPawns.map((p) => p.color)); // World mode shows every party: tell them apart
+    const color = ANNOTATION_COLORS.find((c) => !taken.has(c)) ?? NEW_PAWN.color;
+    const pawn = this.groupPawn ?? { ...NEW_PAWN, id: randomId(), q, r, color, text: this.campaign.name, author: this.userName };
     this.putAnnotation({ ...pawn, scope: 'campaign' }, this.groupPawn ? { q, r, toward: undefined, rest: undefined } : { q, r, sight: pawn.sight });
     this.select({ kind: 'annotation', id: pawn.id });
   }
@@ -349,14 +364,15 @@ export class GmApp extends BaseApp {
   dismissProposal() { this.#propose(null); }
 
   // ——— Discoveries ———
-  /** Records the tokens the party can see. announce: tell the GM about new "?" ones. */
+  /** Records the tokens the party has stopped on. announce: tell the GM about new "?" ones. One seen from a distance stays a "?" without a word. */
   #watchDiscoveries(announce) {
     if (!this.campaign) return;
-    const now = new Set(Object.values(this.world.pois)
-      .filter((p) => !poiType(p.type).label && isPoiVisible(p, this.campaign, this.world)).map((p) => p.id));
-    const unknown = (id) => now.has(id) && knownLevel(this.world.pois[id], this.campaign) === KNOWN.NOTHING;
-    const fresh = announce ? [...now].filter((id) => !this.#inView.has(id) && unknown(id) && !this.discoveries.includes(id)) : [];
-    this.#inView = now;
+    const seen = Object.values(this.world.pois).filter((p) => !poiType(p.type).label && isPoiVisible(p, this.campaign, this.world));
+    const visible = new Set(seen.map((p) => p.id));
+    const met = new Set(seen.filter((p) => { const { q, r } = placePoi(p, this.campaign); return standsOn(this.campaign, q, r); }).map((p) => p.id));
+    const unknown = (id) => visible.has(id) && knownLevel(this.world.pois[id], this.campaign) === KNOWN.NOTHING;
+    const fresh = announce ? [...met].filter((id) => !this.#met.has(id) && unknown(id) && !this.discoveries.includes(id)) : [];
+    this.#met = met;
     this.#setDiscoveries([...this.discoveries.filter(unknown), ...fresh]);
   }
   #setDiscoveries(list) {
@@ -521,8 +537,18 @@ export class GmApp extends BaseApp {
     this.emit('context');
   }
   ping(q, r) {
-    if (this.room) this.room.session.ping(q, r, this.userName, '#d8432f');
-    else this.showPing({ q, r, color: '#d8432f' });
+    if (this.room) this.room.session.ping(q, r, this.userName, GM_COLOR);
+    else this.showPing({ q, r, color: GM_COLOR });
+  }
+
+  /** Can the players' screens be brought somewhere? Only from Campaign mode: in World mode, a slip would point at a secret. */
+  get canShow() { return this.mode === 'campaign' && this.room?.status === 'open' && this.room.peers.length > 0; }
+  /** Brings every player's view to this cell, at the GM's zoom. It lifts no fog: what they do not know stays hidden. */
+  showPlayers(q, r) {
+    if (!this.canShow) { this.notify(tr('Aucun joueur n’est connecté.')); return; }
+    this.room.session.look(q, r, this.renderer.camera.s, GM_COLOR);
+    this.showPing({ q, r, color: GM_COLOR });
+    this.notify(tr('Endroit montré aux joueurs.'));
   }
 
   /** Before a deletion: nothing must save these documents again. */

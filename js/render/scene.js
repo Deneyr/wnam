@@ -88,8 +88,8 @@ function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName,
   };
 }
 
-/** "God" view. With a campaign, the party's fog is known and can be overlaid. */
-export function createGodScene(getWorld, getCampaign) {
+/** "God" view. With a campaign, the party's fog is known and can be overlaid. getPawns: tokens of every party, for a view without a campaign. */
+export function createGodScene(getWorld, getCampaign, getPawns = () => []) {
   let index = null, keys = null, spans = null;
   const biomeIndex = () => (index ??= indexBiomes(getWorld().biomes));
   return createScene({
@@ -132,6 +132,7 @@ export function createGodScene(getWorld, getCampaign) {
     annotations: () => [
       ...Object.values(getWorld().annotations).map((a) => ({ ...a, scope: 'world', hidden: true })),
       ...Object.values(getCampaign()?.annotations ?? {}).map((a) => ({ ...a, scope: 'campaign', hidden: a.gmOnly })),
+      ...getPawns(),
     ],
   });
 }
