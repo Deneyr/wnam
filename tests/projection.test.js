@@ -285,3 +285,66 @@ test('biomes : la limite est donnée entre cases connues, sans trahir le centre 
   const marked = Object.values(view().chunks).map((c) => c.o ?? '').join('').replaceAll('0', '');
   assert.equal(marked.length, 2); // nothing about the 72 other cells
 });
+
+test('« Sur la carte » : au zoom Continents seulement, puis partout une fois sa case explorée', () => {
+  const { world, view, set, store, city, lair } = setup();
+  lair.type = 'dungeon';
+  set(setRevealed(lair.id, 'map')); // a secret place, too: the GM's decision comes first
+  assert.deepEqual(Object.keys(view().pois), [lair.id]);
+  assert.equal(view().pois[lair.id].chart, 'only');
+  assert.deepEqual(view().chunks, {}); // nothing about the terrain around it
+  set(setKnown(lair.id, 0));
+  assert.deepEqual([view().pois[lair.id].type, view().pois[lair.id].name], ['unknown-place', '']);
+  assert.doesNotMatch(JSON.stringify(view()), /SECRET|dungeon/);
+  const gm = createGodScene(() => world, () => store.doc).pois().find((p) => p.id === lair.id);
+  assert.deepEqual([gm.chart, gm.distant, gm.hidden], ['also', true, undefined]); // the GM keeps it at every zoom
+  set(setFog(store.doc, [[1, 0]], FOG.GLIMPSED));
+  assert.equal(view().pois[lair.id].chart, 'only');
+  set(setFog(store.doc, [[1, 0]], FOG.EXPLORED));
+  assert.equal(view().pois[lair.id].chart, 'also');
+  assert.equal(parseDocument(JSON.stringify(store.doc)).revealed[lair.id], 'map');
+  set(setRevealed(city.id, true));
+  assert.equal('chart' in view().pois[city.id], false);
+});
+
+test('« Sur la carte » : sans effet sur un personnage ni sur un nom', () => {
+  const { world, view, set } = setup();
+  const npc = createPoi(2, 0, 'npc'), land = { ...createPoi(3, 0, 'continent'), name: 'SECRET-TERRE', secret: true };
+  Object.assign(world.pois, { [npc.id]: npc, [land.id]: land });
+  set([...setRevealed(npc.id, 'map'), ...setRevealed(land.id, 'map')]);
+  assert.deepEqual(view().pois, {});
+});
+
+test('note attachée : envoyée seulement avec un pion visible dont le groupe sait tout', () => {
+  const { view, set, store, city } = setup();
+  const note = { id: 'notea', on: city.id, q: 9, r: 9, kind: 'note', text: 'SECRET-PRIX', color: '#2276b8', author: 'Ana' };
+  const has = () => JSON.stringify(view()).includes('SECRET-PRIX');
+  set([{ path: ['annotations', 'notea'], value: note }]);
+  assert.equal(has(), false); // not visible
+  assert.deepEqual(view().annotations, {});
+  set(setFog(store.doc, [[0, 0]], FOG.EXPLORED));
+  assert.deepEqual([view().annotations.notea.q, view().annotations.notea.r], [0, 0]); // where the token is now
+  for (const level of [0, 1]) { set(setKnown(city.id, level)); assert.equal(has(), false); assert.equal('notes' in view().pois[city.id], false); }
+  set(setKnown(city.id, 2)); assert.equal(has(), true);
+  set(setRevealed(city.id, false)); assert.equal(has(), false);
+  assert.ok(store.doc.annotations.notea); // kept: it comes back with the token
+  set(setRevealed(city.id, 'map')); assert.equal(has(), true);
+  set([{ path: ['annotations', 'notea'], value: { ...note, gmOnly: true } }]); assert.equal(has(), false);
+  set([{ path: ['annotations', 'notea'], value: { ...note, on: 'disparu' } }]); assert.equal(has(), false); // the token was deleted
+});
+
+test('note attachée : sur la carte, elle se lit avec son pion ; elle survit au fichier de campagne', () => {
+  const { world, view, set, store, city } = setup();
+  const note = { id: 'notea', on: city.id, q: 0, r: 0, kind: 'note', text: 'Cher', color: '#2276b8', author: 'Ana' };
+  set([...setFog(store.doc, [[0, 0]], FOG.EXPLORED), { path: ['annotations', 'notea'], value: note }]);
+  for (const scene of [createPlayerScene(view), createGodScene(() => world, () => store.doc)]) {
+    assert.equal(scene.annotations().some((a) => a.id === 'notea'), false);
+    assert.deepEqual(scene.notesOn(city.id).map((a) => a.text), ['Cher']);
+    assert.equal(scene.pois().find((p) => p.id === city.id).noted, 1);
+  }
+  const file = { ...store.doc, annotations: { notea: { ...note, kind: 'token', sight: 3 } } }; // cannot pass for the party token
+  assert.deepEqual(parseDocument(JSON.stringify(file)).annotations.notea, note);
+  const old = parseDocument(JSON.stringify({ ...store.doc, version: 3 }));
+  assert.equal(old.version, 4);
+  assert.throws(() => parseDocument(JSON.stringify({ ...store.doc, version: 5 }))); // what a 1.16 page does with version 4
+});

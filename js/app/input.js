@@ -111,8 +111,7 @@ export function bindInput(app, surface) {
     else if (!g.travelled && !g.wantsPan) {
       if (tool().click) tool().click(app, ...cellAt(p));
       else if (g.hit?.kind !== 'pile') app.selectAt(g.hit, ...cellAt(p));
-      else if (renderer.stats.level > 0) renderer.openPile(g.hit);
-      else app.select({ kind: 'cell', q: g.hit.item.q, r: g.hit.item.r }); // the panel lists everything in the cell
+      else app.openPile(g.hit);
     }
     hover(e.pointerType === 'touch' ? null : p);
   };

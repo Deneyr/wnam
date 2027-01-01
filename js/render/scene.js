@@ -8,7 +8,7 @@ import { CHUNK_CELLS, OFFSETS, cellToChunk, chunkCenter, chunkKey, parseKey } fr
 import { indexBiomes, readChunk, worldChunks } from '../core/biomes.js';
 import { hexToWorld } from '../core/hex.js';
 import { EMPTY_FOG, homeOf, knownLevel, placePoi } from '../core/campaign.js';
-import { isPoiVisible, spansFor } from '../core/projection.js';
+import { chartOf, isPoiVisible, spansFor } from '../core/projection.js';
 import { HAS_ISLES, IS_LAND, isOpenSea, terrainIndex } from '../core/terrain.js';
 import { readZones } from '../core/territories.js';
 import { cleanOverview } from '../core/world.js';
@@ -68,8 +68,15 @@ function createScene({ keys, read, pois, annotations, hasFog, biomes, biomeName,
       const names = [c.continents[i], c.countries[i]].map((id) => places()[id]).filter(Boolean);
       return names.length ? { names } : nowhere(isOpenSea(c.t[i]) ? 'sea' : 'unknown');
     },
-    pois,
-    annotations,
+    /** noted: number of notes attached to it. */
+    pois() {
+      const noted = new Map();
+      for (const { on } of annotations()) if (on) noted.set(on, (noted.get(on) ?? 0) + 1);
+      return noted.size ? pois().map((p) => (noted.has(p.id) ? { ...p, noted: noted.get(p.id) } : p)) : pois();
+    },
+    /** Those of the map; the ones attached to a token are read with it. */
+    annotations: () => annotations().filter((a) => !a.on),
+    notesOn: (id) => annotations().filter((a) => a.on === id),
     /** Outline of the continents, in a party's view, where it is lost in the fog, and the borders it shows. */
     atlas, cuts, frontiers,
     /** Main terrain of the tiles, where the party has not been; empty unless the GM gives it. */
@@ -125,7 +132,10 @@ export function createGodScene(getWorld, getCampaign, getPawns = () => []) {
           // home: its position in the world, if the party finds it elsewhere.
           const home = homeOf(source, campaign), seen = home ? { ...poi, home } : poi;
           // known: what the party knows about it, for the GM's "?" badge.
-          if (isPoiVisible(poi, campaign, getWorld(), spans.map)) return { ...seen, known: knownLevel(poi, campaign) };
+          if (isPoiVisible(poi, campaign, getWorld(), spans.map)) {
+            const chart = chartOf(poi, campaign); // the GM sees the place at every zoom; distant: the party, only on the map
+            return { ...seen, known: knownLevel(poi, campaign), ...(chart && { chart: 'also', distant: chart === 'only' }) };
+          }
           return { ...seen, hidden: true, withheld: poi.secret || campaign.revealed[poi.id] === false };
         });
     },

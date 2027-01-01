@@ -8,6 +8,9 @@
  *         An unknown one is neither named nor hinted at: its cells look like those that have none.
  * biomes: { alias: { n } }, known name. The alias links the known cells of one biome, to draw its outline,
  *         without telling where its centre is or how many cells remain hidden.
+ * pois:   chart: a place the GM put on the continent map; 'only' as long as its cell is not explored, then 'also'.
+ *         notes: the party knows everything about it, and may attach notes to it.
+ * annotations: a note attached to a token (on) only goes with a token that has `notes`, otherwise not even its existence is told.
  * icons:  { id: image } of the fully identified tokens only.
  * atlas, cuts: outlines of the continents whose map the party owns; see atlas.js. Of the others, not even their existence is told:
  *         at most, a cut says that the land goes on.
@@ -75,7 +78,10 @@ export function projectForPlayers(world, campaign, { outline = null, spans = nul
   }
 
   for (const ann of Object.values(campaign.annotations)) {
-    if (!ann.gmOnly) view.annotations[ann.id] = ann;
+    if (ann.gmOnly) continue;
+    if (!ann.on) { view.annotations[ann.id] = ann; continue; }
+    const poi = Object.hasOwn(view.pois, ann.on) && view.pois[ann.on];
+    if (poi?.notes) view.annotations[ann.id] = { ...ann, q: poi.q, r: poi.r }; // not where it was when the note was written
   }
   return view;
 }
@@ -93,9 +99,9 @@ function aliasOf(worldId, key) {
 }
 
 /** What the party knows about a token it sees. No `note`, no `secret`, nothing that would betray a "?": a portrait says as much as a name. */
-function describe({ id, q, r, type, name, desc, rank, icon, full }, level) {
-  const seen = { id, q, r, type: level === KNOWN.NOTHING ? unknownType(type) : type, name: '', desc: '', ...(rank && { rank }) };
-  return level === KNOWN.ALL ? { ...seen, name, desc, ...(icon && { icon }), ...(typeof full === 'boolean' && { full }) } : seen;
+function describe({ id, q, r, type, name, desc, rank, icon, full, chart }, level) {
+  const seen = { id, q, r, type: level === KNOWN.NOTHING ? unknownType(type) : type, name: '', desc: '', ...(rank && { rank }), ...(chart && { chart }) };
+  return level === KNOWN.ALL ? { ...seen, name, desc, ...(!poiType(type).label && { notes: true }), ...(icon && { icon }), ...(typeof full === 'boolean' && { full }) } : seen;
 }
 
 /** A campaign from before the "?" tokens: what the party had discovered stays identified. Modifies the campaign. */
@@ -117,17 +123,21 @@ export const borderedCountries = (world, campaign, spans) => (!campaign.frontier
 export const showsRelief = (world, campaign) => Boolean(world.parchment && campaign.relief);
 
 export const isPoiVisible = (poi, campaign, world, spans) => Boolean(seenAt(poi, campaign, world, spans));
+/** For the GM's view: 'only', 'also' or undefined, see `chart` above. */
+export const chartOf = (poi, campaign) => (onChart(poi, campaign) ? (isExplored(poi, campaign) ? 'also' : 'only') : undefined);
+const onChart = (poi, campaign) => { const type = poiType(poi.type); return campaign.revealed[poi.id] === 'map' && !type.mobile && !type.label; };
+const isExplored = ({ q, r }, campaign) => { const { a, b, i } = cellToChunk(q, r); return Number(campaign.fog[chunkKey(a, b)]?.[i] ?? 0) === FOG.EXPLORED; };
 
 /** The token where the party sees it, or null if it does not. spans: see spansFor(). */
 function seenAt(source, campaign, world, spans) {
   const poi = placePoi(source, campaign), type = poiType(poi.type);
   const mapped = () => (poi.type === 'continent' ? hasLand(campaign, poi.id) && poi : countryOnMap(poi, campaign, world, spans)) || null;
+  if (onChart(poi, campaign)) return { ...poi, chart: chartOf(poi, campaign) };
   const choice = campaign.revealed[poi.id]; // the GM's decision for this party overrides everything
-  if (choice !== undefined) return choice ? (type.atlas && mapped()) || poi : null;
+  if (typeof choice === 'boolean') return choice ? (type.atlas && mapped()) || poi : null;
   if (poi.secret) return null;
   if (type.atlas) return mapped(); // without the map, exploring is not enough to learn the continent's name
-  const { a, b, i } = cellToChunk(poi.q, poi.r);
-  if (Number(campaign.fog[chunkKey(a, b)]?.[i] ?? 0) !== FOG.EXPLORED) return null;
+  if (!isExplored(poi, campaign)) return null;
   // A discovered place stays known; a character is only visible while the party has it in sight.
   return !type.mobile || inSight(campaign, poi.q, poi.r) ? poi : null;
 }

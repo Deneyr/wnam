@@ -2,7 +2,7 @@
  * GM side of a room. Has authority: filters what goes out, checks everything that comes in.
  * No DOM and no storage access, so that it could one day run on a server.
  */
-import { PLACE, changedFields, cleanText, isByGm, isCoord, isDirection, isGmName, isId, playerRights, sanitizeAnnotation } from '../core/annotations.js';
+import { PLACE, changedFields, cleanText, isCoord, isDirection, isGmName, isId, playerRights, sanitizeAnnotation } from '../core/annotations.js';
 import { lastStand } from '../core/campaign.js';
 import { heldColors, seatPlayer, takeColor } from '../core/players.js';
 import { diffViews, emptyView } from '../core/projection.js';
@@ -105,7 +105,7 @@ export class HostSession {
     else if (msg.t === 'ann:del' && isId(msg.id)) {
       this.#touch(peer, msg.id);
       const current = this.deps.getAnnotation(msg.id);
-      if (current && !current.gmOnly && !current.sight && !isByGm(current) && !this.#tooLate(msg.id, msg.n)) this.#change(peer, current, undefined);
+      if (current && !current.gmOnly && !current.sight && playerRights(current, peer.name) === 'all' && !this.#tooLate(msg.id, msg.n)) this.#change(peer, current, undefined);
     } else if (msg.t === 'undo') this.#rewind(peer, 'undo', 'redo');
     else if (msg.t === 'redo') this.#rewind(peer, 'redo', 'undo');
     else if (msg.t === 'color') this.#recolor(peer, msg.color);
@@ -159,8 +159,15 @@ export class HostSession {
     if (!ann) return;
     const current = this.deps.getAnnotation(ann.id);
     if (current?.gmOnly) return;
-    const rights = current ? playerRights(current) : 'all';
+    const rights = current ? playerRights(current, peer.name) : 'all';
     if (rights === 'none') return;
+    // Attached once and for all, and only to a token the party knows everything about.
+    const on = current ? current.on : ann.on;
+    delete ann.on;
+    if (on) {
+      if (!this.#canNote(on) || !ann.text.trim()) return;
+      Object.assign(ann, { on, kind: 'note', ...(current && { q: current.q, r: current.r }) });
+    }
     if (rights === 'move') Object.assign(ann, { kind: current.kind, text: current.text, color: current.color });
     if (!current && this.deps.countAnnotations() >= MAX_ANNOTATIONS) return;
     // The party token's settings belong to the GM: a player may move it, not change them.
@@ -174,6 +181,8 @@ export class HostSession {
     ann.author = current ? current.author : peer.name;
     this.#change(peer, current, ann);
   }
+
+  #canNote(id) { const { pois } = this.deps.getView(); return Object.hasOwn(pois, id) && pois[id].notes === true; }
 
   /** The GM comes first: has the GM changed this annotation in a way the player had not received when they changed it too? */
   #tooLate(id, n) { return this.#fresh.has(id) || (this.#gmAt.get(id) ?? 0) > (Number.isInteger(n) ? n : 0); }

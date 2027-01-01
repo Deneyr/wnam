@@ -1,5 +1,6 @@
 /** What the GM and the players have in common: map, selection, tools. */
 import { DIRS, hexToWorld } from '../core/hex.js';
+import { randomId } from '../core/ids.js';
 import { ANNOTATION_COLORS } from '../core/annotations.js';
 import { FOG } from '../core/campaign.js';
 
@@ -46,7 +47,16 @@ export class BaseApp {
   setTool(tool) { this.ui.tool = tool; this.renderer.brush = null; this.renderer.invalidate('marks'); this.emit('ui'); }
   setUi(patch) { Object.assign(this.ui, patch); this.emit('ui'); }
 
-  /** target: { kind: 'cell', q, r } | { kind: 'poi' | 'annotation', id } | null */
+  /** Would getting closer tell the tokens of this pile apart? Not in a single cell, nor if one of them only shows on the continent map. */
+  canSpread({ item, pile }) { return this.renderer.stats.level > 0 && ![item, ...pile].some((x) => x.chart === 'only'); }
+  /** Otherwise the panel lists them. */
+  openPile(hit) {
+    const { q, r } = hit.item;
+    if (this.canSpread(hit)) this.renderer.openPile(hit);
+    else this.select({ kind: 'cell', q, r, ...(this.renderer.stats.level > 0 && { pile: [hit.item, ...hit.pile].map((x) => ({ kind: 'type' in x ? 'poi' : 'annotation', id: x.id })) }) });
+  }
+
+  /** target: { kind: 'cell', q, r, pile? } | { kind: 'poi' | 'annotation', id } | null — pile: [{ kind, id }], what to list instead of the cell */
   select(target) {
     this.selection = target;
     this.updateSelectionMark();
@@ -68,7 +78,7 @@ export class BaseApp {
     return list.find((x) => x.id === id) ?? null;
   }
   itemsAt(q, r) {
-    const here = (x) => x.q === q && x.r === r;
+    const here = (x) => x.q === q && x.r === r && !(x.chart === 'only' && this.renderer.stats.level < 2); // only on the continent map
     return [
       ...this.renderer.scene.pois().filter(here).map((item) => ({ kind: 'poi', item })),
       ...this.renderer.scene.annotations().filter(here).map((item) => ({ kind: 'annotation', item })),
@@ -76,5 +86,7 @@ export class BaseApp {
   }
   showPing({ q, r, color }) { this.renderer.effect('ping', ...hexToWorld(q, r), color); }
   canRemove() { return true; }
+  /** Attaches a note to a place or a character, signed by this person. */
+  addNote({ id, q, r }, text) { this.putAnnotation({ id: randomId(), on: id, q, r, kind: 'note', text, color: this.noteColor, author: this.userName }); }
   undo() {} redo() {} deleteSelection() {}
 }

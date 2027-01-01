@@ -13,13 +13,6 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 - [ ] **Terrains infranchissables.** « Archipel » et « Pics infranchissables » sont indicatifs : le site n'empêche pas d'y poser le pion. À relier à la mesure de distance, si elle se fait.
 - [ ] **Trajet du pion.** Écarté pour l'instant. Si le besoin revient : proposer aussi les cases traversées, en option par pion, avec `hexLine()`.
 
-## Lots décidés avec le propriétaire (janvier 2027)
-
-Le lot A, confort de partie, est dans la 1.14 ; le lot B, joueurs, dans la 1.15 ; le lot C, lisibilité, dans la 1.16.
-
-- [ ] **Lot D, savoir du groupe.**
-  - Visibilité « Sur la carte » : un lieu connu au zoom Continents seulement, tant que sa case n'est pas explorée.
-  - Notes signées attachées à un pion dont le groupe sait tout, propres à ce groupe.
 
 ## Ensuite : le confort en partie
 
@@ -46,7 +39,7 @@ Le site reste statique ; seules les rooms passent par un serveur. La room survit
 ## Technique
 
 - [ ] **Halos de côte** : le poste le plus lourd aux zooms Biomes et Continents depuis la 1.2. Mesurer avec `npm run perf` sur une machine avec carte graphique avant d'optimiser.
-- [ ] **Nettoyer les références mortes** des campagnes quand un lieu est supprimé (`revealed`, `known`, `moved`, `atlas`).
+- [ ] **Nettoyer les références mortes** des campagnes quand un lieu est supprimé (`revealed`, `known`, `moved`, `atlas`, notes attachées).
 - [ ] **Revalider côté joueur** les données reçues de l'hôte.
 - [ ] **`app/gm-app.js` et `render/renderer.js`** sont les deux plus gros fichiers. Sortir la room du premier et les effets du second à la prochaine évolution qui les touche.
 - [ ] **Accessibilité** : la carte se déplace au clavier, mais on ne peut pas y choisir une case sans souris.

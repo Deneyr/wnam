@@ -5,7 +5,7 @@
  *                ping { q, r, by, color } · look { q, r, s, color } · alive · refused { reason } · bye
  * n: number of the latest patch. A player gives back the one they have received: the GM knows what they had not seen yet.
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 export const HEARTBEAT_MS = 10000;
 export const SILENCE_MS = 70000;
 export const MAX_MESSAGE = 20000; // largest size accepted from a player, in characters

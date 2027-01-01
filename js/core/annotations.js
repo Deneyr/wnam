@@ -23,10 +23,17 @@ const GM_NAMES = ['mj', 'gm'];
 export const isGmName = (name) => GM_NAMES.includes(String(name).trim().toLowerCase());
 /** Written by the GM: players cannot delete it, nor change what it says. */
 export const isByGm = (ann) => isGmName(ann.author);
-/** What a player may do to an annotation they see: 'all', 'move' or 'none'. The party token is everyone's. A note moved out of the way is as good as deleted. */
-export const playerRights = (ann) => (ann.sight || !isByGm(ann) ? 'all' : ann.kind === 'token' ? 'move' : 'none');
+/** What a player may do to an annotation they see: 'all', 'move' or 'none'. The party token is everyone's. A note moved out of the way is as good as deleted.
+ * A note attached to a token speaks for whoever signed it: only they may touch it. */
+export function playerRights(ann, name) {
+  if (ann.on) return !isByGm(ann) && ann.author === name ? 'all' : 'none';
+  return ann.sight || !isByGm(ann) ? 'all' : ann.kind === 'token' ? 'move' : 'none';
+}
 
-/** Returns a clean annotation, or null. Apply it to anything coming from a file or the network. */
+/**
+ * Returns a clean annotation, or null. Apply it to anything coming from a file or the network.
+ * `on`: id of the place or character a note is attached to. It is read there, not on the map; q and r no longer matter.
+ */
 export function sanitizeAnnotation(raw) {
   if (!raw || typeof raw !== 'object' || !isId(raw.id) || !isCoord(raw.q) || !isCoord(raw.r)) return null;
   const out = {
@@ -37,6 +44,7 @@ export function sanitizeAnnotation(raw) {
     author: cleanText(raw.author, 40),
   };
   if (raw.gmOnly === true) out.gmOnly = true;
+  if (isId(raw.on)) return { ...out, kind: 'note', on: raw.on };
   // Party token: `sight` = exploration range in cells, `glimpse` = extra cells where only the terrain is made out, `autoReveal` = lift the fog without asking.
   // `toward` = stopped on the border between two cells, on its way from (q, r) to that neighbour; `rest` = { q, r }, the last cell it stood fully on.
   if (out.kind === 'token' && Number.isInteger(raw.sight) && raw.sight >= 1 && raw.sight <= MAX_SIGHT) {

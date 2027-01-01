@@ -11,6 +11,7 @@ import { pickIcons } from '../storage/icon-file.js';
 import { toast } from './dialogs.js';
 import { terrainAt } from '../core/world.js';
 import { button, field, h, icon, iconButton, poiIcon, segmented, toggle } from './dom.js';
+import { notesField } from './poi-notes.js';
 import { portrait } from './portrait.js';
 import { KINDS, colorPicker } from './toolbar.js';
 import { plural, tr } from '../core/i18n.js';
@@ -27,7 +28,7 @@ export function mountInspector(app, panel) {
     // Do not rebuild a field while it is being typed in.
     if (reason !== 'selection' && shown === target && panel.contains(document.activeElement) && document.activeElement.matches('input:not([type="checkbox"]), textarea')) return;
     shown = target;
-    const [title, ...body] = target.kind === 'cell' ? cellPanel(app, target) : target.kind === 'poi' ? poiPanel(app, item) : annotationPanel(app, item);
+    const [title, ...body] = target.kind === 'cell' ? cellPanel(app, target) : target.kind === 'poi' ? poiPanel(app, item, () => render('selection')) : annotationPanel(app, item);
     panel.replaceChildren(h('header', {}, h('h2', {}, title), iconButton('x', tr('Fermer'), () => app.select(null))), ...body.flat().filter(Boolean), ...[showButton(app, target)].filter(Boolean));
     panel.hidden = false;
     if (target.fresh) { delete target.fresh; panel.querySelector('input, textarea')?.focus(); }
@@ -45,12 +46,13 @@ const text = (tag, value, oninput, props = {}) => h(tag, { value, oninput: (e) =
 const paragraph = (value) => value && h('p', { class: 'prose' }, value);
 const remove = (app, kind, item) => button(tr('Supprimer'), () => app.removeItem(kind, item), { iconName: 'trash-2', kind: 'quiet danger-text' });
 
-function cellPanel(app, { q, r }) {
-  const contents = app.itemsAt(q, r);
+function cellPanel(app, { q, r, pile }) {
+  const contents = pile ? pile.map(({ kind, id }) => ({ kind, item: app.findItem({ kind, id }) })).filter((x) => x.item) : app.itemsAt(q, r);
   const list = contents.length ? h('ul', { class: 'items' }, contents.map(({ kind, item }) => h('li', {},
     h('button', { type: 'button', onclick: () => app.select({ kind, id: item.id }) },
       kind === 'poi' ? poiIcon(app.renderer.scene, item, poiType(item.type).icon, 18) : icon(item.kind === 'token' ? 'user' : 'sticky-note', 18),
       h('span', {}, (kind === 'poi' ? item.name || poiType(item.type).name : item.text) || tr('Sans texte')))))) : null;
+  if (pile) return [tr('Au même endroit'), list];
 
   if (app.role === 'player' || app.view === 'group') {
     const { a, b, i } = cellToChunk(q, r);
@@ -79,7 +81,7 @@ function cellPanel(app, { q, r }) {
 
 const typeOptions = (types, poi) => types.map((t) => h('option', { value: t.id, selected: t.id === poi.type }, t.name));
 
-function poiPanel(app, poi) {
+function poiPanel(app, poi, refresh) {
   const type = poiType(poi.type);
   if (app.mode === 'world') {
     const elsewhere = type.mobile ? app.displacedFor(poi.id) : [];
@@ -105,10 +107,12 @@ function poiPanel(app, poi) {
   }
   if (app.role === 'player' || app.view === 'group') {
     if (isUnknown(poi.type)) return [type.name, paragraph(tr('Votre groupe l’a repéré, sans savoir encore ce que c’est.'))];
-    return [poi.name || type.name, poi.icon && portrait(app.renderer.scene, poi), h('p', { class: 'state' }, icon(type.icon, 18), type.name), paragraph(poi.desc)];
+    return [poi.name || type.name, poi.icon && portrait(app.renderer.scene, poi), h('p', { class: 'state' }, icon(type.icon, 18), type.name),
+      poi.chart === 'only' && h('p', { class: 'hint' }, tr('Votre groupe le connaît par la carte, sans y être encore allé.')),
+      paragraph(poi.desc), poi.notes && notesField(app, poi, refresh)];
   }
   return [poi.name || type.name,
-    h('p', { class: 'state' }, icon(poi.hidden ? 'eye-off' : 'eye', 18), poi.hidden ? tr(type.label ? tr('Le groupe ne voit pas ce nom') : type.mobile ? tr('Le groupe ne voit pas ce personnage') : tr('Le groupe ne voit pas ce lieu')) : tr(type.label ? tr('Le groupe voit ce nom') : type.mobile ? tr('Le groupe voit ce personnage') : tr('Le groupe voit ce lieu'))),
+    h('p', { class: 'state' }, icon(poi.hidden ? 'eye-off' : 'eye', 18), poi.hidden ? tr(type.label ? tr('Le groupe ne voit pas ce nom') : type.mobile ? tr('Le groupe ne voit pas ce personnage') : tr('Le groupe ne voit pas ce lieu')) : tr(type.label ? tr('Le groupe voit ce nom') : type.mobile ? tr('Le groupe voit ce personnage') : poi.distant ? tr('Le groupe voit ce lieu sur la carte des continents') : tr('Le groupe voit ce lieu'))),
     !type.label && knowledge(app, poi),
     poi.type === 'continent' && toggle(tr('Carte de ce continent'), hasLand(app.campaign, poi.id), (on) => app.shareLand(poi.id, on), tr('Sa silhouette, que le groupe voit en dézoomant. Explorer ne la donne pas.')),
     visibility(app, poi, type),
@@ -116,7 +120,8 @@ function poiPanel(app, poi) {
     type.mobile && samePlace(app, poi, poi.home && tr('Cocher donne à tous les groupes la position qu’il a ici.')),
     poi.home && h('p', { class: 'hint' }, tr('La trace en pointillés marque sa position du monde. Toi seul la vois.')),
     type.mobile && !poi.shared && app.campaign.moved[poi.id] && button(tr('Remettre à sa position du monde'), () => app.moveCharacter(poi.id)),
-    paragraph(poi.desc), poi.note && field(tr('Note du MJ'), h('div', { class: 'prose' }, poi.note))];
+    paragraph(poi.desc), poi.note && field(tr('Note du MJ'), h('div', { class: 'prose' }, poi.note)),
+    !type.label && notesField(app, poi, refresh)];
 }
 
 /** One position for all the parties, or one each. warning: what ticking it would move. */
@@ -167,11 +172,12 @@ function visibility(app, poi, type) {
   const auto = poi.secret ? tr('Lieu secret : caché tant que tu ne choisis pas « Montré ».')
     : type.mobile ? (app.groupPawn ? tr('Visible tant qu’il est à portée d’exploration du groupe, sur une case explorée.') : tr('Visible sur une case explorée. Avec un pion du groupe sur la carte, seulement à sa portée.'))
     : poi.type === 'continent' ? tr('Connu avec la carte de ce continent.') : type.atlas ? tr('Connu avec la carte d’un continent où il s’étend.') : tr('Apparaît quand le groupe explore sa case.');
-  const hints = { auto, shown: type.mobile ? tr('Visible où qu’il aille, même loin du groupe.') : tr('Visible même dans la brume, comme une rumeur.'), kept: type.mobile ? tr('Caché même sous les yeux du groupe. À toi de le lever.') : tr('Caché même si le groupe explore sa case. À toi de le lever.') };
-  const now = choice === undefined ? 'auto' : choice ? 'shown' : 'kept';
+  const place = !type.mobile && !type.label;
+  const hints = { auto, map: tr('Visible au zoom Continents, même dans la brume. De plus près, seulement une fois sa case explorée.'), shown: type.mobile ? tr('Visible où qu’il aille, même loin du groupe.') : tr('Visible même dans la brume, comme une rumeur.'), kept: type.mobile ? tr('Caché même sous les yeux du groupe. À toi de le lever.') : tr('Caché même si le groupe explore sa case. À toi de le lever.') };
+  const now = choice === undefined ? 'auto' : choice === 'map' ? (place ? 'map' : 'auto') : choice ? 'shown' : 'kept';
   return h('div', { class: 'field' }, h('strong', {}, tr('Quand le voit-il ?')),
-    segmented(tr('Visibilité pour ce groupe'), [{ id: 'auto', name: tr('Auto') }, { id: 'shown', name: tr('Montré'), iconName: 'eye' }, { id: 'kept', name: tr('Caché'), iconName: 'eye-off' }],
-      now, (id) => app.reveal(poi.id, { auto: undefined, shown: true, kept: false }[id]), 'plain'),
+    segmented(tr('Visibilité pour ce groupe'), [{ id: 'auto', name: tr('Auto') }, place && { id: 'map', name: tr('Sur la carte'), iconName: 'globe' }, { id: 'shown', name: tr('Montré'), iconName: 'eye' }, { id: 'kept', name: tr('Caché'), iconName: 'eye-off' }].filter(Boolean),
+      now, (id) => app.reveal(poi.id, { auto: undefined, map: 'map', shown: true, kept: false }[id]), place ? 'plain two' : 'plain'),
     h('p', { class: 'hint' }, hints[now]));
 }
 

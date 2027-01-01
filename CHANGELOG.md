@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 1.17.0 (1er janvier 2027)
+
+- **Lieu « Sur la carte »** : une quatrième visibilité, à côté de Auto, Montré et Caché. Le groupe voit le lieu au zoom Continents, même dans la brume ; de plus près, seulement une fois sa case explorée. Ce qu'il en sait suit toujours « Que sait le groupe ? ».
+- **Notes du groupe sur un lieu ou un personnage** : chacun peut en écrire, signées de son nom et de sa couleur, sur un pion dont le groupe sait tout. Elles se lisent dans le panneau et la fiche au survol ; une pastille violette les signale. Seuls leur auteur et le MJ peuvent les modifier ou les supprimer.
+- Ces notes sont propres à la campagne. Si le groupe ne voit plus le pion ou n'en sait plus tout, elles quittent l'écran des joueurs, et reviennent avec lui.
+- Protocole des rooms : version 10. Le MJ et les joueurs doivent recharger la page. Campagne : version 4. Une page restée sur une version précédente refuse d'ouvrir une campagne enregistrée depuis.
+
 ## 1.16.0 (1er janvier 2027)
 
 - **Formes** : un lieu est un hexagone, comme les cases ; un personnage reste rond. Le pion du groupe ne change pas.

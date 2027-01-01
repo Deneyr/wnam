@@ -2,7 +2,8 @@
  * "Campaign" file: fog of war and annotations of ONE party.
  * It refers to a world by worldId and copies nothing from it.
  *   fog         { "a,b": 37 digits } — 0 unknown, 1 glimpsed (terrain only), 2 explored
- *   revealed    { poiId: true | false } — true: shown even in the fog; false: hidden even in sight; absent: automatic
+ *   revealed    { poiId: true | false | 'map' } — true: shown even in the fog; false: hidden even in sight; absent: automatic
+ *               'map' (places): on the continent map at once, and everywhere once its cell is explored
  *   atlas       continents whose map the party owns (outline and names): 'all', land without a continent included, or a list of ids
  *   frontiers   true: that map also shows the borders of the countries the party knows; false by default
  *   relief      true: on a parchment map (world.parchment), relief also shows where the party has not been; false by default
@@ -18,7 +19,7 @@ import { randomId } from './ids.js';
 import { listTerritories, readZones } from './territories.js';
 
 export const CAMPAIGN_FORMAT = 'hexmonde/campaign';
-export const CAMPAIGN_VERSION = 3;
+export const CAMPAIGN_VERSION = 4;
 export const KNOWN = { NOTHING: 0, TYPE: 1, ALL: 2 };
 export const FOG = { UNKNOWN: 0, GLIMPSED: 1, EXPLORED: 2 };
 export const EMPTY_FOG = '0'.repeat(CHUNK_CELLS);
@@ -164,5 +165,5 @@ export function unmappedLands(world, campaign) {
   }
   return found;
 }
-/** state: true (shown), false (hidden) or undefined (automatic) */
+/** state: true (shown), false (hidden), 'map' (places only: on the continent map) or undefined (automatic) */
 export const setRevealed = (poiId, state) => [{ path: ['revealed', poiId], value: state }];

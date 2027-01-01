@@ -2,7 +2,7 @@
 import { BaseApp } from './base-app.js';
 import { FOG, KNOWN, cellsToReveal, createCampaign, giveLand, homeOf, knownLevel, placePoi, setAtlas, setFogAreas, setFrontiers, setKnown, setMoved, setRelief, setRevealed, settlePositions, standsOn, unmappedLands } from '../core/campaign.js';
 import { buildAtlas } from '../core/atlas.js';
-import { borderedCountries, isPoiVisible, keepKnowledge, projectForPlayers, showsRelief, spansFor } from '../core/projection.js';
+import { borderedCountries, chartOf, isPoiVisible, keepKnowledge, projectForPlayers, showsRelief, spansFor } from '../core/projection.js';
 import { poiType } from '../core/poi-types.js';
 import { createStore } from '../core/store.js';
 import { ANNOTATION_COLORS, GM_COLOR, PLACE, changedFields } from '../core/annotations.js';
@@ -270,7 +270,7 @@ export class GmApp extends BaseApp {
     if (store.transact('', ops, { undoable: false })) this.#save(campaign);
   }
   editPoi(poi, patch) {
-    const { hidden, withheld, known, home, ...clean } = { ...poi, ...patch };
+    const { hidden, withheld, known, home, chart, distant, noted, ...clean } = { ...poi, ...patch };
     if ('type' in patch) { this.editWorld(tr('Type'), retypePoi(this.world, clean, patch.type)); return; }
     this.editWorld(tr('Lieu'), putPoi(clean), 'q' in patch ? null : `poi-${poi.id}-${Object.keys(patch)}`);
   }
@@ -301,7 +301,7 @@ export class GmApp extends BaseApp {
   shareRelief(on) { this.editCampaign(tr('Relief partout'), setRelief(on)); }
   /** level: KNOWN.NOTHING, TYPE or ALL, for the open party */
   identify(poiId, level) { this.editCampaign(tr('Informations données'), setKnown(poiId, level)); }
-  /** state: true (shown), false (hidden) or undefined (automatic), for the open party */
+  /** state: see setRevealed(), for the open party */
   reveal(poiId, state) { this.editCampaign(tr('Visibilité du lieu'), setRevealed(poiId, state)); }
 
   putAnnotation(ann, patch = {}) {
@@ -313,6 +313,10 @@ export class GmApp extends BaseApp {
     (toWorld ? this.#worldStore : this.#campaignStore).transact(tr('Annotation'), putAnnotation(clean), { merge });
     if (!toWorld && ['q', 'r', 'sight', 'glimpse'].some((k) => k in patch)) this.#lookAround(clean.id);
   }
+  get noteColor() { return GM_COLOR; }
+  canNote() { return this.mode === 'campaign'; }
+  /** Unlike removeItem(), keeps the token it was attached to selected. */
+  removeNote(note) { this.editCampaign(tr('Suppression'), removeAnnotation(note.id)); }
   // ——— Party token ———
   /** Where each party of this world is, for World mode. Read only: a party's token moves in its campaign. */
   get partyPawns() {
@@ -401,7 +405,7 @@ export class GmApp extends BaseApp {
     if (!this.campaign) return;
     const seen = Object.values(this.world.pois).filter((p) => !poiType(p.type).label && isPoiVisible(p, this.campaign, this.world));
     const visible = new Set(seen.map((p) => p.id));
-    const met = new Set(seen.filter((p) => { const { q, r } = placePoi(p, this.campaign); return standsOn(this.campaign, q, r); }).map((p) => p.id));
+    const met = new Set(seen.filter((p) => { const { q, r } = placePoi(p, this.campaign); return standsOn(this.campaign, q, r) && chartOf(p, this.campaign) !== 'only'; }).map((p) => p.id));
     const unknown = (id) => visible.has(id) && knownLevel(this.world.pois[id], this.campaign) === KNOWN.NOTHING;
     const fresh = announce ? [...met].filter((id) => !this.#met.has(id) && unknown(id) && !this.discoveries.includes(id)) : [];
     this.#met = met;

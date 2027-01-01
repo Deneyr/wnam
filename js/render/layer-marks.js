@@ -27,7 +27,7 @@ function weight({ item, kind }, selected) {
   if (item.id === selected) return 80;
   if (kind === 'annotation') return item.kind === 'token' ? 12 : 5;
   const { rank, mobile } = poiType(item.type);
-  return fillsCell(item) ? 60 : 40 - 8 * rank + (mobile ? 2 : 0);
+  return fillsCell(item) ? 60 : 40 - 8 * (item.chart ? 1 : rank) + (mobile ? 2 : 0);
 }
 const MAJOR = 60, MINOR = 20; // names always written; names that come after those of the biomes
 
@@ -61,7 +61,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
   };
   for (const poi of scene.pois()) {
     if (poiType(poi.type).label) { regions.push(poi); continue; }
-    if (poiRank(poi) > 3 - level) continue;
+    if (poi.chart === 'only' ? level < 2 : poiRank(poi) > 3 - level && !(poi.chart && level === 2)) continue;
     add(poi, 'poi');
     if (poi.home) drawHome(ctx, poi, { camera, s, drag: dragOf(poi), linked: focus.id === poi.id });
   }

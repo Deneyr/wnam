@@ -51,17 +51,17 @@ Version 2 → 3 : rien à convertir. Le numéro change pour qu'une page restée 
 
 Version 3 → 4 : un biome désignait son territoire (`z`), et un pays son continent (`continent`). Chaque case du biome reçoit les deux ; une terre hors de tout biome suit le plus proche, à trois cases au plus, comme l'encart le faisait déjà.
 
-## Campagne (`*.campagne.json`), version 3
+## Campagne (`*.campagne.json`), version 4
 
 ```jsonc
 {
-  "format": "hexmonde/campaign", "version": 3,
+  "format": "hexmonde/campaign", "version": 4,
   "id": "…", "name": "…", "worldId": "…", "worldName": "…", "savedAt": 1798656141000,
   "atlas": ["<poiId>"],                 // continents dont le groupe a la carte, ou "all" : toutes les terres, même sans continent ou à venir
   "frontiers": true,                    // cette carte montre aussi les frontières des pays connus ; absent = false
   "relief": true,                       // carte parchemin : relief aussi là où le groupe n'est pas allé ; absent = false
   "fog": { "0,0": "0012…" },            // 37 chiffres : 0 inconnue, 1 terrain seul, 2 explorée
-  "revealed": { "<poiId>": true },      // true montré, false caché ; absent = automatique
+  "revealed": { "<poiId>": true },      // true montré, false caché, "map" (lieux) sur la carte des continents ; absent = automatique
   "known": { "<poiId>": 1 },            // 0 « ? », 1 type, 2 tout ; absent = 0, ou 2 si le pion est obvious
   "moved": { "<poiId>": { "q": 1, "r": 2 } }, // position d'un personnage pour ce groupe, s'il n'est pas "shared"
   "players": {                          // MJ seulement, jamais envoyé : couleur de chaque joueur, douze au plus
@@ -73,6 +73,7 @@ Version 3 → 4 : un biome désignait son territoire (`z`), et un pays son conti
       "kind": "note",                   // ou "token"
       "text": "…", "color": "#d8432f", "author": "…",
       "gmOnly": true,                   // facultatif
+      "on": "<poiId>",                  // facultatif, note seulement : attachée à ce lieu ou ce personnage ; q et r ne comptent plus
       "sight": 2, "glimpse": 1, "autoReveal": true, // pion du groupe ("token" seulement), facultatifs
       "toward": 0, "rest": { "q": 0, "r": 0 } // idem : arrêté sur une frontière, de (q, r) vers ce voisin (rang dans DIRS) ; dernière case où il s'est posé
     }
@@ -83,6 +84,8 @@ Version 3 → 4 : un biome désignait son territoire (`z`), et un pays son conti
 Version 1 → 2 : ajout de `known`. Une campagne de version 1 porte `legacy: true` jusqu'à son ouverture avec son monde ; `keepKnowledge()` identifie alors tout ce que le groupe avait découvert.
 
 Version 2 → 3 : `atlas` était un booléen. `false` devient une liste vide, le reste `"all"`. En version 3, une valeur illisible vaut une liste vide : mieux vaut redonner une carte que trahir un secret.
+
+Version 3 → 4 : rien à convertir. Le numéro change pour qu'une page restée sur l'ancienne version refuse le fichier : elle prendrait une note attachée pour une note ordinaire, et l'enverrait à tous les joueurs.
 
 ## Vue d'un groupe
 
@@ -104,9 +107,9 @@ Produite par `projectForPlayers()`. C'est tout ce qu'un joueur reçoit.
 }
 ```
 
-Un pion non identifié y a pour type `unknown-place` ou `unknown-character`, sans nom ni description.
+Un pion non identifié y a pour type `unknown-place` ou `unknown-character`, sans nom ni description. Un pion dont le groupe sait tout porte `notes: true` : on peut y attacher des notes. Un lieu « Sur la carte » porte `chart` : `only` tant que sa case n'est pas explorée, puis `also`.
 
-## Protocole des rooms, version 9
+## Protocole des rooms, version 10
 
 JSON, un objet par message.
 

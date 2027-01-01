@@ -114,6 +114,16 @@ input:focus, textarea:focus, .field select:focus { border-color: var(--sea); out
 .items button:hover { background: var(--mist); }
 
 /* Party token */
+.segmented.two { display: grid; grid-template-columns: 1fr 1fr; }
+.notes { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.notes ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.notes .by { display: flex; align-items: center; gap: 2px; min-height: 30px; color: var(--ink-soft); font-size: 15px; font-weight: 700; }
+.notes .by::before { content: ""; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--c); }
+.notes .by span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.notes .icon-btn { width: 32px; height: 32px; color: var(--ink-soft); }
+.notes .new { display: grid; gap: 6px; }
+.notes textarea { width: 100%; }
+.notes .row { display: flex; gap: 8px; }
 .segmented.plain button { padding: 0 6px; }
 .pawn { display: grid; gap: 10px; padding: 12px 0; border-block: 1px solid var(--line); }
 .range { display: grid; gap: 2px; }

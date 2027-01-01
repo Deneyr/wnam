@@ -140,6 +140,41 @@ test('une note du MJ est en lecture seule ; son pion libre se déplace, sans plu
   r.end(a);
 });
 
+test('note attachée à un pion : son auteur seul y touche, et seulement si le groupe sait tout du pion', async () => {
+  const r = await room();
+  const a = await r.join('Ana'), b = await r.join('Bo');
+  const pois = Object.values(r.getView().pois), town = pois.find((p) => p.notes), hidden = Object.values(r.world.pois).find((p) => !r.getView().pois[p.id]);
+  const known = (level) => r.store.transact('MJ', [{ path: ['known', town.id], value: level }]);
+  const note = { id: 'notea', on: town.id, q: 0, r: 0, kind: 'note', text: 'Aubergiste louche', color: a.you.color, author: 'Ana' };
+  const text = () => r.store.doc.annotations.notea?.text;
+  a.putAnnotation(note);
+  a.putAnnotation({ ...note, id: 'noteb', on: hidden.id }); a.putAnnotation({ ...note, id: 'notec', on: 'inconnu' }); a.putAnnotation({ ...note, id: 'noted', text: ' ' });
+  await wait();
+  assert.equal(text(), 'Aubergiste louche');
+  for (const id of ['noteb', 'notec', 'noted']) assert.equal(r.store.doc.annotations[id], undefined);
+  assert.deepEqual(a.view, r.getView()); assert.deepEqual(b.view, r.getView());
+  // Bo cannot change it, delete it, nor sign it; Ana cannot take it off the token.
+  b.putAnnotation({ ...note, text: 'Bo', author: 'Bo' }); b.removeAnnotation('notea'); await wait();
+  a.putAnnotation({ ...note, on: undefined, kind: 'token', q: 5 }); await wait();
+  assert.deepEqual(r.store.doc.annotations.notea, note);
+  assert.deepEqual(b.view, r.getView());
+  // The party loses what it knew: the note leaves the screens, stays in the campaign, and cannot be changed meanwhile.
+  known(1); await wait();
+  assert.equal(a.view.annotations.notea, undefined);
+  a.putAnnotation({ ...note, text: 'Encore' }); await wait();
+  assert.equal(text(), 'Aubergiste louche');
+  assert.deepEqual(a.view, r.getView());
+  known(2); await wait();
+  a.putAnnotation({ ...note, text: 'Ami' }); await wait(); assert.equal(text(), 'Ami');
+  a.undo(); await wait(); assert.equal(text(), 'Aubergiste louche');
+  a.removeAnnotation('notea'); await wait(); assert.equal(text(), undefined);
+  // The GM's own: read only.
+  r.store.transact('MJ', [{ path: ['annotations', 'notemj'], value: { ...note, id: 'notemj', author: 'MJ' } }]); await wait();
+  a.removeAnnotation('notemj'); await wait();
+  assert.ok(r.store.doc.annotations.notemj); assert.deepEqual(a.view, r.getView());
+  r.end(a, b);
+});
+
 test('messages invalides et rafales ignorés', async () => {
   const r = await room();
   const a = await r.join('Ana');

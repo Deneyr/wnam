@@ -5,9 +5,10 @@
 import { isUnknown, poiType } from '../core/poi-types.js';
 import { fill, h } from './dom.js';
 import { portrait } from './portrait.js';
-import { tr } from '../core/i18n.js';
+import { plural, tr } from '../core/i18n.js';
 
 const DELAY = 380, NEXT = 90; // ms: before the first card, then from one token to the next
+const MAX_NOTES = 2, MAX_NOTE = 110; // the whole of them is in the panel
 const MAX_DESC = 260, MAX_OTHERS = 6;
 
 const short = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
@@ -36,7 +37,7 @@ export function mountHoverCard(app, surface) {
   function content(found) {
     const { kind, item } = found, rest = others(found);
     const names = rest.slice(0, MAX_OTHERS).map(nameOf).join(', ') + (rest.length > MAX_OTHERS ? '…' : '');
-    if (kind === 'pile') return [h('div', {}, h('strong', {}, tr('Au même endroit')), h('p', {}, names), h('p', { class: 'hint' }, renderer.stats.level > 0 ? tr('Cliquer pour zoomer et les distinguer.') : tr('Cliquer pour tous les voir dans le panneau.')))];
+    if (kind === 'pile') return [h('div', {}, h('strong', {}, tr('Au même endroit')), h('p', {}, names), h('p', { class: 'hint' }, app.canSpread(found) ? tr('Cliquer pour zoomer et les distinguer.') : tr('Cliquer pour tous les voir dans le panneau.')))];
     const also = rest.length > 0 && h('p', { class: 'hint also' }, tr('Aussi ici : {names}', { names }));
     if (kind === 'annotation') {
       if (!item.sight && !item.text && !also) return null;
@@ -45,9 +46,12 @@ export function mountHoverCard(app, surface) {
     }
     const type = poiType(item.type);
     if (type.label) return item.desc ? [h('div', {}, h('strong', {}, nameOf(item)), h('p', { class: 'kind' }, type.name), h('p', { class: 'prose' }, short(item.desc, MAX_DESC)))] : null;
+    const notes = item.noted ? renderer.scene.notesOn(item.id) : [];
     return [portrait(renderer.scene, item), h('div', {}, h('strong', {}, nameOf(item)), item.name && h('p', { class: 'kind' }, type.name),
       isUnknown(item.type) && h('p', {}, tr('Votre groupe l’a repéré, sans savoir encore ce que c’est.')), item.desc && h('p', { class: 'prose' }, short(item.desc, MAX_DESC)),
-      item.hidden && h('p', { class: 'hint' }, tr('Le groupe ne le voit pas.')), also)];
+      item.hidden && h('p', { class: 'hint' }, tr('Le groupe ne le voit pas.')),
+      notes.slice(-MAX_NOTES).map((n) => h('p', { class: 'note', style: { '--c': n.color } }, short(n.text, MAX_NOTE), h('span', {}, ` — ${n.author}`))),
+      notes.length > MAX_NOTES && h('p', { class: 'hint' }, plural(notes.length - MAX_NOTES, 'et {n} autre note', 'et {n} autres notes')), also)];
   }
 
   function show() {

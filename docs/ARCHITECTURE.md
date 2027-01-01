@@ -42,7 +42,7 @@ Trois canvas superposés : terrain, brume, marques. Rien n'est redessiné sans r
 ### Brouillard
 Trois états par case : inconnue, terrain seul, explorée. Les données inconnues ne sont pas envoyées, donc il n'y a rien à trouver dans les outils du navigateur.
 
-Visibilité d'un lieu, dans l'ordre : décision du MJ pour ce groupe (Montré ou Caché), puis « secret », puis règle automatique (case explorée ; carte du continent pour les noms de continents et de pays). Un personnage doit en plus être à portée d'exploration du pion du groupe : un lieu découvert reste connu, un personnage se perd de vue. Sans pion sur la carte, la case explorée suffit.
+Visibilité d'un lieu, dans l'ordre : décision du MJ pour ce groupe (Montré, Caché ou Sur la carte), puis « secret », puis règle automatique (case explorée ; carte du continent pour les noms de continents et de pays). Un personnage doit en plus être à portée d'exploration du pion du groupe : un lieu découvert reste connu, un personnage se perd de vue. Sans pion sur la carte, la case explorée suffit.
 
 Le pion du groupe peut s'arrêter sur la frontière entre deux cases si la personne qui le glisse a activé l'option. C'est une préférence de son navigateur (`app.midway`), pas un réglage du pion. Sa position est la case qu'il quitte, et `toward` dit vers quelle voisine il va. Rien ne se révèle avant qu'il soit entièrement sur une case : la brume ne se lève pas, et les personnages en vue se calculent depuis `rest`, la dernière case où il s'est posé (`lastStand()`). `HostSession` calcule `rest` lui-même : un joueur pourrait mentir.
 
@@ -59,6 +59,11 @@ Un joueur doit voir la limite entre deux biomes connus, mais pas apprendre où u
 Un personnage a par défaut une seule position, celle du monde (`shared`). C'est la seule donnée du monde qu'une partie modifie. Le déplacement s'inscrit dans l'historique du mode où il est fait (`store.record()`), et `store.amend()` met à jour les étapes de l'historique du monde : sans cela, annuler un changement de nom ramènerait aussi le personnage en arrière. Sans `shared`, sa position est dans `campaign.moved`. `settlePositions()` décide pour les mondes d'avant la 1.9.
 
 Voir un pion et savoir ce que c'est sont deux choses distinctes. `knownLevel()` (`core/campaign.js`) donne le savoir du groupe : rien, le type, ou tout. À « rien », la projection remplace le type par `unknown-place` ou `unknown-character` et vide le nom et la description : un joueur ne peut rien déduire des données reçues, sauf s'il s'agit d'un lieu ou d'un personnage. Le savoir est enregistré dans la campagne, donc un personnage perdu de vue puis retrouvé est reconnu.
+
+### Savoir du groupe
+« Sur la carte » (`revealed: 'map'`) donne un lieu au zoom Continents seulement, tant que sa case n'est pas explorée. La position exacte est envoyée, puisque le lieu est dessiné ; l'absence aux autres zooms est un choix d'affichage, pas un secret. Un lieu dont la position doit rester inconnue ne doit donc pas y être mis. Le MJ, lui, le voit à tous les zooms. Une pile qui en contient un ne s'ouvre pas en zoomant, puisqu'il disparaîtrait : le panneau en donne la liste (`openPile()`, `app/base-app.js`).
+
+Une note attachée à un pion est une annotation de campagne avec le champ `on`. La projection ne l'envoie qu'avec un pion visible dont le groupe sait tout, et `HostSession` vérifie la même chose avant d'en accepter une. Contrairement aux autres annotations, seuls son auteur et le MJ y touchent (`playerRights()`) : elle est signée. L'auteur est reconnu à son nom, comme partout dans une room : deux joueurs du même nom partagent leurs notes. Supprimer le pion laisse ses notes dans la campagne, sans effet, pour que l'annulation les retrouve.
 
 ### Territoires
 Chaque case a un continent et un pays, dans deux couches indépendantes rangées par tuile (`core/territories.js`). Jusqu'à la 1.5, un territoire se donnait par biome : les terres retouchées n'en avaient pas, et une frontière suivait forcément le bord d'un biome. Un pays n'est pas lié à un continent : les cases font foi, donc il peut en couvrir deux.

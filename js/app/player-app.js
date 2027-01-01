@@ -43,7 +43,7 @@ export class PlayerApp extends BaseApp {
         this.emit(keys ? 'data' : 'context');
       },
       onPeers: (peers, taken) => { this.peers = peers; this.taken = taken; this.emit('context'); },
-      onYou: ({ color }) => this.#wear(color),
+      onYou: ({ name, color }) => { this.userName = name; this.#wear(color); }, // the GM's side may have changed the name
       onHistory: ({ undo, redo, done }) => {
         this.canUndo = undo; this.canRedo = redo;
         if (done) notify(ANSWERS[done]);
@@ -77,7 +77,7 @@ export class PlayerApp extends BaseApp {
 
   get groupName() { return this.session.view.meta.name; }
   /** For display only, like the next two: the GM's side checks it again. */
-  canEdit(kind, item) { return kind === 'annotation' && this.status === 'open' && playerRights(item) === 'all'; }
+  canEdit(kind, item) { return kind === 'annotation' && this.status === 'open' && playerRights(item, this.userName) === 'all'; }
   canRemove(ann) { return !ann.sight && !isByGm(ann); }
   canMove(hit) { return hit.kind === 'annotation' && this.status === 'open' && playerRights(hit.item) !== 'none'; }
   putAnnotation(ann, patch = {}) {
@@ -85,6 +85,9 @@ export class PlayerApp extends BaseApp {
     const { scope, hidden, ...clean } = { ...ann, ...patch };
     this.session.putAnnotation(clean);
   }
+  get noteColor() { return this.color; }
+  canNote(poi) { return this.status === 'open' && Boolean(poi.notes); }
+  removeNote(note) { this.session.removeAnnotation(note.id); }
   removeItem(kind, item) { this.session.removeAnnotation(item.id); this.select(null); }
   deleteSelection() {
     const t = this.selection, item = t?.kind === 'annotation' && this.status === 'open' ? this.findItem(t) : null;

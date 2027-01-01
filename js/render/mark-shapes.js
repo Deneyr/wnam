@@ -30,7 +30,7 @@ export function drawHome(ctx, poi, { camera, s, drag, linked }) {
   ctx.restore();
 }
 
-/** The GM's badges, never shown to players. Crossed-out eye: token held back. Orange "?": seen but unknown; white: type only. */
+/** Badges. Those at the top right are the GM's, never shown to players. Crossed-out eye: token held back. Orange "?": seen but unknown; white: type only. */
 function drawBadge(ctx, x, y, r, icon, fill, ink) {
   ctx.save();
   ctx.globalAlpha = 1;
@@ -88,6 +88,7 @@ function drawBadges(ctx, { item, x, y }, r) {
   if (item.withheld) drawBadge(ctx, ...badge, 'eye-off', '#c8372d', '#fff');
   else if (item.known === 0) drawBadge(ctx, ...badge, 'question', '#ffb84d', INK);
   else if (item.known === 1) drawBadge(ctx, ...badge, 'question', '#fff', '#a56a00');
+  if (item.noted) drawBadge(ctx, x - r * 0.8, y - r * 0.8, badge[2], 'sticky-note', '#7c4bb0', '#fff'); // for everyone: there is something to read
 }
 
 /** On the parchment map: a coat of arms. An imported image is inked onto the paper. */

@@ -13,7 +13,7 @@ Site 100 % statique, en JavaScript natif, sans étape de build ni dépendance à
 - **Monde** : biomes de 37 cases posés librement à la case près, retouches case par case, lieux, personnages, icônes importées, continents et pays peints à la case ou remplis d'un clic, notes et lieux secrets.
 - **Continents cachés** : chaque groupe reçoit la carte des continents que tu choisis, avec ou sans les frontières des pays, et ignore jusqu'à l'existence des autres.
 - **Trois niveaux de zoom** : cases, biomes, continents, avec un passage aux continents réglable pour les petites cartes, et une carte parchemin en option, côtes à l'encre et relief. Seul ce qui est à l'écran est dessiné.
-- **Campagnes** : un brouillard, des pions à identifier (« ? », puis type, puis tout), des annotations propres à chaque groupe, sur un monde commun. Un personnage a la même position pour tous, ou une par groupe.
+- **Campagnes** : un brouillard, des pions à identifier (« ? », puis type, puis tout), des annotations propres à chaque groupe, sur un monde commun. Un lieu peut n'être connu que par la carte, et chacun peut signer des notes sur un pion identifié. Un personnage a la même position pour tous, ou une par groupe.
 - **Rooms** : les joueurs rejoignent avec un lien ou un code et ne reçoivent que ce que leur groupe connaît. Le MJ peut amener tous les écrans au même endroit. Chaque joueur a sa couleur et son propre Ctrl+Z.
 - **Raccourcis clavier** modifiables par chacun, avec ZQSD ou WASD pour se déplacer.
 - **Sauvegarde** dans le navigateur, et dans un dossier de l'ordinateur si le MJ en choisit un.

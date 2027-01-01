@@ -50,6 +50,8 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 .hover-card strong { font: 600 21px/1.1 var(--title); }
 .hover-card p { margin: 0; }
 .hover-card .kind { color: var(--ink-soft); font-weight: 700; }
+.hover-card .note { padding-left: 9px; border-left: 3px solid var(--c); }
+.hover-card .note span { color: var(--ink-soft); font-weight: 700; }
 .hover-card .also { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
 @keyframes appear { from { opacity: 0; } }
 

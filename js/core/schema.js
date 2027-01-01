@@ -32,6 +32,9 @@ const MIGRATIONS = {
     1: (raw) => ({ ...raw, version: 2, legacy: true }),
     // Version 3: the continent map can be given continent by continent.
     2: (raw) => ({ ...raw, version: 3, atlas: raw.atlas === false ? [] : 'all' }),
+    // Version 4: notes attached to a token, places given on the map. Nothing to convert, but an older page must refuse
+    // the file: it would take an attached note for an ordinary one, and show it to everyone.
+    3: (raw) => ({ ...raw, version: 4 }),
   },
 };
 const CURRENT = { [WORLD_FORMAT]: WORLD_VERSION, [CAMPAIGN_FORMAT]: CAMPAIGN_VERSION };
@@ -157,7 +160,7 @@ function cleanWorld(raw) {
     ...(cleanOverview(raw.overview) && { overview: raw.overview }),
     ...(raw.parchment === true && { parchment: true }),
     biomes, cells, ...zones, pois, icons,
-    annotations: collect(raw.annotations, (a, id) => (a?.id === id ? sanitizeAnnotation(a) : null)),
+    annotations: collect(raw.annotations, (a, id) => (a?.id === id ? sanitizeAnnotation({ ...a, on: undefined }) : null)), // attached ones belong to a party
   };
 }
 
@@ -182,7 +185,7 @@ function cleanCampaign(raw) {
     frontiers: raw.frontiers === true,
     relief: raw.relief === true,
     fog: collect(raw.fog, (s, key) => (KEY.test(key) && /^[012]{37}$/.test(s) && s !== EMPTY_FOG ? s : null)),
-    revealed: collect(raw.revealed, (on, id) => (typeof on === 'boolean' && isId(id) ? on : null)),
+    revealed: collect(raw.revealed, (on, id) => ((typeof on === 'boolean' || on === 'map') && isId(id) ? on : null)),
     known: collect(raw.known, (level, id) => ([0, 1, 2].includes(level) && isId(id) ? level : null)),
     ...(raw.legacy === true && { legacy: true }),
     moved: collect(raw.moved, (at, id) => (isId(id) && isCoord(at?.q) && isCoord(at?.r) ? { q: at.q, r: at.r } : null)),

@@ -241,6 +241,71 @@ test('joueurs : une couleur chacun, gardée ; Ctrl+Z sur leurs seules actions ; 
   noErrors(gm, ana, bo);
 });
 
+test('savoir du groupe : un lieu sur la carte seulement, et les notes signées qu’on y attache', async () => {
+  const gm = await visitor();
+  await newWorld(gm);
+  const at = await cell(gm, 0, 0);
+  await gm.keyboard.press('l'); await gm.mouse.click(...at); await settle(gm, 200); await gm.fill('.inspector input', 'Valcendre'); await settle(gm);
+  await newGroup(gm);
+  const ana = await join(await openRoom(gm), 'Ana'), bo = await join(await gm.inputValue('.share input'), 'Bo');
+  await gm.click('dialog >> text=Retour à la carte');
+  await gm.keyboard.press('v'); await gm.mouse.click(...at);
+  await gm.click('.inspector button:has-text("Tout")'); await gm.click('.inspector button:has-text("Sur la carte")');
+  await gm.waitForSelector('.inspector:has-text("Le groupe voit ce lieu sur la carte des continents")');
+  const id = Object.keys((await world(gm)).pois)[0];
+  await settle(gm); assert.equal((await campaign(gm)).revealed[id], 'map');
+  const middle = async (p) => { const b = await p.locator('#map').boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const show = async (zoom) => { // everyone looks at the place, at this zoom
+    await gm.click(`.steps button:has-text("${zoom}")`); await settle(gm, 1100);
+    await gm.click('.inspector button:has-text("Montrer aux joueurs")'); await settle(ana, 1300);
+    for (const p of [ana, bo]) { await p.keyboard.press('Escape'); await p.mouse.click(...await middle(p)); }
+  };
+
+  // From up close, nothing says there is a town there.
+  await show('Cases');
+  await ana.waitForSelector('.inspector:has-text("Terre inconnue")');
+  assert.doesNotMatch(await ana.textContent('.inspector'), /Valcendre/);
+  await show('Continents');
+  await ana.waitForSelector('.inspector:has-text("Valcendre"):has-text("sans y être encore allé")');
+
+  // Ana writes; everyone reads; Bo cannot touch it.
+  const notes = async () => Object.values((await campaign(gm)).annotations).filter((a) => a.on === id).map((a) => [a.author, a.text]);
+  await ana.fill('[aria-label="Nouvelle note"]', 'Le prévôt ment'); await ana.click('button:has-text("Ajouter la note")'); await settle(gm, 900);
+  assert.deepEqual(await notes(), [['Ana', 'Le prévôt ment']]);
+  assert.equal(await ana.inputValue('[aria-label="Nouvelle note"]'), '');
+  await bo.waitForSelector('.notes li:has-text("Le prévôt ment"):has-text("Ana")');
+  assert.equal(await bo.locator('.notes li button').count(), 0);
+  // What Bo is writing survives a change made by someone else.
+  await bo.fill('[aria-label="Nouvelle note"]', 'Je le crois'); await bo.locator('.inspector h2').click();
+  await gm.fill('[aria-label="Nouvelle note"]', 'Fête demain'); await gm.click('button:has-text("Ajouter la note")'); await settle(gm, 900);
+  await bo.waitForSelector('.notes li:has-text("Fête demain"):has-text("MJ")');
+  assert.equal(await bo.inputValue('[aria-label="Nouvelle note"]'), 'Je le crois');
+  await ana.click('.notes li [aria-label="Modifier la note"]'); await ana.fill('.notes li textarea', 'Le prévôt a peur'); await ana.click('.notes li button:has-text("Enregistrer")');
+  await bo.waitForSelector('.notes li:has-text("Le prévôt a peur")');
+  assert.equal(await ana.locator('.notes li [aria-label="Supprimer la note"]').count(), 1); // hers, not the GM's
+  await ana.click('.notes li [aria-label="Supprimer la note"]'); await settle(gm, 900);
+  assert.deepEqual(await notes(), [['MJ', 'Fête demain']]);
+
+  // The party no longer knows everything: the notes go, for the players only.
+  await gm.click('.inspector .segmented button:text-is("Type")');
+  await bo.waitForSelector('.notes', { state: 'detached' });
+  assert.equal(await gm.locator('.notes li:has-text("Fête demain")').count(), 1);
+
+  // The party stands next to it: both share a pile. Zooming in would lose the town, so the panel lists them.
+  await gm.click('.inspector button:has-text("Tout")');
+  await gm.click('.steps button:has-text("Cases")'); await settle(gm, 1100);
+  const [x, y] = await middle(gm);
+  await gm.keyboard.press('Escape'); await gm.keyboard.press('g'); await gm.mouse.click(x + 39, y + 22); await settle(gm);
+  await gm.keyboard.press('v');
+  await show('Continents');
+  const [ax, ay] = await middle(ana);
+  await ana.keyboard.press('Escape'); await ana.mouse.click(ax + 20, ay + 14);
+  await ana.waitForSelector('.inspector:has-text("Au même endroit"):has-text("Les Loups")');
+  await ana.click('.inspector .items button:has-text("Valcendre")');
+  await ana.waitForSelector('.inspector h2:has-text("Valcendre")');
+  noErrors(gm, ana, bo);
+});
+
 test('supprimer un groupe pendant sa room : il ne revient pas', async () => {
   const gm = await visitor();
   await newWorld(gm); await newGroup(gm);
