@@ -11,7 +11,13 @@ const SIN = Float64Array.from({ length: 256 }, (_, i) => Math.sin((i / 128) * Ma
 const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const wrap = (v, n) => (n ? ((v % n) + n) % n : v);
 /** Slope at a corner of the grid, applied to the distance to that corner. */
-const pull = (i, j, dx, dy) => { const a = (hash2(i, j) * 256) | 0; return COS[a] * dx + SIN[a] * dy; };
+function pull(i, j, dx, dy) { // hash2() for whole numbers, of which only the top 8 bits matter
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  const a = (h ^ (h >>> 16)) >>> 24;
+  return COS[a] * dx + SIN[a] * dy;
+}
 
 /** Gradient noise, about -1 to 1. period: repeats every n units, for a seamless tile. */
 export function noise(x, y, period = 0) {

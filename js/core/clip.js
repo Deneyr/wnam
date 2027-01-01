@@ -22,6 +22,33 @@ export function clipLoop(loop, box) {
   return pts;
 }
 
+/**
+ * Is a point inside these loops (even-odd rule)? Returns a function (x, y). loops: [[x, y], …] each, closed by themselves.
+ * The edges are sorted into horizontal bands: asking about thousands of points then costs next to nothing, whatever the length of the coast.
+ */
+export function insideTest(loops, bands = 512) {
+  let y0 = Infinity, y1 = -Infinity;
+  for (const loop of loops) for (const [, y] of loop) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (!(y1 > y0)) return () => false;
+  const k = bands / (y1 - y0), rows = Array.from({ length: bands + 1 }, () => []);
+  for (const loop of loops) for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+    const [ax, ay] = loop[j], [bx, by] = loop[i];
+    if (ay === by) continue;
+    const last = Math.floor((Math.max(ay, by) - y0) * k);
+    for (let n = Math.floor((Math.min(ay, by) - y0) * k); n <= last; n++) rows[n].push(ax, ay, bx, by);
+  }
+  return (x, y) => {
+    if (!(y >= y0 && y <= y1)) return false;
+    const row = rows[Math.floor((y - y0) * k)];
+    let odd = false;
+    for (let i = 0; i < row.length; i += 4) {
+      const ay = row[i + 1], by = row[i + 3];
+      if ((ay > y) !== (by > y) && x < row[i] + ((y - ay) / (by - ay)) * (row[i + 2] - row[i])) odd = !odd;
+    }
+    return odd;
+  };
+}
+
 /** Walks the segments that touch the rectangle. emit(x, y, start) */
 export function visitVisible(line, box, emit) {
   if (outside(line, box)) return;

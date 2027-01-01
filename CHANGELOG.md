@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 1.17.6 (1er janvier 2027)
+
+- **Carte parchemin** : plus fluide dans les gestes rapides. Seules les bandes qui entrent à l'écran sont dessinées, le reste est gardé.
+
+## 1.17.5 (1er janvier 2027)
+
+- **Carte parchemin** : plus d'à-coups en déplaçant la carte, même quand le passage aux continents est réglé au plus près. La suite de la carte se dessine à l'avance, par petits morceaux.
+
+## 1.17.4 (1er janvier 2027)
+
+- **Carte parchemin plus fluide** quand on déplace la carte, surtout de près et chez les joueurs. Le dessin est le même : seuls les calculs qui le précèdent ont changé.
+
 ## 1.17.3 (1er janvier 2027)
 
 - Archipels de la carte parchemin : île principale plus petite, et davantage d'îles autour.

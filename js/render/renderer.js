@@ -268,7 +268,7 @@ export class Renderer {
     this.#font ??= document.fonts?.load(`700 20px ${PARCHMENT_FONT}`).then(() => this.invalidate('marks')); // only fetched for those who use it
     contours();
     clearTimeout(this.#settling);
-    const waiting = this.#parchment.show(this.#old, { scene, camera: this.camera, raw: this.#contours.raw, visible: (margin) => visibleChunks(this.camera, scene, false, margin), ratio: this.#dpr });
+    const waiting = this.#parchment.show(this.#old, { scene, camera: this.camera, raw: this.#contours.raw, visible: (margin, view) => visibleChunks(view, scene, false, margin), ratio: this.#dpr });
     if (waiting) this.#settling = setTimeout(() => this.invalidate('map'), 120);
   }
 

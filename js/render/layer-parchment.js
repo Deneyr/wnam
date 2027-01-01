@@ -5,10 +5,10 @@
  * A party sees two maps in one: the outlines it was given, in pale ink, and over them what it has explored, drawn from the real cells.
  */
 import { ATLAS_UNIT } from '../core/atlas.js';
-import { CHUNK_CELLS, OFFSETS, cellToChunk, chunkCenter, chunkKey } from '../core/chunks.js';
-import { clipLoop, visitVisible } from '../core/clip.js';
+import { CHUNK_CELLS, OFFSETS, cellToChunk, chunkCenter, chunkKey, parseKey } from '../core/chunks.js';
+import { clipLoop, insideTest, visitVisible } from '../core/clip.js';
 import { simplifyLine } from '../core/contours.js';
-import { hexDisk, hexToWorld, worldToHex } from '../core/hex.js';
+import { SQRT3, hexDisk, hexToWorld, worldToHex } from '../core/hex.js';
 import { HAS_ISLES, IS_LAND, TERRAINS, terrainIndex } from '../core/terrain.js';
 import { Camera } from './camera.js';
 import { hash2, noise } from './noise.js';
@@ -16,13 +16,17 @@ import { drawGlyph } from './parchment-glyphs.js';
 
 export const INK = '#3a2413';
 /** Overflow of its canvas around the screen (px), also in css/map.css: moving around slides the drawing instead of redoing it. */
-const MARGIN = 160;
+const MARGIN = 240;
 const MAX_STRETCH = 1.7; // beyond, the drawing looks blurred even in motion
+const START = 0.25;      // share of the margin used up before the next drawing begins, aside
+const GLYPHS = 90;       // drawn in one step
 const PACE = 160;        // ms between two drawings while the terrain or the fog is being painted
 export const PARCHMENT_FONT = 'Caveat';
 const SEA = '#d3a866', LAND = '#ecd6a4', LIT = '#fbeec9';
 const PADDING = 0.35; // margin around the screen, so that panning reuses the lines
-const OVERFLOW = 40;  // px: widest stroke, and how far a line may be bent
+const AHEAD = 0.18;   // once less than this is left, the next lines are prepared while the map slides
+const SLICE = 4;      // ms given to it on each frame: done in one go, the map would freeze for a moment
+const OVERFLOW = 60;  // px: widest stroke, tallest drawing, and how far a line may be bent. Too little would show: strips are drawn side by side
 const FADE = [[18, 0.22], [15, 0.25], [12, 0.3], [9, 0.4], [6, 0.6], [3.5, 1]]; // around a cut, in world units: see layer-atlas.js
 
 const smooth = (t) => { const v = Math.min(1, Math.max(0, t)); return v * v * (3 - 2 * v); };
@@ -91,13 +95,14 @@ function rounded(points, closed) {
   return lineOf(p, closed);
 }
 
-/** points: flat list. Returns [[x, y], …], bent, with a point every pixel or so. */
-function roughen(points, closed, detail) {
+/** points: flat list. Returns [[x, y], …], bent, with a point every pixel or so. Pauses now and then, see SLICE. */
+function* roughen(points, closed, detail) {
   const out = [], n = points.length / 2, step = detail * 0.36;
   for (let i = 0; i < (closed ? n : n - 1); i++) {
     const j = (i + 1) % n, x = points[2 * i], y = points[2 * i + 1], dx = points[2 * j] - x, dy = points[2 * j + 1] - y;
     const k = Math.max(1, Math.ceil(Math.hypot(dx, dy) / step));
     for (let t = 0; t < k; t++) out.push(bend(x + (dx * t) / k, y + (dy * t) / k, detail));
+    if (i % 64 === 63) yield;
   }
   if (!closed) out.push(bend(points[2 * n - 2], points[2 * n - 1], detail));
   return out;
@@ -187,30 +192,69 @@ const RELIEF = {
 };
 const BY_INDEX = TERRAINS.map((t) => RELIEF[t.code] ?? null);
 const HIGH = TERRAINS.map((t) => 'txva'.includes(t.code));
-const SPACINGS = [...new Set(Object.values(RELIEF).map((r) => r[1]))];
+const SPACINGS = [...new Set(Object.values(RELIEF).map((r) => r[1]))].sort((a, b) => a - b);
 const ORDER = [0, 0.5, 0.75, 0.25]; // 2 × 2 ordered dither: an evenly thinned grid
 
-/** Reads the terrain under a point: an index, or -1. After each call, `pale` tells whether the party has not been there. */
-function terrainReader(scene) {
-  const distant = scene.relief(), fog = scene.hasFog();
-  let last = null, chunk = null, far = -1;
+const MAX_GRID = 2e6; // cells
+/** Reads the terrain under a point: an index, or -1. After each call, `pale` tells whether the party has not been there.
+ * Thousands of points are read for one drawing, several per cell: what each cell holds is worked out once, in a grid that covers the view. */
+function terrainReader(scene, camera) {
+  const distant = scene.relief(), fog = scene.hasFog(), { x0, y0, x1, y1 } = camera.bounds(8 + OVERFLOW / camera.s);
+  const q0 = Math.floor(x0 / 1.5), r0 = Math.floor(y0 / SQRT3 - x1 / 3) - 1, wide = Math.ceil(x1 / 1.5) - q0 + 1, high = Math.ceil(y1 / SQRT3 - x0 / 3) + 1 - r0;
+  const grid = wide * high < MAX_GRID ? new Int16Array(wide * high) : null; // 0: not read yet
+  const tiles = new Map(); // by number: making a text key for each cell took most of the time
+  let last = null, tile = null;
+  /** Terrain + 2, negative where it is pale: never 0. */
+  const look = (q, r) => {
+    const { a, b, i } = cellToChunk(q, r), id = a * 1048576 + b;
+    if (id !== last) {
+      last = id; tile = tiles.get(id);
+      if (!tile) { const key = chunkKey(a, b); tiles.set(id, (tile = { chunk: scene.chunk(key), far: Object.hasOwn(distant, key) ? terrainIndex(distant[key]) : -1 })); }
+    }
+    const { chunk } = tile, t = (chunk.st[i] ? chunk.t[i] : tile.far) + 2;
+    return fog && !chunk.fog[i] ? -t : t;
+  };
   const read = (x, y) => {
-    const { a, b, i } = cellToChunk(...worldToHex(x, y)), key = chunkKey(a, b);
-    if (key !== last) { last = key; chunk = scene.chunk(key); far = Object.hasOwn(distant, key) ? terrainIndex(distant[key]) : -1; }
-    read.pale = fog && !chunk.fog[i];
-    return chunk.st[i] ? chunk.t[i] : far;
+    const [q, r] = worldToHex(x, y), i = q - q0, j = r - r0;
+    let v;
+    if (grid && i >= 0 && i < wide && j >= 0 && j < high) v = grid[i * high + j] ||= look(q, r); else v = look(q, r);
+    read.pale = v < 0;
+    return (v < 0 ? -v : v) - 2;
   };
   return read;
 }
 
-/** Glyphs keep their size on screen. As the zoom grows, new ones appear between the others, which do not move. onLand: for places known from the outline only. */
-function collectRelief(camera, read, onLand) {
+const BLOCK = 4; // world units
+/** Which spacings of RELIEF may be needed around a point: a coarse mask, so as not to look for trees out at sea. */
+function reliefMask(scene, visible, camera) {
+  const { s } = camera, { x0, y0, x1, y1 } = camera.bounds(OVERFLOW / s), reach = 7 + (SPACINGS.at(-1) * 0.4) / s; // a tile, and how far a spot may lie from its place in the grid
+  const wide = Math.ceil((x1 - x0) / BLOCK) + 1, high = Math.ceil((y1 - y0) / BLOCK) + 1, mask = new Uint8Array(wide * high);
+  const stamp = (key, terrains) => {
+    let bits = 0;
+    for (const t of terrains) if (t >= 0 && BY_INDEX[t]) bits |= 1 << SPACINGS.indexOf(BY_INDEX[t][1]);
+    if (!bits) return;
+    const [x, y] = hexToWorld(...chunkCenter(...parseKey(key))), at = (v, from, n) => Math.min(n - 1, Math.max(0, Math.floor((v - from) / BLOCK)));
+    if (x < x0 - reach || x > x1 + reach || y < y0 - reach || y > y1 + reach) return;
+    for (let i = at(x - reach, x0, wide); i <= at(x + reach, x0, wide); i++) for (let j = at(y - reach, y0, high); j <= at(y + reach, y0, high); j++) mask[i * high + j] |= bits;
+  };
+  for (const { key } of visible) { const { st, t } = scene.chunk(key); stamp(key, new Set(t.filter((_, i) => st[i]))); }
+  for (const [key, code] of Object.entries(scene.relief())) stamp(key, [terrainIndex(code)]);
+  return (x, y, spacing) => {
+    const i = Math.min(wide - 1, Math.max(0, Math.floor((x - x0) / BLOCK))), j = Math.min(high - 1, Math.max(0, Math.floor((y - y0) / BLOCK)));
+    return mask[i * high + j] >> SPACINGS.indexOf(spacing) & 1;
+  };
+}
+
+/** Glyphs keep their size on screen. As the zoom grows, new ones appear between the others, which do not move. onLand: for places known from the outline only. mayHold: see reliefMask(). */
+function* collectRelief(camera, read, onLand, mayHold) {
   const { s } = camera, box = camera.bounds(OVERFLOW / s), out = [];
   const dry = (x, y) => { const t = read(x, y); return t < 0 || IS_LAND[t]; };
   for (const spacing of SPACINGS) {
     const w = 2 ** Math.floor(Math.log2(spacing / s)), h = w * 0.5; // on screen, between half the spacing and the whole of it
     const density = ((w * s) / spacing) ** 2;
     for (let j = Math.floor(box.y0 / h); j * h < box.y1; j++) for (let i = Math.floor(box.x0 / w); i * w < box.x1; i++) {
+      if (density <= ORDER[(i & 1) + 2 * (j & 1)]) continue; // not grown yet, whatever follows
+      if (!mayHold(i * w, j * h, spacing)) continue;
       const hx = i * w * 64, hy = j * w * 64; // a spot keeps its identity from one grid to the next
       const pick = hash2(hx, hy), grown = smooth((density - ORDER[(i & 1) + 2 * (j & 1)] - pick * 0.25) * 5);
       if (grown <= 0.05) continue;
@@ -228,6 +272,7 @@ function collectRelief(camera, read, onLand) {
       }
       out.push({ x, y, size, kind: relief[0], variant: Math.floor(pick * 997), alpha: grown * (pale ? 0.4 : 1) });
     }
+    yield;
   }
   return out.sort((a, b) => a.y - b.y);
 }
@@ -266,7 +311,7 @@ const AROUND = hexDisk(0, 0, 2); // a biome may lie across tiles that do not tou
 
 /** Pen waves, also where nothing is known: leaving a blank there would point at the land hidden from the party. */
 function drawWaves(ctx, camera, isLand) {
-  const { s } = camera, box = camera.bounds(20 / s), w = 2 ** Math.round(Math.log2(74 / s)), r = 26 / s;
+  const { s } = camera, box = camera.bounds(OVERFLOW / s), w = 2 ** Math.round(Math.log2(74 / s)), r = 26 / s;
   ctx.beginPath();
   for (let j = Math.floor(box.y0 / w); j * w < box.y1; j++) for (let i = Math.floor(box.x0 / w); i * w < box.x1; i++) {
     const h = hash2(i * w * 16 + 3, j * w * 16);
@@ -298,9 +343,14 @@ function drawRose(ctx, x, y, r, alpha) {
 }
 
 // ——— The layer ———
+const tierOf = ({ s }) => Math.round(Math.log2(s) * 2) / 2;
+/** Tiles to read beyond a view, in world units: an archipelago that sticks out into it, and the neighbour that may hide it (collectIsles). */
+const around = ({ s }) => 10 + 40 / s;
+const holds = (box, view) => view.x0 >= box.x0 && view.x1 <= box.x1 && view.y0 >= box.y0 && view.y1 <= box.y1;
 export class ParchmentLayer {
-  #source = []; #coarse = null; #window = null; #view = new Camera(); #version = -1; #ratio = 0; #at = 0; #lastScale = 0;
-  #spare = document.createElement('canvas').getContext('2d'); #probe = document.createElement('canvas').getContext('2d');
+  #source = []; #coarse = null; #window = null; #next = null; #thinned = null; #view = new Camera(); #version = -1; #ratio = 0; #at = 0; #lastScale = 0;
+  #spare = document.createElement('canvas').getContext('2d');
+  #sides = [0, 1].map(() => document.createElement('canvas').getContext('2d')); #coming = null; #steps = 20; #last = { x: 0, y: 0 }; #speed = [0, 0];
 
   /** Has anything it draws changed, besides the terrain and the fog? Those objects are replaced, never modified. */
   stale(scene) {
@@ -314,110 +364,209 @@ export class ParchmentLayer {
       this.#source = [scene, scene.atlas(), scene.cuts(), scene.frontiers(), scene.relief()];
       const read = (lines, closed) => Object.values(lines ?? {}).map((p) => rounded(p, closed));
       this.#coarse = scene.atlas() ? { land: read(scene.atlas(), true), cuts: read(scene.cuts(), false), borders: read(scene.frontiers(), false) } : null;
-      this.#window = null;
+      this.#window = this.#next = this.#thinned = null;
     }
-    const tier = Math.round(Math.log2(camera.s) * 2) / 2, view = camera.bounds(OVERFLOW / camera.s), w = this.#window;
-    if (w && w.raw === raw && w.tier === tier && view.x0 >= w.box.x0 && view.x1 <= w.box.x1 && view.y0 >= w.box.y0 && view.y1 <= w.box.y1) return w;
+    const tier = tierOf(camera), view = camera.bounds(OVERFLOW / camera.s), fits = (w) => w && w.raw === raw && w.tier === tier && holds(w.box, view);
+    if (fits(this.#window)) return this.#window;
+    const next = fits(this.#next) ? this.#next : this.#start(scene, view, raw, tier);
+    while (!this.#advance(next));
+    return this.#window;
+  }
+
+  /** While the map slides: gets the lines further on ready, a little on each frame. */
+  #prepare(scene, camera, raw) { // camera: that of a drawing, margins included
+    const w = this.#window, tier = tierOf(camera);
+    if (!w || w.raw !== raw || w.tier !== tier) return;
+    const view = camera.bounds(OVERFLOW / camera.s), { box } = w;
+    const room = Math.min(Math.min(view.x0 - box.x0, box.x1 - view.x1) / (view.x1 - view.x0), Math.min(view.y0 - box.y0, box.y1 - view.y1) / (view.y1 - view.y0));
+    if (room > AHEAD) return;
+    const n = this.#next, until = performance.now() + SLICE;
+    const next = n && n.raw === raw && n.tier === tier && holds(n.box, view) ? n : this.#start(scene, view, raw, tier);
+    while (!this.#advance(next) && performance.now() < until);
+  }
+  #start(scene, view, raw, tier) {
     const mx = (view.x1 - view.x0) * PADDING, my = (view.y1 - view.y0) * PADDING;
     const box = { x0: view.x0 - mx, x1: view.x1 + mx, y0: view.y0 - my, y1: view.y1 + my };
-    const px = 2 ** -tier, detail = 2.8 * px; // size of a screen pixel at this tier
+    return (this.#next = { raw, tier, box, work: this.#trace(scene, raw, tier, box) });
+  }
+  /** One more step. Returns true when the lines are ready, and in use. */
+  #advance(next) {
+    const { done, value } = next.work.next();
+    if (done) { this.#window = { raw: next.raw, tier: next.tier, box: next.box, ...value }; this.#next = null; }
+    return done;
+  }
 
-    const thin = (lines) => lines.map((l) => (Math.max(l.x1 - l.x0, l.y1 - l.y0) < 1.5 * px ? null : simplifyLine(l, 0.3 * px))).filter(Boolean);
-    const area = (lines, fine = detail) => {
-      const path = new Path2D();
-      for (const l of lines) { const p = clipLoop(l, box); if (p.length >= 6) addTo(path, roughen(p, true, fine), true); }
-      return path;
+  /** Lines without what is too small to show at this tier. They cover the whole world: kept until it changes. */
+  #thin(name, lines, tier) {
+    const key = `${name} ${tier}`, px = 2 ** -tier;
+    if (!this.#thinned.has(key)) this.#thinned.set(key, lines().map((l) => (Math.max(l.x1 - l.x0, l.y1 - l.y0) < 1.5 * px ? null : simplifyLine(l, 0.3 * px))).filter(Boolean));
+    return this.#thinned.get(key);
+  }
+
+  *#trace(scene, raw, tier, box) {
+    if (this.#thinned?.raw !== raw) this.#thinned = Object.assign(new Map(), { raw });
+    const px = 2 ** -tier, detail = 2.8 * px; // size of a screen pixel at this tier
+    const real = (name) => this.#thin(name, () => raw[name].map(soften), tier), coarse = this.#coarse, given = (name) => this.#thin(`given ${name}`, () => coarse[name], tier);
+    const loops = function* (lines, fine = detail) {
+      const list = [];
+      for (const l of lines) { const p = clipLoop(l, box); if (p.length >= 6) { list.push(yield* roughen(p, true, fine)); yield; } }
+      return list;
     };
+    const pathOf = function* (list) { const path = new Path2D(); for (const pts of list) { addTo(path, pts, true); yield; } return path; };
+    const area = function* (lines, fine) { return yield* pathOf(yield* loops(lines, fine)); };
     const runs = (line) => {
       const list = [];
       visitVisible(line, box, (x, y, start) => { if (start) list.push([x, y]); else list.at(-1).push(x, y); });
       return list;
     };
-    const strokes = (lines, fine) => { const path = new Path2D(); for (const l of lines) for (const p of runs(l)) addTo(path, roughen(p, false, fine), false); return path; };
-    const shore = (lines) => {
+    const strokes = function* (lines, fine) { const path = new Path2D(); for (const l of lines) for (const p of runs(l)) { addTo(path, yield* roughen(p, false, fine), false); yield; } return path; };
+    const shore = function* (lines) {
       const coast = new Path2D(), sketch = new Path2D(), near = new Path2D(), far = new Path2D();
       for (const l of lines) for (const p of runs(l)) {
-        const pts = roughen(p, false, detail), calm = roughen(p, false, detail * 3);
+        const pts = yield* roughen(p, false, detail), calm = yield* roughen(p, false, detail * 3);
         addTo(coast, pts, false);
+        yield;
         // A second stroke of the pen, never quite over the first one.
         addTo(sketch, pts.map(([x, y]) => [x + px * noise(x / px / 6, y / px / 6), y + px * noise(x / px / 6 + 50, y / px / 6)]), false);
-        addOffshore(near, calm, 5.4 * px, 0.3); addOffshore(far, calm, 9.4 * px, 0);
+        yield;
+        addOffshore(near, calm, 5.4 * px, 0.3);
+        yield;
+        addOffshore(far, calm, 9.4 * px, 0);
+        yield;
       }
       return { coast, sketch, near, far };
     };
-    const land = thin(raw.land.map(soften)), known = scene.hasFog() ? thin(raw.known.map(soften)) : [];
-    this.#window = { raw, tier, box,
-      real: { land: area(land), ...shore(thin(raw.coast.map(soften))), borders: strokes(thin(raw.borders.map(soften)), detail * 2) },
-      known: area(known, detail * 2),
-      given: this.#coarse && { land: area(thin(this.#coarse.land)), ...shore(thin(this.#coarse.land)), borders: strokes(thin(this.#coarse.borders), detail * 2), cuts: strokes(this.#coarse.cuts, detail * 2) } };
-    return this.#window;
+    const out = { real: { land: yield* area(real('land')), ...yield* shore(real('coast')), borders: yield* strokes(real('borders'), detail * 2) },
+      known: yield* area(scene.hasFog() ? real('known') : [], detail * 2) };
+    if (!coarse) return { ...out, given: null };
+    const outline = yield* loops(given('land'));
+    return { ...out, given: { land: yield* pathOf(outline), holds: insideTest(outline), ...yield* shore(given('land')), borders: yield* strokes(given('borders'), detail * 2), cuts: yield* strokes(coarse.cuts, detail * 2) } };
   }
 
-  /** Brings the canvas up to date. visible(margin): known tiles around the screen, margin in world units.
+  /** Brings the canvas up to date. visible(margin, camera): known tiles around a view, margin in world units.
    * Returns true if what shows is only the last drawing, stretched or out of date: call again shortly. A zoom or a brush stroke would otherwise redo it on every frame. */
   show(ctx, { scene, camera, raw, visible, ratio }) {
     const view = this.#view, { canvas } = ctx, width = camera.width + 2 * MARGIN, height = camera.height + 2 * MARGIN;
-    const dx = Math.round((view.x - camera.x) * camera.s * ratio) / ratio, dy = Math.round((view.y - camera.y) * camera.s * ratio) / ratio;
-    const zoom = camera.s / view.s, zooming = camera.s !== this.#lastScale, covers = (d, size) => Math.abs(d) <= ((size + 2 * MARGIN) * zoom - size) / 2;
-    this.#lastScale = camera.s;
-    if (view.width === width && view.height === height && this.#ratio === ratio && !this.stale(scene) && covers(dx, camera.width) && covers(dy, camera.height)) {
-      const exact = zoom === 1, current = this.#version === scene.version;
-      if ((exact || (zooming && zoom < MAX_STRETCH)) && (current || performance.now() - this.#at < PACE)) {
-        canvas.style.transform = `translate(${dx}px, ${dy}px) scale(${zoom})`;
+    const zoom = camera.s / view.s, zooming = camera.s !== this.#lastScale;
+    const shift = (v) => [v.x - camera.x, v.y - camera.y].map((d) => Math.round(d * camera.s * ratio) / ratio);
+    const covers = ([dx, dy]) => Math.abs(dx) <= ((camera.width + 2 * MARGIN) * zoom - camera.width) / 2 && Math.abs(dy) <= ((camera.height + 2 * MARGIN) * zoom - camera.height) / 2;
+    const place = ([dx, dy]) => { canvas.style.transform = `translate(${dx}px, ${dy}px) scale(${zoom})`; };
+    this.#speed = zooming ? [0, 0] : ['x', 'y'].map((k, i) => 0.6 * this.#speed[i] + 0.4 * (camera[k] - this.#last[k]) * camera.s);
+    this.#last = { x: camera.x, y: camera.y }; this.#lastScale = camera.s;
+    const current = this.#version === scene.version && !this.stale(scene), exact = zoom === 1;
+    if (view.width === width && view.height === height && this.#ratio === ratio && !this.stale(scene)) {
+      if (exact && current) this.#continue(ctx, { scene, camera, raw, visible, ratio, shift, covers });
+      else this.#coming = null;
+      const at = shift(view);
+      if (covers(at) && (exact || (zooming && zoom < MAX_STRETCH)) && (current || performance.now() - this.#at < PACE)) {
+        place(at);
         return !exact || !current;
       }
     }
+    this.#coming = null;
     Object.assign(view, { x: camera.x, y: camera.y, s: camera.s, width, height });
     this.#version = scene.version; this.#ratio = ratio; this.#at = performance.now();
-    const w = Math.round(width * ratio), h = Math.round(height * ratio);
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    this.#size(ctx, view, ratio);
     canvas.style.transform = '';
-    this.#draw(ctx, { scene, camera: view, raw, visible: visible(6 + MARGIN / camera.s), ratio });
+    for (const _ of this.#paint(ctx, { scene, camera: view, raw, visible: visible(around(view), view), ratio }));
     return false;
   }
+  #size({ canvas }, view, ratio) {
+    const w = Math.round(view.width * ratio), h = Math.round(view.height * ratio);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
 
-  #draw(ctx, { scene, camera, raw, visible, ratio }) {
-    const { real, given, known } = this.#lines(scene, camera, raw);
+  /** While the map slides: only the strips about to come into view are drawn, aside and ahead of the movement, one step or more per frame.
+   * Everything drawn is tied to the world and the sheet moves by whole pixels: the strips join up with the rest. */
+  #continue(ctx, { scene, camera, raw, visible, ratio, shift, covers }) {
+    const view = this.#view, used = Math.max(...shift(view).map(Math.abs)), pace = Math.max(...this.#speed.map(Math.abs));
+    if (this.#coming && !covers(shift(this.#coming.view))) this.#coming = null;
+    if (!this.#coming && used > START * MARGIN) this.#coming = this.#strips({ scene, camera, raw, visible, ratio });
+    const c = this.#coming;
+    this.#prepare(scene, c?.view ?? view, raw);
+    if (!c) return;
+    const frames = Math.max(1, Math.floor((MARGIN - used) / Math.max(1, pace)) - 1), late = used + pace >= MARGIN;
+    for (let n = late ? Infinity : Math.max(1, Math.ceil((this.#steps - c.done) / frames)); n > 0; n--) {
+      if (!c.work.next().done) { c.done++; continue; }
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'copy'; ctx.drawImage(ctx.canvas, -c.dx, -c.dy);
+      ctx.globalCompositeOperation = 'source-over';
+      for (const { side, x, y } of c.parts) ctx.drawImage(side.canvas, x, y);
+      ctx.restore();
+      Object.assign(view, { x: c.view.x, y: c.view.y });
+      this.#steps = c.done; this.#coming = null; this.#at = performance.now();
+      return;
+    }
+  }
+  /** The next place of the sheet, and what it lacks there: a strip on one side, or on two. Null if so little is left that all of it must be redone. */
+  #strips({ scene, camera, raw, visible, ratio }) {
+    const view = this.#view, k = view.s * ratio, next = Object.assign(new Camera(), { s: view.s, width: view.width, height: view.height });
+    const [dx, dy] = ['x', 'y'].map((axis, i) => { // in pixels of the canvas
+      const ahead = Math.min(0.7 * MARGIN, Math.max(-0.7 * MARGIN, this.#speed[i] * this.#steps));
+      const d = Math.round(((camera[axis] - view[axis]) * view.s + ahead) * ratio);
+      next[axis] = view[axis] + d / k;
+      return d;
+    });
+    const w = Math.round(view.width * ratio), h = Math.round(view.height * ratio), ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ax > w / 2 || ay > h / 2) return null;
+    const parts = [[dx > 0 ? w - ax : 0, 0, ax, h], [dx > 0 ? 0 : ax, dy > 0 ? h - ay : 0, w - ax, ay]].filter(([, , pw, ph]) => pw && ph).map(([x, y, pw, ph], i) => {
+      const part = Object.assign(new Camera(), { s: view.s, width: pw / ratio, height: ph / ratio, x: next.x + (x + pw / 2 - view.width * ratio / 2) / k, y: next.y + (y + ph / 2 - view.height * ratio / 2) / k });
+      const side = this.#sides[i];
+      side.canvas.width = pw; side.canvas.height = ph; // also forgets the state left by an unfinished drawing
+      return { side, x, y, camera: part };
+    });
+    const paint = (p) => this.#paint(p.side, { scene, camera: p.camera, whole: next, raw, visible: visible(around(p.camera), p.camera), ratio });
+    return { view: next, dx, dy, parts, done: 0, work: (function* () { for (const p of parts) { yield* paint(p); yield; } })() };
+  }
+
+  /** Each pause ends a step, light enough for one frame. whole: the sheet this is a strip of, for lines that serve all of its strips. */
+  *#paint(ctx, { scene, camera, whole = camera, raw, visible, ratio }) {
+    const { real, given, known } = this.#lines(scene, whole, raw);
     const { s, width, height } = camera, px = 1 / s, fog = scene.hasFog();
     const [ox, oy] = camera.toScreen(0, 0);
     const world = (c) => c.setTransform(s * ratio, 0, 0, s * ratio, ox * ratio, oy * ratio);
     const screen = (c) => c.setTransform(ratio, 0, 0, ratio, 0, 0);
     /** Draws aside, for what must be partly erased before reaching the sheet. */
-    const aside = (paint) => {
-      const c = this.#spare, { canvas } = c;
-      if (canvas.width !== ctx.canvas.width || canvas.height !== ctx.canvas.height) { canvas.width = ctx.canvas.width; canvas.height = ctx.canvas.height; }
-      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
-      c.save(); paint(c); c.restore();
+    const aside = function* (c, paint) {
+      const { canvas } = c;
+      canvas.width = ctx.canvas.width; canvas.height = ctx.canvas.height; // empties it, and forgets the state left by an unfinished drawing
+      c.save(); yield* paint(c); c.restore();
+      yield;
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(canvas, 0, 0); ctx.restore();
     };
     const blank = (c) => { screen(c); c.fillStyle = SEA; c.fillRect(0, 0, width, height); drawPaper(c, camera); };
 
     /** Sea shading, land and inked coast. ink: strength of the pen. lit: part to brighten, true for all of it. */
-    const drawSheet = (c, shape, ink, lit = null) => {
+    const drawSheet = function* (c, shape, ink, lit = null) {
       world(c); c.lineJoin = c.lineCap = 'round';
-      for (const [w, a] of [[34, 0.045], [24, 0.05], [15, 0.07], [8, 0.1]]) { c.strokeStyle = `rgba(82,42,10,${a})`; c.lineWidth = w * px; c.stroke(shape.coast); }
+      for (const [w, a] of [[34, 0.045], [24, 0.05], [15, 0.07], [8, 0.1]]) { c.strokeStyle = `rgba(82,42,10,${a})`; c.lineWidth = w * px; c.stroke(shape.coast); yield; }
       c.strokeStyle = INK;
       c.globalAlpha = 0.62; c.lineWidth = 0.95 * px; c.stroke(shape.near);
       c.globalAlpha = 0.3; c.lineWidth = 0.8 * px; c.stroke(shape.far);
+      yield;
       // Thicker on the side away from the light: the land stands out from the sheet.
       c.globalAlpha = 0.6 + 0.25 * ink; c.fillStyle = '#4a2d15';
       c.save(); c.translate(1.1 * px, 1.7 * px); c.fill(shape.land, 'evenodd'); c.restore();
       c.globalAlpha = 1; c.fillStyle = LAND; c.fill(shape.land, 'evenodd');
+      yield;
       c.save(); c.clip(shape.land, 'evenodd');
       screen(c); drawPaper(c, camera, 0.55); world(c);
+      yield;
       if (lit) {
         c.fillStyle = c.strokeStyle = LIT; c.globalAlpha = 0.36;
         if (lit === true) c.fill(shape.land, 'evenodd');
         else { c.fill(lit, 'evenodd'); c.globalAlpha = 0.09; for (const w of [6, 12, 19, 27]) { c.lineWidth = w * px; c.stroke(lit); } }
         c.globalAlpha = 1;
+        yield;
       }
-      for (const [w, a] of [[26, 0.05], [15, 0.06], [7, 0.1]]) { c.strokeStyle = `rgba(116,66,20,${a})`; c.lineWidth = w * px; c.stroke(shape.coast); }
+      for (const [w, a] of [[26, 0.05], [15, 0.06], [7, 0.1]]) { c.strokeStyle = `rgba(116,66,20,${a})`; c.lineWidth = w * px; c.stroke(shape.coast); yield; }
       c.restore();
       const pen = (strength) => {
         c.strokeStyle = INK; c.globalAlpha = strength; c.lineWidth = 1.35 * px; c.stroke(shape.coast);
         c.globalAlpha = strength * 0.5; c.lineWidth = 0.75 * px; c.stroke(shape.sketch); c.globalAlpha = 1;
       };
       pen(ink);
+      yield;
       if (lit && lit !== true) { c.save(); c.clip(lit, 'evenodd'); pen(1); c.restore(); }
     };
     const drawBorders = (c, shape) => {
@@ -441,23 +590,32 @@ export class ParchmentLayer {
 
     ctx.save(); ctx.globalAlpha = 1;
     blank(ctx);
+    yield;
+    const spare = this.#spare;
     if (given) {
-      aside((c) => { drawSheet(c, given, 0.6); loseCuts(c); });
-      aside((c) => { blank(c); drawSheet(c, real, 1, true); keepKnown(c); });
-    } else drawSheet(ctx, real, fog ? 0.6 : 1, fog ? known : null);
+      yield* aside(spare, function* (c) { yield* drawSheet(c, given, 0.6); loseCuts(c); });
+      yield;
+      yield* aside(spare, function* (c) { blank(c); yield* drawSheet(c, real, 1, true); keepKnown(c); });
+    } else yield* drawSheet(ctx, real, fog ? 0.6 : 1, fog ? known : null);
+    yield;
 
     screen(ctx); ctx.globalAlpha = 1;
     for (const g of collectIsles(scene, visible, s)) { const [x, y] = camera.toScreen(g.x, g.y); drawGlyph(ctx, g.kind, Math.floor(g.pick * 997), x, y + 0.2 * g.size, g.size); }
-    const read = terrainReader(scene);
-    const onLand = (x, y) => !given || this.#probe.isPointInPath(given.land, x, y, 'evenodd');
-    for (const g of collectRelief(camera, read, onLand)) { ctx.globalAlpha = g.alpha; drawGlyph(ctx, g.kind, g.variant, ...camera.toScreen(g.x, g.y), g.size); }
+    yield;
+    const read = terrainReader(scene, camera);
+    const onLand = (x, y) => !given || given.holds(x, y);
+    const mask = reliefMask(scene, visible, camera);
+    yield;
+    const glyphs = yield* collectRelief(camera, read, onLand, mask);
+    for (const [i, g] of glyphs.entries()) { ctx.globalAlpha = g.alpha; drawGlyph(ctx, g.kind, g.variant, ...camera.toScreen(g.x, g.y), g.size); if (i % GLYPHS === GLYPHS - 1) yield; }
     ctx.globalAlpha = 1;
 
     if (given) {
-      aside((c) => { drawBorders(c, given); loseCuts(c); c.fillStyle = '#000'; c.fill(known, 'evenodd'); });
+      yield* aside(spare, function* (c) { drawBorders(c, given); loseCuts(c); c.fillStyle = '#000'; c.fill(known, 'evenodd'); });
       ctx.save(); world(ctx); ctx.clip(known, 'evenodd'); drawBorders(ctx, real); ctx.restore();
     } else drawBorders(ctx, real);
 
+    yield;
     screen(ctx);
     drawWaves(ctx, camera, (x, y) => { const t = read(x, y); return (t >= 0 && IS_LAND[t]) || (given && onLand(x, y)); });
     ctx.restore();

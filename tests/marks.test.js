@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Placer, pileUp, spread } from '../js/render/arrange.js';
+import { insideTest } from '../js/core/clip.js';
 import { POI_TYPES, fillsCell, unknownType } from '../js/core/poi-types.js';
 import { createPoi, createWorld } from '../js/core/world.js';
 import { KNOWN, createCampaign, setFog, setKnown, FOG } from '../js/core/campaign.js';
@@ -79,4 +80,18 @@ test('case entière : le réglage survit au fichier, et le groupe ne l’apprend
   assert.equal('full' in seen(KNOWN.NOTHING), false);
   assert.equal('full' in seen(KNOWN.TYPE), false);
   assert.equal(seen(KNOWN.ALL).full, true);
+});
+
+test('points dans une terre : même réponse que la règle des tours pairs, trous et îles compris', () => {
+  const ring = (cx, cy, r, n = 40) => Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * 2 * Math.PI) * r * (1 + 0.3 * Math.sin(i * 1.7)), cy + Math.sin((i / n) * 2 * Math.PI) * r]);
+  const loops = [ring(0, 0, 50), ring(5, 3, 20), ring(6, 2, 6), ring(120, -40, 15), [[200, 0], [210, 0], [210, 10], [200, 10]]];
+  const inside = insideTest(loops, 64);
+  const slow = (x, y) => loops.reduce((odd, loop) => loop.reduce((o, [bx, by], i) => {
+    const [ax, ay] = loop.at(i - 1);
+    return (ay > y) !== (by > y) && x < ax + ((y - ay) / (by - ay)) * (bx - ax) ? !o : o;
+  }, odd), false);
+  let held = 0;
+  for (let x = -70; x < 220; x += 3.3) for (let y = -70; y < 70; y += 2.9) { assert.equal(inside(x, y), slow(x, y), `${x}, ${y}`); if (inside(x, y)) held++; }
+  assert.ok(held > 100);
+  assert.deepEqual([inside(205, 5), inside(0, 1e6), inside(NaN, NaN), insideTest([])(0, 0)], [true, false, false, false]);
 });
