@@ -20,11 +20,15 @@ test('un nom prend la première place libre ; sans place, il disparaît, sauf s�
   assert.ok(placer.settle('d', 0, 0, 50, 14, SPOTS, true));
 });
 
-test('un nom garde sa place tant qu’elle reste lisible, puis en change', () => {
+test('un nom garde sa place tant qu’elle reste lisible, et reprend la meilleure une fois franchement libre', () => {
   const first = new Placer();
   first.block([-25, 10, 25, 30]);
   assert.deepEqual(first.settle('a', 0, 0, 50, 14, SPOTS), [0, -20]);
-  const second = new Placer(first.spots); // the obstacle is gone: no reason to jump
+  const back = new Placer(first.spots); // the obstacle is gone; its own token, close by, does not count
+  back.block([-10, -10, 10, 10]);
+  assert.deepEqual(back.settle('a', 0, 0, 50, 14, SPOTS), [0, 20]);
+  const second = new Placer(first.spots); // free, but only just: it would hesitate during a zoom
+  second.block([-25, 28, 25, 50]);
   assert.deepEqual(second.settle('a', 0, 0, 50, 14, SPOTS), [0, -20]);
   const third = new Placer(second.spots);
   third.block([-25, -30, 25, -10]);

@@ -27,6 +27,7 @@ export class Grid {
 
 const SHOW = 0.04, KEEP = 0.12; // share of a name that may be covered: to appear, then to stay
 const CROWDED = 0.06;           // a name leaves its previous spot once more than this share of it is covered there
+const ROOM = 3;                 // px: free margin a better spot needs before a name goes back to it, so that it does not hesitate at the limit
 const FAR = 0.004;              // what each step down the list of spots is worth, as a share covered
 
 /** Gives each name the first free spot around its point. Call in order of importance. */
@@ -44,7 +45,16 @@ export class Placer {
     const coveredAt = (box) => this.#taken.near(box).reduce((sum, t) => sum + overlap(box, t), 0) / ((w + 6) * h);
     const take = (i, box) => { this.block(box); this.spots.set(id, i); return [x + spots[i][0], y + spots[i][1]]; };
     const last = this.#before.get(id);
-    if (last < spots.length) { const box = boxAt(spots[last]); if (coveredAt(box) <= CROWDED) return take(last, box); }
+    /** Well clear of everything but the token it names, which it always stands close to. */
+    const isRoomy = (box) => {
+      const wide = [box[0] - ROOM, box[1] - ROOM, box[2] + ROOM, box[3] + ROOM], own = (t) => t[0] <= x && t[2] >= x && t[1] <= y && t[3] >= y;
+      return coveredAt(box) <= SHOW && this.#taken.near(wide).every((t) => own(t) || !overlap(wide, t));
+    };
+    if (last < spots.length) {
+      for (let i = 0; i < last; i++) { const box = boxAt(spots[i]); if (isRoomy(box)) return take(i, box); }
+      const box = boxAt(spots[last]);
+      if (coveredAt(box) <= CROWDED) return take(last, box);
+    }
     const limit = must ? Infinity : last === undefined ? SHOW : KEEP;
     let best = null;
     for (let i = 0; i < spots.length && !(best && best.cost <= i * FAR); i++) { // further down, they can only be worse

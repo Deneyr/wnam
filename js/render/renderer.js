@@ -283,9 +283,10 @@ export class Renderer {
     if (this.zones) this.#zoneLayer.draw(ctx, { ...this.zones, scene, camera, visible: around, contours, ratio: this.#dpr });
     if (this.selectedBiome && level < 2) this.#outlineBiome(ctx, this.selectedBiome);
     if (this.selection && level < 2) this.#outline(ctx, this.selection, '#ffffff', 3);
-    // Same colours for what is offered and for the token's preview: both at once would blend together.
-    const reach = this.brush?.explore ? this.brush : this.proposal;
-    if (reach) this.#drawReach(ctx, reach); else if (level < 2) this.#drawRestingReach(ctx);
+    // Same colours for what is offered, the token's preview and its ranges: one set of lines at a time.
+    const preview = this.brush?.explore ? this.brush : null, resting = !preview && level < 2;
+    if (preview ?? this.proposal) this.#drawReach(ctx, preview ?? this.proposal, !resting);
+    if (resting) this.#drawRestingReach(ctx);
     if (this.brush && !this.brush.explore) this.#drawBrush(ctx);
     this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus, layout: this.#layout,
       imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
@@ -293,13 +294,13 @@ export class Renderer {
   }
 
   /** Ranges of the party token, or cells the GM can reveal in one go: amber = exploration, white = terrain only. */
-  #drawReach(ctx, { explore, glimpse }) {
+  #drawReach(ctx, { explore, glimpse }, outlined) {
     for (const [cells, tone, line] of [[glimpse, 'rgba(255,255,255,.34)', '#ffffff'], [explore, 'rgba(255,184,77,.42)', '#ffb84d']]) {
       if (!cells.length) continue;
       ctx.beginPath();
       for (const [q, r] of cells) this.#polygon(ctx, ...hexToWorld(q, r), CORNERS, 1, true);
       ctx.fillStyle = tone; ctx.fill();
-      this.#outline(ctx, cells, line, 3);
+      if (outlined) this.#outline(ctx, cells, line, 3);
     }
   }
 

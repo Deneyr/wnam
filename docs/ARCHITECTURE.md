@@ -77,7 +77,7 @@ Un groupe ne reçoit le territoire que des cases qu'il connaît, et seulement s'
 Les frontières sont tracées par territoire, car trois peuvent se rejoindre en un point. Les couleurs n'existent que dans l'outil Territoire (`render/layer-zones.js`) : de près, un bord pour le continent et un cœur pour le pays ; de loin, un aplat et un contour. Ce calque est gardé en image, pour que le survol reste fluide.
 
 ### Pions et noms
-`render/arrange.js` décide des places, sans rien dessiner ; `layer-marks.js` l'applique et `mark-shapes.js` dessine. L'ordre de priorité est fixe : groupe, lieux « case entière », villes, biomes, petits lieux, notes. Chaque image transmet à la suivante la place de chaque nom et la composition des piles : un nom ne bouge que si sa place devient gênante, et le seuil pour quitter une pile est plus haut que pour y entrer. Sans cette mémoire, tout clignoterait pendant un zoom.
+`render/arrange.js` décide des places, sans rien dessiner ; `layer-marks.js` l'applique et `mark-shapes.js` dessine. L'ordre de priorité est fixe : groupe, lieux « case entière », villes, biomes, petits lieux, notes. Chaque image transmet à la suivante la place de chaque nom et la composition des piles : un nom ne bouge que si sa place devient gênante, ou si une meilleure se libère franchement, et le seuil pour quitter une pile est plus haut que pour y entrer. Sans cette mémoire, tout clignoterait pendant un zoom.
 
 La fiche au survol (`ui/hover-card.js`) ne lit que la scène affichée. Chez un joueur, elle ne contient donc rien de plus que la projection.
 

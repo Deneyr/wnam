@@ -181,7 +181,13 @@ test('glisser le pion du groupe : ses deux portées ont chacune leur couleur', a
   assert.ok(explored > 100, `exploration : ${explored}`);
   assert.ok(glimpsed !== null && Math.abs(glimpsed) < 10, `terrain : ${glimpsed}`);
   assert.equal(beyond, null);
-  noErrors(p);
+  // While the fog is offered, the ranges stay drawn, also where there is nothing to lift.
+  await p.waitForSelector('.reveal:not([hidden])'); await p.keyboard.press('Enter'); await settle(p);
+  await drag(p, await cell(p, 4, -2), [33, 19]);
+  await p.waitForSelector('.reveal:not([hidden])');
+  const edge = await tint(2.5, -1); // between two explored cells, on the rim of the exploration range
+  assert.ok(edge > 100, `tracé : ${edge}`);
+noErrors(p);
 });
 
 test('pion du groupe arrêté entre deux cases : sur option, sans déplacer sa vision, puis reparti', async () => {

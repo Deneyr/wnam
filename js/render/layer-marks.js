@@ -85,9 +85,9 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
   }
   const around = new Grid();
   for (const m of heads) around.add(boxOf(m), m);
-  for (const { x, y, r, item } of heads) {
-    const k = item.sight ? r * 1.25 : r;
-    placer.block([x - k, y - k, x + k, y + k]);
+  for (const { x, y, r, item, full } of heads) {
+    const k = item.sight ? r * 1.25 : r, tall = full ? r * 0.87 : k; // a hexagon is less tall than wide: its name goes right below
+    placer.block([x - k, y - tall, x + k, y + tall]);
     if (item.sight) placer.block([x + r * 0.5, y - r * 2.1, x + r * 1.8, y - k]); // its pennant
   }
   for (const m of heads) {
@@ -153,6 +153,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
   const nameOf = (m) => {
     const { item, kind, r } = m, pawn = Boolean(item.sight), raw = (kind === 'poi' ? item.name : item.text)?.replace(/\s+/g, ' ');
     if (!raw || !(pawn || (level === 0 ? s > 15 : kind === 'poi' || item.kind === 'token'))) return;
+    if (pawn && level === 2) return; // from afar, the token is enough: its name would hide those of the lands
     const text = raw.length > 34 ? `${raw.slice(0, 33)}…` : raw, strong = pawn || (kind === 'poi' && fillsCell(item));
     const size = parchment ? (pawn ? 23 : 21) : strong ? 16 : 14;
     ctx.font = parchment ? `700 ${size}px ${PARCHMENT_FONT}` : `${strong ? 800 : kind === 'poi' ? 700 : 'italic 500'} ${size}px ${BODY}`;

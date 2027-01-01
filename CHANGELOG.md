@@ -1,5 +1,20 @@
 # Journal des versions
 
+## 1.17.3 (1er janvier 2027)
+
+- Archipels de la carte parchemin : île principale plus petite, et davantage d'îles autour.
+
+## 1.17.2 (1er janvier 2027)
+
+- **Noms sur la carte** : un nom écarté pendant un zoom reprend sa place, en général sous son pion, dès qu'elle est de nouveau libre. Avant, il restait à côté.
+- Au zoom Continents, le pion du groupe n'affiche plus son nom. La fiche au survol le donne toujours.
+- **Archipels de la carte parchemin** redessinés : une île principale, une ou deux plus petites et quelques îlots, aux côtes découpées comme celles des continents. Collines et petits bosquets n'apparaissent que de près.
+- Le nom d'un lieu « case entière » tient plus souvent sous son hexagone.
+
+## 1.17.1 (1er janvier 2027)
+
+- Le tracé des portées du groupe reste visible pendant que le site propose de lever la brume. Les cases à lever gardent leur teinte.
+
 ## 1.17.0 (1er janvier 2027)
 
 - **Lieu « Sur la carte »** : une quatrième visibilité, à côté de Auto, Montré et Caché. Le groupe voit le lieu au zoom Continents, même dans la brume ; de plus près, seulement une fois sa case explorée. Ce qu'il en sait suit toujours « Que sait le groupe ? ».

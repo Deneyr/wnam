@@ -232,6 +232,7 @@ function collectRelief(camera, read, onLand) {
   return out.sort((a, b) => a.y - b.y);
 }
 
+const NEAR_ISLES = 46; // px: width from which hills and woods can be made out
 /** Archipelagos: one drawing per biome, or per tile for the cells that belong to none. Every cell counts, on screen or not: otherwise the drawing would slide along with the view. */
 function collectIsles(scene, visible, s) {
   const groups = new Map();
@@ -254,7 +255,8 @@ function collectIsles(scene, visible, s) {
     }
     x /= n; y /= n;
     const wide = Math.sqrt(n / CHUNK_CELLS);
-    return { id, x, y, kind: n < 9 ? 'rocks' : 'isle', size: Math.max(15, 12 * s * (n < 9 ? 0.75 : wide)), pick: hash2(Math.round(x * 2), Math.round(y * 2)) };
+    const size = Math.max(17, 13 * s * (n < 9 ? 0.75 : wide));
+    return { id, x, y, kind: n < 9 ? 'rocks' : size < NEAR_ISLES ? 'isles' : 'isle', size, pick: hash2(Math.round(x * 2), Math.round(y * 2)) };
   });
   // Seen from afar they would pile up: of two neighbours, always the same one stays.
   return list.filter((g) => !list.some((o) => o !== g && (o.pick > g.pick || (o.pick === g.pick && o.id > g.id)) && Math.hypot(o.x - g.x, o.y - g.y) * s < 0.62 * Math.max(g.size, o.size)))

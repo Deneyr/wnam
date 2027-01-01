@@ -53,57 +53,75 @@ function melt(ctx, height) {
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.95)');
   ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = g; ctx.fillRect(-70, -height, 140, height + 6); ctx.restore();
 }
-function crown(ctx, x, y, r, rnd) {
+function crown(ctx, x, y, r, rnd, width = 5) {
   const n = 7, pts = Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * 6.283) * r * (0.9 + rnd() * 0.2), y + Math.sin((i / n) * 6.283) * r * 0.86]);
   ctx.beginPath();
   pts.forEach((p, i) => { const q = pts[(i + 1) % n], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; if (!i) ctx.moveTo(...p); ctx.quadraticCurveTo(mx + (mx - x) * 0.55, my + (my - y) * 0.55, ...q); });
-  ctx.closePath(); ctx.fillStyle = '#d9c48c'; ctx.fill(); ctx.lineWidth = 5; ctx.stroke();
+  ctx.closePath(); ctx.fillStyle = '#d9c48c'; ctx.fill(); ctx.lineWidth = width; ctx.stroke();
   ctx.save(); ctx.clip(); ctx.beginPath(); ctx.arc(x - r * 0.5, y - r * 0.45, r * 1.25, 0, 7); ctx.rect(x + 3 * r, y - 3 * r, -6 * r, 6 * r); ctx.fillStyle = 'rgba(74,44,14,.5)'; ctx.fill('evenodd'); ctx.restore();
 }
 
-/** Jagged shore around (x, y). */
+/** Jagged shore around (x, y). Capes and bays on a larger island: an even outline looks like a pebble. */
 function shore(x, y, a, b, rnd, n) {
-  const turn = [rnd() * 6.3, rnd() * 6.3];
+  const turn = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3], bays = a > 11 ? 0.13 : 0;
   return Array.from({ length: n }, (_, i) => {
-    const t = (i / n) * 6.283, d = 1 + 0.18 * Math.sin(2 * t + turn[0]) + 0.13 * Math.sin(3 * t + turn[1]) + (rnd() - 0.5) * 0.16;
+    const t = (i / n) * 6.283, d = 1 + 0.18 * Math.sin(2 * t + turn[0]) + (0.13 + bays * 0.4) * Math.sin(3 * t + turn[1]) + bays * Math.sin(5 * t + turn[2]) + (rnd() - 0.5) * (0.16 + bays);
     return [x + Math.cos(t) * a * d, y + Math.sin(t) * b * d];
   });
 }
-/** An islet: shading of the sea, a broken line off the shore, and a shore thicker away from the light, like the continents. */
-function islet(ctx, x, y, a, b, rnd) {
-  const pts = shore(x, y, a, b, rnd, a > 14 ? 17 : 9);
+/** An islet: shading of the sea, a broken line off the shore of the larger ones, and a shore thicker away from the light, like the continents. */
+function islet(ctx, x, y, a, b, rnd, bold = 1) {
+  const pts = shore(x, y, a, b, rnd, a > 11 ? 24 : 9), large = a > 11;
   const ring = (list) => { ctx.beginPath(); line(ctx, list); ctx.closePath(); };
   ctx.save();
-  ring(pts); ctx.strokeStyle = 'rgba(82,42,10,.13)'; ctx.lineWidth = 18; ctx.stroke(); ctx.lineWidth = 9; ctx.stroke();
-  ring(pts.map(([px, py]) => { const l = Math.hypot(px - x, py - y) || 1; return [px + ((px - x) / l) * 8, py + ((py - y) / l) * 8]; }));
-  ctx.strokeStyle = INK; ctx.setLineDash([11, 9]); ctx.lineDashOffset = rnd() * 20; ctx.lineWidth = 1.7; ctx.globalAlpha = 0.42; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-  ctx.save(); ctx.translate(1.6, 2.8); ring(pts); ctx.fillStyle = '#4a2d15'; ctx.fill(); ctx.restore();
-  ring(pts); ctx.fillStyle = '#ecd6a4'; ctx.fill(); ctx.lineWidth = 3.2; ctx.stroke();
+  ring(pts); ctx.strokeStyle = 'rgba(82,42,10,.13)'; ctx.lineWidth = large ? 15 : 9; ctx.stroke(); ctx.lineWidth = large ? 8 : 5; ctx.stroke();
+  if (large) {
+    ring(pts.map(([px, py]) => { const l = Math.hypot(px - x, py - y) || 1; return [px + ((px - x) / l) * 6.5, py + ((py - y) / l) * 6.5]; }));
+    ctx.strokeStyle = INK; ctx.setLineDash([11, 9]); ctx.lineDashOffset = rnd() * 20; ctx.lineWidth = 1.4; ctx.globalAlpha = 0.4; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+  ctx.save(); ctx.translate(1.1, large ? 2.2 : 1.5); ring(pts); ctx.fillStyle = '#4a2d15'; ctx.fill(); ctx.restore();
+  ring(pts); ctx.fillStyle = '#ecd6a4'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = (large ? 2.5 : 2) * bold; ctx.stroke();
   ctx.restore();
 }
-/** Rocks scattered around the middle, from the back to the front. */
-const scatter = (rnd, n) => { const from = rnd() * 6.283; return Array.from({ length: n }, (_, i) => { const t = from + (i / n) * 6.283 + rnd() * 0.7; return [Math.cos(t) * (41 + rnd() * 6), -21 + Math.sin(t) * (22 + rnd() * 5)]; }).sort((a, b) => a[1] - b[1]); };
-/** A bare rock: one bold outline, the far side in shadow. */
-function crag(ctx, x, y, h, rnd) {
-  const top = [x - 2 + rnd() * 4, y - h], left = jag([x - h * 0.42, y], top, 0.3, rnd, 2), right = jag(top, [x + h * 0.46, y + 1], 0.3, rnd, 2);
+/** Small woods, a few crowns huddled together: on an island this size, a tree drawn on its own would look like a giant. */
+function grove(ctx, x, y, n, rnd) {
+  const trees = Array.from({ length: n }, (_, i) => [x + (i - (n - 1) / 2) * 4.6 + (rnd() - 0.5) * 2, y + (i % 2 ? -3.2 : 0) + (rnd() - 0.5) * 1.5]);
+  for (const [tx, ty] of trees.sort((a, b) => a[1] - b[1])) crown(ctx, tx, ty, 3 + rnd() * 0.8, rnd, 1.5);
+}
+/** A low height, no taller than the island is deep. */
+function knoll(ctx, x, y, h, rnd) {
+  const top = [x - 1 + rnd() * 2, y - h], left = jag([x - h * 0.85, y], top, 0.24, rnd, 2), right = jag(top, [x + h * 0.9, y + 0.5], 0.24, rnd, 2);
   ctx.beginPath(); line(ctx, [...left, ...right]); ctx.closePath(); ctx.fillStyle = PAPER; ctx.fill();
-  ctx.beginPath(); line(ctx, [...right, [x + h * 0.06, y], [x + 1, y - h * 0.45]]); ctx.closePath(); ctx.fillStyle = 'rgba(74,40,14,.5)'; ctx.fill();
-  ctx.beginPath(); line(ctx, [...left, ...right]); ctx.lineWidth = 3.6; ctx.stroke();
+  ctx.beginPath(); line(ctx, [...right, [x + h * 0.2, y], [x + 0.5, y - h * 0.5]]); ctx.closePath(); ctx.fillStyle = 'rgba(74,40,14,.45)'; ctx.fill();
+  ctx.beginPath(); line(ctx, [...left, ...right]); ctx.lineWidth = 1.9; ctx.stroke();
+}
+/** One main island, two to four smaller ones, and a few islets trailing off, from the back to the front: [rank, x, y, a, b]. islets: the chance each has to be there. */
+function archipelago(rnd, islets) {
+  const side = rnd() < 0.5 ? -1 : 1;
+  const list = [[0, -10 * side, -25 + rnd() * 4, 21 + rnd() * 4, 10 + rnd() * 2], [1, 27 * side, -9 - rnd() * 3, 12 + rnd() * 2.5, 6 + rnd() * 1.5], [2, 27 * side, -37 + rnd() * 4, 9 + rnd() * 2.5, 5 + rnd()]];
+  if (rnd() < 0.7) list.push([2, (-31 + rnd() * 4) * side, -2 - rnd() * 3, 8 + rnd() * 2, 4.2 + rnd()]);
+  if (rnd() < 0.5) list.push([2, (-34 + rnd() * 5) * side, -46 + rnd() * 3, 7 + rnd() * 2, 4 + rnd()]);
+  for (const [x, y] of [[-47, -22], [-5, -3], [48, -24], [3, -48]]) if (rnd() < islets) list.push([3, (x + (rnd() - 0.5) * 5) * side, y + (rnd() - 0.5) * 4, 3 + rnd() * 2.2, 2.1 + rnd()]);
+  return list.sort((p, q) => p[2] - q[2]);
 }
 
 const DRAW = {
+  /** From afar: bare islands, like the continents. Anything on them would be a scribble. */
+  isles(ctx, rnd) { for (const [, ...isle] of archipelago(rnd, 0.25)) islet(ctx, ...isle, rnd, 1.5); },
   isle(ctx, rnd) {
-    const rocks = scatter(rnd, 2 + Math.floor(rnd() * 2)), rock = ([x, y]) => islet(ctx, x, y, 6.5 + rnd() * 3.5, 4.5 + rnd() * 1.5, rnd);
-    rocks.filter(([, y]) => y < -21).forEach(rock);
-    islet(ctx, 0, -20, 30 + rnd() * 6, 13 + rnd() * 3, rnd);
-    const tree = (x, y, r) => { ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x, y - 6); ctx.lineWidth = 4; ctx.stroke(); crown(ctx, x, y - 11, r, rnd); };
     const look = rnd();
-    if (look < 0.4) { crag(ctx, -7, -17, 34 + rnd() * 8, rnd); tree(16, -17, 9); }
-    else if (look < 0.7) { tree(-9, -21, 11); tree(8, -17, 10); }
-    else { crag(ctx, 8, -19, 27 + rnd() * 6, rnd); crag(ctx, -11, -16, 18 + rnd() * 5, rnd); }
-    rocks.filter(([, y]) => y >= -21).forEach(rock);
+    for (const [rank, x, y, a, b] of archipelago(rnd, 0.55)) {
+      islet(ctx, x, y, a, b, rnd);
+      if (rank === 0) {
+        if (look < 0.45) { knoll(ctx, x - 1, y, 10 + rnd() * 2, rnd); knoll(ctx, x - 10, y + 3, 7 + rnd() * 2, rnd); grove(ctx, x + 12, y + 3, 3, rnd); }
+        else if (look < 0.75) { grove(ctx, x - 9, y, 4, rnd); grove(ctx, x + 9, y + 4, 3, rnd); }
+        else { knoll(ctx, x + 8, y + 2, 9 + rnd() * 2, rnd); grove(ctx, x - 9, y + 2, 4, rnd); }
+      } else if (rank === 1) { if (look < 0.6) grove(ctx, x, y + 1, 2, rnd); else knoll(ctx, x, y + 2, 6, rnd); }
+    }
   },
-  rocks(ctx, rnd) { for (const [x, y] of [[-17, -27], [15, -24], [-3, -10]]) islet(ctx, x + (rnd() - 0.5) * 6, y, 9 + rnd() * 6, 6 + rnd() * 2, rnd); },
+  rocks(ctx, rnd) {
+    for (const [x, y, k] of [[-16, -29, 1], [17, -25, 1.25], [-4, -12, 1.4], [30, -9, 0.6], [-30, -14, 0.6]]) islet(ctx, x + (rnd() - 0.5) * 7, y + (rnd() - 0.5) * 3, (6 + rnd() * 3) * k, (4 + rnd() * 1.2) * k, rnd);
+  },
   mountain(ctx, rnd) {
     if (rnd() > 0.45) summit(ctx, rnd, { x: rnd() > 0.5 ? 26 : -26, width: 52, height: 40 + rnd() * 16 });
     summit(ctx, rnd, { width: 82 + rnd() * 12, height: 66 + rnd() * 18 }); melt(ctx, 15);
