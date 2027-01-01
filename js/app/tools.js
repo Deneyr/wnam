@@ -178,8 +178,8 @@ export const TOOLS = {
   },
   ping: {
     name: tr('Signal'), key: 'P', icon: 'circle-dot', cursor: 'crosshair',
-    help: tr('Clique pour attirer l’attention de toute la table sur un endroit. Rien n’est enregistré.'),
-    playerHelp: tr('Cliquez pour attirer l’attention de toute la table sur un endroit. Rien n’est enregistré.'),
+    help: tr('Clique pour attirer l’attention de toute la table sur un endroit. Rien n’est enregistré. Sans changer d’outil : Alt + clic, sauf avec Brouillard.'),
+    playerHelp: tr('Cliquez pour attirer l’attention de toute la table sur un endroit. Rien n’est enregistré. Sans changer d’outil : Alt + clic.'),
     click: (app, q, r) => app.ping(q, r),
   },
 };

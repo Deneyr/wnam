@@ -47,6 +47,7 @@ export class Renderer {
   brush = null; selection = null; selectedBiome = null; proposal = null; dragging = null; showGrid = true;
   /** Territory tool: { tones: Map territory → colour, active: layer being painted }; null otherwise. focus: see drawMarks. */
   zones = null; focus = {};
+  biomeNames = true;
   stats = { level: 0, count: 0, unit: 'cases', ms: 0 };
   onFrame = () => {};
 
@@ -282,13 +283,14 @@ export class Renderer {
     if (old) drawFrame(ctx, camera, weights.continents);
     if (this.zones) this.#zoneLayer.draw(ctx, { ...this.zones, scene, camera, visible: around, contours, ratio: this.#dpr });
     if (this.selectedBiome && level < 2) this.#outlineBiome(ctx, this.selectedBiome);
-    if (this.selection && level < 2) this.#outline(ctx, this.selection, '#ffffff', 3);
+    const unseen = this.focus.vast && level === 0 && !this.focus.names; // a continent or a country, whose name is not written from this close
+    if (this.selection && level < 2 && !unseen) this.#outline(ctx, this.selection, '#ffffff', 3);
     // Same colours for what is offered, the token's preview and its ranges: one set of lines at a time.
     const preview = this.brush?.explore ? this.brush : null, resting = !preview && level < 2;
     if (preview ?? this.proposal) this.#drawReach(ctx, preview ?? this.proposal, !resting);
     if (resting) this.#drawRestingReach(ctx);
     if (this.brush && !this.brush.explore) this.#drawBrush(ctx);
-    this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus, layout: this.#layout,
+    this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => (this.biomeNames ? scene.biomes(around()) : []), level, weights, dragging: this.dragging, focus: this.focus, layout: this.#layout,
       imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
     for (const e of this.#effects) this.#drawEffect(ctx, e, (now - e.t0) / e.life);
   }

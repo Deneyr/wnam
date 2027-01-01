@@ -2,7 +2,7 @@
 import { itemPoint, pawnReach, pawnSpot } from '../core/campaign.js';
 import { hexLine, worldToHex } from '../core/hex.js';
 import { MOVES, actionFor } from './shortcuts.js';
-import { TOOLS } from './tools.js';
+import { TOOLS, TOOLSETS } from './tools.js';
 
 const CLICK_SLOP = { touch: 10, other: 5 }; // a finger held still trembles more than a mouse
 const LONG_PRESS = 500;
@@ -16,6 +16,7 @@ export function bindInput(app, surface) {
   const pointers = new Map();
   let gesture = null;
   let strokes = 0;
+  let altClicked = false;
   let press = 0; // a finger held still asks for the menu: it has no right button
 
   const local = (e) => { const r = surface.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -73,7 +74,9 @@ export function bindInput(app, surface) {
     }
     const hit = !wantsPan && app.ui.tool === 'select' ? renderer.hit(...p) : null;
     const asks = e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)); // Ctrl+click is the right click of a Mac
-    gesture = { asks, type: hit && hit.kind !== 'pile' && app.canMove(hit) ? 'move' : 'pan', start: p, prev: p, hit, wantsPan, travelled: false };
+    const pings = e.button === 0 && e.altKey && !wantsPan && TOOLSETS[app.toolset].includes('ping'); // not with the Fog tool, where Alt hides: it has painted above
+    altClicked ||= pings;
+    gesture = { asks, pings, type: hit && hit.kind !== 'pile' && app.canMove(hit) ? 'move' : 'pan', start: p, prev: p, hit, wantsPan, travelled: false };
     if (gesture.type === 'pan') surface.style.cursor = 'grabbing';
   });
 
@@ -125,6 +128,7 @@ export function bindInput(app, surface) {
     if (g.type === 'paint') { if (g.pending) { gesture = g; paintTo(g.pending, e); gesture = null; } }
     else if (g.type === 'move' && g.travelled) app.move(g.hit, spotAt(p, g.hit.item));
     else if (!g.travelled && g.asks) { ask(p); return; }
+    else if (!g.travelled && g.pings) app.ping(...cellAt(p));
     else if (!g.travelled && !g.wantsPan) {
       if (tool().click) tool().click(app, ...cellAt(p));
       else if (g.hit?.kind !== 'pile') app.selectAt(g.hit, ...cellAt(p));
@@ -210,6 +214,8 @@ export function bindInput(app, surface) {
     else if (action) ACTS[action](e);
   });
   addEventListener('keyup', (e) => { held.delete(e.code); });
+  // Alt alone opens the browser's menu on some systems: not when it was held for a ping.
+  addEventListener('keyup', (e) => { if (e.key === 'Alt' && altClicked) { e.preventDefault(); altClicked = false; } });
   for (const type of ['keydown', 'keyup']) addEventListener(type, (e) => {
     if (e.key !== 'Shift' || typing(e.target)) return;
     app.magnet = type === 'keydown';

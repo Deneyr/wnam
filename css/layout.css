@@ -95,6 +95,8 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
   .zoom .count, .zoom .icon-btn[data-action="zoom"] { display: none; }
   .topbar .peers { display: none; }
   .topbar .status { font-size: 0; }
+  .topbar .leave { font-size: 0; gap: 0; padding: 0 8px; }
+  .topbar .leave .icon { display: block; }
 }
 
 /* Fallback message: appears only if startup is slow, so as not to flash on every opening. */

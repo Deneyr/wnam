@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cell, campaign, documents, drag, newGroup, newPage, newWorld, noErrors, openDemo, settle, setup, url, world } from './helpers.mjs';
+import { cell, campaign, documents, drag, namesOnMap, newGroup, newPage, newWorld, noErrors, openDemo, settle, setup, spyNames, url, world } from './helpers.mjs';
 
 setup();
 
@@ -716,5 +716,22 @@ test('clic droit, en mode Monde puis en campagne : rien n’est créé avant d�
   await p.mouse.click(at[0] + 200, at[1], { button: 'right' });
   assert.deepEqual(await entries(), ['Signal']);
   await p.waitForSelector('.ask:has-text("Zoome pour poser une note")');
+  noErrors(p);
+});
+
+test('mode Monde : un continent ou un pays sélectionné ne reste pas écrit au zoom Cases, sauf avec l’outil Nom', async () => {
+  const p = await newPage({ prepare: spyNames });
+  await newWorld(p);
+  await p.keyboard.press('n'); await p.mouse.click(...await cell(p, 0, 0)); await settle(p, 150); await p.keyboard.type('Aldémar'); await p.keyboard.press('Escape');
+  assert.ok((await namesOnMap(p)).includes('Aldémar')); // names are being placed: all of them show
+  await p.keyboard.press('Escape');
+  await p.click('.steps button:has-text("Biomes")'); await settle(p, 900);
+  const box = await p.locator('#map').boundingBox();
+  await p.mouse.click(box.x + box.width / 2 - 20, box.y + box.height / 2);
+  await p.waitForSelector('.inspector:has-text("Aldémar")');
+  assert.ok((await namesOnMap(p)).includes('Aldémar'));
+  await p.click('.steps button:has-text("Cases")'); await settle(p, 900);
+  assert.equal((await namesOnMap(p)).includes('Aldémar'), false);
+  assert.ok(await p.isVisible('.inspector:has-text("Aldémar")')); // still selected: its panel stays
   noErrors(p);
 });

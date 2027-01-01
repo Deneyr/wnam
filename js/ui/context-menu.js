@@ -22,7 +22,7 @@ export function mountContextMenu(app, surface) {
 
   const place = () => `${camera.x} ${camera.y} ${camera.s} ${camera.width} ${camera.height}`;
   const contextOf = () => `${app.mode} ${app.view} ${app.campaign?.id} ${app.world?.id}`;
-  const mark = () => { renderer.selection = [cell]; renderer.invalidate('marks'); };
+  const mark = () => { renderer.selection = [cell]; renderer.focus = { ...renderer.focus, vast: false }; renderer.invalidate('marks'); };
   const written = () => panel.querySelector('textarea, input[type="text"]')?.value.trim() ?? '';
 
   function close() {

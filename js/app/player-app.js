@@ -29,11 +29,15 @@ export class PlayerApp extends BaseApp {
   color = null;  // this player's own, given by the GM's side
   taken = [];    // colours held by someone, this player included
   canUndo = false; canRedo = false;
+  /** This player's own choice, kept in their browser. */
+  biomeNames = true;
 
   /** notify(message): see GmApp. */
   constructor(renderer, code, name, notify) {
     super(renderer);
     this.notify = notify;
+    try { this.biomeNames = localStorage.getItem('hexmonde.biomeNames') !== 'no'; } catch { /* a convenience */ }
+    renderer.biomeNames = this.biomeNames;
     this.code = code; this.userName = name;
     this.session = new GuestSession(getTransport(), code, { name, id: browserId() }, {
       onView: (keys, first) => {
@@ -72,6 +76,11 @@ export class PlayerApp extends BaseApp {
     this.renderer.camera.flyTo({ x, y, s });
     this.showPing({ q, r, color });
     this.notify(tr('Le MJ vous montre un endroit.'));
+  }
+  setBiomeNames(on) {
+    this.biomeNames = this.renderer.biomeNames = on;
+    try { localStorage.setItem('hexmonde.biomeNames', on ? 'yes' : 'no'); } catch { /* a convenience */ }
+    this.renderer.invalidate('marks');
   }
   start() { this.session.start(); }
 

@@ -1,7 +1,7 @@
 /** Top bar: world, mode, party, point of view, room. */
 import { PLAYER_COLORS } from '../core/annotations.js';
 import { askText, openDialog, toast } from './dialogs.js';
-import { button, fill, h, icon, iconButton, segmented } from './dom.js';
+import { button, fill, h, icon, iconButton, segmented, toggle } from './dom.js';
 import { openHelp } from './help.js';
 import { languageButton } from './language.js';
 import { openRoomPanel } from './room-panel.js';
@@ -79,6 +79,11 @@ const openColors = (app) => openDialog({ title: tr('Votre couleur'), cls: 'small
   return body;
 });
 
+const openPreferences = (app) => openDialog({ title: tr('Vos préférences'), cls: 'small' }, () => h('div', {},
+  h('p', { class: 'hint' }, tr('Pour vous seul, et gardées dans ce navigateur.')),
+  toggle(tr('Noms des biomes sur la carte'), app.biomeNames, (on) => app.setBiomeNames(on), tr('Sans eux, cliquez sur une case pour lire le nom de son biome.')),
+  toggle(tr('Arrêt entre deux cases'), app.midway, (on) => { app.setMidway(on); app.emit('context'); }, tr('Glissez le pion du groupe près d’un bord pour l’arrêter sur la frontière.'))));
+
 export function mountPlayerTopbar(app, bar, { leave }) {
   const undo = iconButton('undo-2', tr('Annuler votre dernière action (Ctrl+Z)'), () => app.undo());
   const redo = iconButton('redo-2', tr('Rétablir votre action (Ctrl+Maj+Z)'), () => app.redo(), { 'data-action': 'redo' });
@@ -90,8 +95,8 @@ export function mountPlayerTopbar(app, bar, { leave }) {
     h('ul', { class: 'peers', 'aria-label': tr('Joueurs connectés') }, app.peers.map((p) => h('li', { style: { '--c': p.color }, title: p.name }, p.name))),
     app.color && h('button', { type: 'button', class: 'icon-btn mine', style: { '--c': app.color }, 'aria-label': tr('Votre couleur'), title: tr('Votre couleur'), onclick: () => openColors(app) }),
     undo, redo,
-    iconButton('circle-question-mark', tr('Aide'), () => openHelp('player')), languageButton(),
-    button(tr('Quitter'), leave, { iconName: 'log-out', kind: 'on-dark' }));
+    iconButton('settings-2', tr('Vos préférences'), () => openPreferences(app)), iconButton('circle-question-mark', tr('Aide'), () => openHelp('player')), languageButton(),
+    button(tr('Quitter'), leave, { iconName: 'log-out', kind: 'on-dark leave', title: tr('Quitter') }));
   app.onChange((reason) => { if (reason === 'context') render(); showHistory(); });
   render(); showHistory();
 }

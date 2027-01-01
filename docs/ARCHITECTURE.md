@@ -44,7 +44,7 @@ Trois états par case : inconnue, terrain seul, explorée. Les données inconnue
 
 Visibilité d'un lieu, dans l'ordre : décision du MJ pour ce groupe (Montré, Caché ou Sur la carte), puis « secret », puis règle automatique (case explorée ; carte du continent pour les noms de continents et de pays). Un personnage doit en plus être à portée d'exploration du pion du groupe : un lieu découvert reste connu, un personnage se perd de vue. Sans pion sur la carte, la case explorée suffit.
 
-Le pion du groupe peut s'arrêter sur la frontière entre deux cases si la personne qui le glisse a activé l'option. C'est une préférence de son navigateur (`app.midway`), pas un réglage du pion. Sa position est la case qu'il quitte, et `toward` dit vers quelle voisine il va. Rien ne se révèle avant qu'il soit entièrement sur une case : la brume ne se lève pas, et les personnages en vue se calculent depuis `rest`, la dernière case où il s'est posé (`lastStand()`). `HostSession` calcule `rest` lui-même : un joueur pourrait mentir.
+Le pion du groupe peut s'arrêter sur la frontière entre deux cases si la personne qui le glisse a activé l'option. C'est une préférence de son navigateur (`app.midway`), pas un réglage du pion. Les noms des biomes en sont une autre, chez les joueurs (`app.biomeNames`). Sa position est la case qu'il quitte, et `toward` dit vers quelle voisine il va. Rien ne se révèle avant qu'il soit entièrement sur une case : la brume ne se lève pas, et les personnages en vue se calculent depuis `rest`, la dernière case où il s'est posé (`lastStand()`). `HostSession` calcule `rest` lui-même : un joueur pourrait mentir.
 
 ### Pions des groupes en mode Monde
 La scène du monde reçoit les pions de toutes les campagnes (`partyPawns`), marqués `scope: 'group'`. Ce sont des copies en lecture seule : un groupe ne se déplace que dans sa campagne. `renderer.findPawn()` les ignore, `renderer.pawns()` les donne tous.
@@ -81,7 +81,7 @@ Les frontières sont tracées par territoire, car trois peuvent se rejoindre en 
 
 La fiche au survol (`ui/hover-card.js`) ne lit que la scène affichée. Chez un joueur, elle ne contient donc rien de plus que la projection.
 
-Le menu du clic droit (`ui/context-menu.js`) suit la même règle. `input.js` reconnaît le geste (clic droit sans glisser, ou doigt immobile une demi-seconde) et appelle `app.openMenu`, que l'interface fournit. L'annotation n'est créée qu'une fois le texte validé : un clic parti par erreur ne doit pas arriver chez toute la table. En mode Monde, il n'y a pas de signal, qui pourrait désigner un secret ; de trop loin (`showsNotes()`), pas de note, qui tomberait au hasard sans se voir.
+Le menu du clic droit (`ui/context-menu.js`) suit la même règle. `input.js` reconnaît le geste (clic droit sans glisser, ou doigt immobile une demi-seconde) et appelle `app.openMenu`, que l'interface fournit. L'annotation n'est créée qu'une fois le texte validé : un clic parti par erreur ne doit pas arriver chez toute la table. En mode Monde, il n'y a pas de signal (ni par Alt + clic), qui pourrait désigner un secret ; de trop loin (`showsNotes()`), pas de note, qui tomberait au hasard sans se voir.
 
 ### Icônes importées
 Le fichier du MJ n'est jamais gardé : il est redessiné en une image carrée de 256 px, ou moins si elle pèse trop (`storage/icon-file.js`). La limite de poids ne doit pas monter : une page plus ancienne effacerait les icônes qui la dépassent. Un SVG ne peut donc rien exécuter, et le monde reste léger. Un portrait en dit autant qu'un nom : il n'est envoyé qu'au dernier degré d'identification.

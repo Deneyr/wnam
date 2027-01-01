@@ -40,6 +40,14 @@ export const documents = (page) => page.evaluate(() => new Promise((ok) => {
 }));
 export const world = async (page) => (await documents(page)).find((d) => d.biomes);
 export const campaign = async (page, name) => (await documents(page)).find((d) => d.fog && (!name || d.name === name));
+/** For newPage({ prepare }): records the names written on the map. */
+export const spyNames = async (context) => { await context.addInitScript(() => { const f = CanvasRenderingContext2D.prototype.fillText; window.written = new Set(); CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { window.written.add(t); return f.call(this, t, ...a); }; }); };
+/** Names written by the last drawing: nudges the map to get a whole new one. */
+export async function namesOnMap(page) {
+  await page.evaluate(() => window.written.clear());
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150);
+  return page.evaluate(() => [...window.written]);
+}
 export const settle = (page, ms = 650) => page.waitForTimeout(ms); // lets the deferred save go through
 
 export async function newWorld(page, name = 'Test') {

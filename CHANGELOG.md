@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 1.18.1 (2 janvier 2027)
+
+- **Alt + clic gauche pour signaler un endroit**, en campagne et chez les joueurs, sans changer d'outil ni rien sélectionner. Avec l'outil Brouillard, Alt garde son rôle : cacher. La touche E marche toujours.
+- **Préférences des joueurs**, dans le bandeau : afficher ou non les noms des biomes sur la carte. L'arrêt entre deux cases s'y règle aussi.
+- Pion du groupe arrêté entre deux cases : seule la case de départ est entourée, celle d'où il voit encore.
+- Le nom d'un continent ou d'un pays sélectionné ne reste plus affiché au zoom Cases, et sa case n'y est plus entourée.
+
 ## 1.18.0 (1er janvier 2027)
 
 - **Clic droit sur une case**, pour le MJ comme pour les joueurs : poser une note, un pion libre ou un signal sans changer d'outil. Au doigt, un appui long fait pareil. Rien n'est créé ni envoyé avant d'avoir validé.

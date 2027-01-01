@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { PeerServer } from 'peer';
-import { campaign, cell, drag, newGroup, newPage, newWorld, noErrors, settle, setup, world } from './helpers.mjs';
+import { campaign, cell, drag, namesOnMap, newGroup, newPage, newWorld, noErrors, settle, setup, spyNames, world } from './helpers.mjs';
 
 setup();
 
@@ -26,7 +26,7 @@ async function useLocalBroker(context) {
     ws.onClose(() => real.close());
   });
 }
-const visitor = (options) => newPage({ prepare: useLocalBroker, ...options });
+const visitor = (options) => newPage({ prepare: async (context) => { await useLocalBroker(context); await spyNames(context); }, ...options });
 
 async function openRoom(gm) {
   await gm.click('text=Ouvrir une room');
@@ -356,4 +356,69 @@ test('clic droit chez un joueur, et appui long au doigt : note sur une case, not
   const note = (await all()).find((a) => !a.on);
   assert.deepEqual([note.author, note.text, note.gmOnly], ['Bo', 'Par ici', undefined]);
   noErrors(gm, ana, bo);
+});
+
+test('préférences d’un joueur : sans les noms des biomes, pour lui seul, et encore après rechargement', async () => {
+  const gm = await visitor();
+  await newWorld(gm);
+  await gm.keyboard.press('b'); await gm.mouse.click(...await cell(gm, 0, 0)); await gm.keyboard.press('v'); await gm.mouse.click(...await cell(gm, 0, 0));
+  await gm.fill('.inspector input', 'Marches grises'); await settle(gm);
+  await newGroup(gm);
+  await gm.keyboard.press('g'); await gm.mouse.click(...await cell(gm, 0, 0)); await gm.keyboard.press('Enter'); await settle(gm);
+  await gm.keyboard.press('Delete'); await settle(gm); // a biome's name gives way to a token standing in its middle
+  assert.equal(Object.keys((await campaign(gm)).annotations).length, 0);
+  const ana = await join(await openRoom(gm), 'Ana'), bo = await join(await gm.inputValue('.share input'), 'Bo');
+  const biomes = async (p) => { await p.click('.steps button:has-text("Biomes")'); await settle(p, 900); };
+  await biomes(ana); await biomes(bo);
+  const reads = async (p) => (await namesOnMap(p)).includes('Marches grises');
+  assert.deepEqual([await reads(ana), await reads(bo)], [true, true]);
+  await ana.click('[aria-label="Vos préférences"]'); await ana.click('dialog .toggle:has-text("Noms des biomes")'); await ana.keyboard.press('Escape'); await settle(ana, 300);
+  assert.deepEqual([await reads(ana), await reads(bo)], [false, true]);
+  await ana.reload(); await ana.click('dialog button:has-text("Entrer")'); await ana.waitForSelector('.status[data-state=open]', { timeout: 30000 });
+  await biomes(ana);
+  assert.equal(await reads(ana), false);
+  // The name is hidden from the map, not from the player.
+  const box = await ana.locator('#map').boundingBox(); await ana.keyboard.press('Escape');
+  await ana.click('.steps button:has-text("Cases")'); await settle(ana, 900);
+  await ana.click('[aria-label="Tout voir"]'); await settle(ana, 900); await ana.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await ana.waitForSelector('.inspector:has-text("Marches grises")', { timeout: 8000 });
+  await ana.click('[aria-label="Vos préférences"]'); await settle(ana, 300); if (process.env.SHOT) await ana.screenshot({ path: process.env.SHOT });
+  await ana.keyboard.press('Escape');
+  for (const width of [390, 360]) { // the bar stays on one row on a phone
+    await ana.setViewportSize({ width, height: 780 }); await settle(ana, 300);
+    assert.ok((await ana.locator('.topbar').boundingBox()).height < 70, `${width} px`);
+  }
+  if (process.env.SHOT) await ana.screenshot({ path: process.env.SHOT.replace('.png', '-tel.png') });
+  noErrors(gm, ana, bo);
+});
+
+test('Alt + clic : signale à toute la table, sans rien poser ni sélectionner ; cache avec Brouillard, rien en mode Monde', async () => {
+  const gm = await visitor();
+  await newWorld(gm); await newGroup(gm);
+  const ana = await join(await openRoom(gm), 'Ana');
+  await gm.click('dialog >> text=Retour à la carte');
+  for (const p of [gm, ana]) await p.evaluate(() => { // the dot at the heart of a ping
+    const arc = CanvasRenderingContext2D.prototype.arc; window.pings = 0;
+    CanvasRenderingContext2D.prototype.arc = function (x, y, r, from, to) { if (r === 7 && to === 7) window.pings++; return arc.call(this, x, y, r, from, to); };
+  });
+  const at = await cell(gm, 2, 0);
+  const altClick = async (p) => { await p.keyboard.down('Alt'); await p.mouse.click(...at); await p.keyboard.up('Alt'); };
+  /** Who sees a ping after this; then waits for it to fade. */
+  const seen = async (act) => { for (const p of [gm, ana]) await p.evaluate(() => { window.pings = 0; }); await act(); await settle(gm, 700); const out = []; for (const p of [gm, ana]) out.push(await p.evaluate(() => window.pings > 0)); await settle(gm, 2800); return out; };
+  const notes = async () => Object.keys((await campaign(gm)).annotations).length, open = (p) => p.locator('#inspector').isVisible();
+
+  await gm.keyboard.press('v');
+  assert.deepEqual([await seen(() => altClick(gm)), await open(gm)], [[true, true], false]);
+  assert.deepEqual([await seen(() => altClick(ana)), await open(ana)], [[true, true], false]);
+  await gm.keyboard.press('a');
+  assert.deepEqual([await seen(() => altClick(gm)), await notes()], [[true, true], 0]);
+  await gm.keyboard.press('v');
+  assert.deepEqual(await seen(async () => { await gm.keyboard.down('Alt'); await drag(gm, at, [60, 0]); await gm.keyboard.up('Alt'); }), [false, false]); // a drag moves the map
+  await gm.keyboard.press('f'); await gm.mouse.click(...at); await settle(gm);
+  const known = async () => Object.values((await campaign(gm)).fog).join('').replace(/0/g, '').length;
+  assert.ok(await known() > 0);
+  assert.deepEqual([await seen(() => altClick(gm)), await known()], [[false, false], 0]);
+  await gm.keyboard.press('v'); await gm.click('.topbar >> text=Monde');
+  assert.deepEqual(await seen(() => altClick(gm)), [false, false]);
+  noErrors(gm, ana);
 });

@@ -1,8 +1,9 @@
 /** What the GM and the players have in common: map, selection, tools. */
-import { DIRS, hexToWorld } from '../core/hex.js';
+import { hexToWorld } from '../core/hex.js';
 import { randomId } from '../core/ids.js';
 import { ANNOTATION_COLORS } from '../core/annotations.js';
-import { FOG } from '../core/campaign.js';
+import { FOG, lastStand } from '../core/campaign.js';
+import { poiType } from '../core/poi-types.js';
 
 export class BaseApp {
   ui = {
@@ -67,9 +68,9 @@ export class BaseApp {
   updateSelectionMark() {
     const t = this.selection;
     const at = !t ? null : t.kind === 'cell' ? t : this.findItem(t);
-    const next = DIRS[at?.toward]; // on a border: both cells
-    this.renderer.selection = at ? [[at.q, at.r], ...(next ? [[at.q + next[0], at.r + next[1]]] : [])] : null;
-    this.renderer.focus = { ...this.renderer.focus, id: t?.id };
+    const stand = at && lastStand(at); // on a border: the cell it has left, where it still sees from
+    this.renderer.selection = at ? [[stand.q, stand.r]] : null;
+    this.renderer.focus = { ...this.renderer.focus, id: t?.id, vast: Boolean(t?.kind === 'poi' && at && poiType(at.type).atlas) };
     this.renderer.invalidate('marks');
   }
 

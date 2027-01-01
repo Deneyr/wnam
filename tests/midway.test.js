@@ -5,6 +5,7 @@ import { createWorld } from '../js/core/world.js';
 import { createStore } from '../js/core/store.js';
 import { sanitizeAnnotation } from '../js/core/annotations.js';
 import { DIRS, hexToWorld } from '../js/core/hex.js';
+import { BaseApp } from '../js/app/base-app.js';
 
 const pawn = { id: 'pion', q: 0, r: 0, kind: 'token', text: 'G', color: '#d8432f', author: '', sight: 2 };
 const between = (a, b, k = 0.5) => { const [p, q] = [hexToWorld(...a), hexToWorld(...b)]; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
@@ -64,4 +65,11 @@ test('arrivée sur une case : seulement une fois le pion entièrement dessus', (
   assert.equal(standsOn(at({}), 1, 0), false); // in sight, but not reached
   assert.equal(standsOn(at({ toward: 0, rest: { q: 0, r: 0 } }), 0, 0), false);
   assert.equal(standsOn({ annotations: {} }, 7, 7), true); // no token: nothing to wait for
+});
+
+test('sélection : entre deux cases, seule la case de départ est entourée, même loin d’elle', () => {
+  const tokens = [{ ...pawn, toward: 0, rest: { q: 0, r: 0 } }, { ...pawn, id: 'loin', q: 4, toward: 2, rest: { q: 1, r: -1 } }, { ...pawn, id: 'pose', q: 3 }];
+  const app = new BaseApp({ focus: {}, scene: { annotations: () => tokens, pois: () => [] }, invalidate() {} });
+  const marked = (id) => { app.select({ kind: 'annotation', id }); return app.renderer.selection; };
+  assert.deepEqual([marked('pion'), marked('loin'), marked('pose')], [[[0, 0]], [[1, -1]], [[3, 0]]]);
 });

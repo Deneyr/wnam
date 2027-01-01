@@ -41,7 +41,7 @@ export const showsNotes = (level, s) => level === 0 || (level === 1 && s > 5);
 export const emptyLayout = () => ({ spots: new Map(), piles: new Map() });
 
 /**
- * focus: { id, names } — the selected item, and all the large names when the current tool asks for them.
+ * focus: { id, names } — the selected item, and all the large names when the current tool asks for them. The renderer also reads vast: the selection is a continent or a country.
  * layout: see emptyLayout(); what this frame passes on to the next.
  * Returns the hits, topmost last: { x, y, r, id, kind, item, pile? } — pile: the items underneath. kind 'pile': the counter itself.
  */
@@ -117,7 +117,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     const style = styles[poi.type];
     // While editing the world, every name stays visible so it can be moved, except at the Hexes zoom:
     // a country does not fit on screen there, the banner names it (ui/place-banner.js).
-    const wanted = drag || (!scene.hasFog() && (level > 0 || focus.names || focus.id === poi.id));
+    const wanted = drag || (!scene.hasFog() && (level > 0 || focus.names));
     if (!wanted && !style.levels.includes(level)) continue;
     if (poi.type === 'country' && level === 1 && scene.atlas()) {
       const { a, b, i } = cellToChunk(poi.q, poi.r);

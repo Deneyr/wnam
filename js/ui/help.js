@@ -22,7 +22,7 @@ export function openHelp(role = 'gm') {
         step('cloud-fog', tr('La brume'), tr('Tout ce que votre groupe ignore. Elle se lève quand le MJ vous fait découvrir un lieu. Un « ? » marque ce que vous n’avez pas encore identifié. Dézoomez : la carte des continents apparaît, si le MJ vous l’a donnée.')),
         step('sticky-note', tr('Annotations'), tr('Posez des notes et des pions : tout le groupe les voit, et ils restent d’une session à l’autre.')),
         step('circle-dot', tr('Signal'), tr('Cliquez pour montrer un endroit aux autres.'))),
-      keys([[tr('Molette'), tr('Zoomer et dézoomer')], [tr('Glisser'), tr('Se déplacer')], [tr('Clic droit'), tr('Poser une note, un pion ou un signal (au doigt : appui long)')], moving(), [keyLabel('ping'), tr('Signal sous la souris')], [keyLabel('pawn'), tr('Aller au pion du groupe')], [tools('player'), tr('Outils')], ['Ctrl Z', tr('Annuler votre dernière action')], [tr('Suppr'), tr('Supprimer la sélection')]]), change(role, close), version()));
+      keys([[tr('Molette'), tr('Zoomer et dézoomer')], [tr('Glisser'), tr('Se déplacer')], [tr('Clic droit'), tr('Poser une note, un pion ou un signal (au doigt : appui long)')], moving(), [tr('Alt + clic'), tr('Signaler un endroit')], [keyLabel('ping'), tr('Signal sous la souris')], [keyLabel('pawn'), tr('Aller au pion du groupe')], [tools('player'), tr('Outils')], ['Ctrl Z', tr('Annuler votre dernière action')], [tr('Suppr'), tr('Supprimer la sélection')]]), change(role, close), version()));
   }
   return openDialog({ title: tr('Comment ça marche') }, (close) => h('div', {},
     h('ul', { class: 'steps-list' },
@@ -32,6 +32,6 @@ export function openHelp(role = 'gm') {
       step('question', tr('Pions inconnus'), tr('Un lieu ou un personnage découvert n’est d’abord qu’un « ? ». Clique dessus pour donner son type, puis tout le reste.')),
       step('radio', tr('3. Room'), tr('Tes joueurs rejoignent avec un lien et ne reçoivent que ce que leur groupe connaît.'))),
     keys([[tr('Molette'), tr('Zoomer et dézoomer')], [tr('Clic droit'), tr('Poser une note, un pion ou un signal (au doigt : appui long)')], [tr('Clic droit glissé'), tr('Déplacer la carte avec n’importe quel outil')], [tr('Espace'), tr('Idem, en glissant')],
-      moving(), [keyLabel('ping'), tr('Signal sous la souris')], [keyLabel('show'), tr('Montrer aux joueurs, sous la souris')], [keyLabel('pawn'), tr('Aller au pion du groupe')],
+      moving(), [tr('Alt + clic'), tr('Signaler un endroit')], [keyLabel('ping'), tr('Signal sous la souris')], [keyLabel('show'), tr('Montrer aux joueurs, sous la souris')], [keyLabel('pawn'), tr('Aller au pion du groupe')],
       [tools('world'), tr('Outils du mode Monde')], [tools('campaign'), tr('Outils du mode Campagne')], [tr('Maj'), tr('Emboîter un biome avec ses voisins')], ['Alt', tr('Cacher, avec l’outil Brouillard')], [tr('Entrée / Échap'), tr('Lever la brume proposée, ou la laisser')], ['Ctrl Z', tr('Annuler la dernière action')], [tr('Suppr'), tr('Supprimer la sélection')]]), change(role, close), version()));
 }

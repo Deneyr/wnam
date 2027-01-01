@@ -19,7 +19,7 @@ export const openShortcuts = (role = 'gm') => openDialog({ title: tr('Raccourcis
     const keys = shortcuts(), chosen = Object.keys(LAYOUTS).find((l) => Object.keys(MOVES).every((id) => keys[id] === LAYOUTS[l][id]));
     fill(list,
       group(tr('Se déplacer'), mine.filter((a) => a.id in MOVES), segmented(tr('Touches de déplacement'), [{ id: 'zqsd', name: 'ZQSD' }, { id: 'wasd', name: 'WASD' }], chosen, useLayout)),
-      group(tr('Actions'), mine.filter((a) => !(a.id in MOVES))),
+      group(tr('Actions'), mine.filter((a) => !(a.id in MOVES)), h('p', { class: 'hint' }, tr('Alt + clic signale aussi un endroit. Ce geste ne change pas.'))),
       ...(role === 'player' ? [group(tr('Outils'), tools('player'))] : [group(tr('Outils du mode Monde'), tools('world')), group(tr('Outils du mode Campagne'), tools('campaign'))]));
     if (focus) list.querySelector(`[data-action="${focus}"]`)?.focus();
   };
