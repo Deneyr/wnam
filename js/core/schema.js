@@ -7,7 +7,7 @@
 import { CHUNK_CELLS, cellToChunk, chunkCenter, chunkKey, parseKey } from './chunks.js';
 import { BIOME_SPACING, biomeKey } from './biomes.js';
 import { hexDisk, hexDistance } from './hex.js';
-import { cleanText, isCoord, isId, sanitizeAnnotation } from './annotations.js';
+import { PLAYER_COLORS, cleanText, isCoord, isId, sanitizeAnnotation } from './annotations.js';
 import { CAMPAIGN_FORMAT, CAMPAIGN_VERSION, EMPTY_FOG } from './campaign.js';
 import { isPoiType, poiType } from './poi-types.js';
 import { isTerrain } from './terrain.js';
@@ -160,6 +160,17 @@ function cleanWorld(raw) {
   };
 }
 
+/** A colour belongs to one player: the first one wins. */
+function cleanPlayers(raw) {
+  const held = new Set();
+  return collect(raw, (p, key) => {
+    const name = cleanText(p?.name, 30).trim();
+    if (!isId(key) || !name || !PLAYER_COLORS.includes(p.color) || held.has(p.color)) return null;
+    held.add(p.color);
+    return { name, color: p.color, seen: Number.isFinite(p.seen) ? p.seen : 0 };
+  });
+}
+
 function cleanCampaign(raw) {
   if (!isId(raw.id) || !isId(raw.worldId)) throw new FileError(tr('Cette campagne n’a pas d’identifiant valide.'));
   return {
@@ -174,6 +185,7 @@ function cleanCampaign(raw) {
     known: collect(raw.known, (level, id) => ([0, 1, 2].includes(level) && isId(id) ? level : null)),
     ...(raw.legacy === true && { legacy: true }),
     moved: collect(raw.moved, (at, id) => (isId(id) && isCoord(at?.q) && isCoord(at?.r) ? { q: at.q, r: at.r } : null)),
+    players: cleanPlayers(raw.players),
     annotations: collect(raw.annotations, (a, id) => (a?.id === id ? sanitizeAnnotation(a) : null)),
   };
 }

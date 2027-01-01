@@ -105,6 +105,15 @@ L'hôte garde la dernière vue envoyée et ne transmet que l'écart, regroupé t
 
 Un joueur voit ses propres modifications tout de suite, sans attendre l'accord du MJ. L'hôte retient donc les annotations que chacun a touchées : si l'écart ne les contient pas, il renvoie sa version à ce joueur. Après une rafale de messages écartés sans être lus, il lui renvoie toute la vue (`welcome`).
 
+### Joueurs : couleurs, annulation, priorité du MJ
+`core/players.js` attribue les couleurs et les range dans `campaign.players`. Un joueur est reconnu par un identifiant gardé dans son navigateur, sinon par son nom. Cet identifiant vaut une couleur : il n'est jamais transmis aux autres.
+
+L'historique de chaque joueur est tenu par `HostSession`, pas par son navigateur : seul le MJ sait à coup sûr si un élément est resté tel que le joueur l'a laissé. Sinon, l'annulation est refusée. Cet historique survit à une reconnexion, pas à la fermeture de la room.
+
+Les actions des joueurs n'entrent pas dans l'historique du MJ. `store.follow()` en informe toutefois ses étapes : annuler un changement de couleur ne doit pas ramener le pion qu'un joueur a déplacé ensuite. Les champs de position (`PLACE`) forment un tout.
+
+Deux modifications simultanées : chaque envoi est numéroté, et un message écrit par un joueur avant d'avoir reçu celle du MJ est écarté. Entre joueurs, la dernière arrivée compte.
+
 ### Sauvegarde
 IndexedDB est la copie de travail. Le dossier en est un double, écrit 1,5 s après la dernière modification. À la connexion, `storage/reconcile.js` compare les dates : la version la plus récente gagne, l'autre est archivée. Un fichier modifié par un autre programme est archivé avant d'être remplacé.
 

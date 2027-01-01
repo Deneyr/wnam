@@ -4,25 +4,51 @@ import { GuestSession } from '../net/guest-session.js';
 import { getTransport } from '../net/transports.js';
 import { createPlayerScene } from '../render/scene.js';
 import { hexToWorld } from '../core/hex.js';
+import { isId } from '../core/annotations.js';
+import { randomId } from '../core/ids.js';
 import { tr } from '../core/i18n.js';
+
+/** Told to the GM only, who gives this browser its colour back from one session to the next. */
+function browserId() {
+  try {
+    const known = localStorage.getItem('hexmonde.player');
+    if (isId(known)) return known;
+    const id = randomId();
+    localStorage.setItem('hexmonde.player', id);
+    return id;
+  } catch { return randomId(); }
+}
+const ANSWERS = {
+  undo: tr('Votre dernière action est annulée.'), redo: tr('Votre action est rétablie.'),
+  stale: tr('Impossible : quelqu’un a modifié cet élément depuis. Sa version reste.'),
+};
 
 export class PlayerApp extends BaseApp {
   role = 'player'; toolset = 'player'; mode = 'player'; view = 'group';
   status = 'connecting'; peers = []; saveState = 'saved';
+  color = null;  // this player's own, given by the GM's side
+  taken = [];    // colours held by someone, this player included
+  canUndo = false; canRedo = false;
 
   /** notify(message): see GmApp. */
   constructor(renderer, code, name, notify) {
     super(renderer);
     this.notify = notify;
     this.code = code; this.userName = name;
-    this.session = new GuestSession(getTransport(), code, name, {
+    this.session = new GuestSession(getTransport(), code, { name, id: browserId() }, {
       onView: (keys, first) => {
         if (keys?.length === 0) renderer.invalidate('marks'); else renderer.refresh(keys ?? undefined);
         if (first) renderer.fit(false, false);
         this.updateSelectionMark();
         this.emit(keys ? 'data' : 'context');
       },
-      onPeers: (peers) => { this.peers = peers; this.emit('context'); },
+      onPeers: (peers, taken) => { this.peers = peers; this.taken = taken; this.emit('context'); },
+      onYou: ({ color }) => this.#wear(color),
+      onHistory: ({ undo, redo, done }) => {
+        this.canUndo = undo; this.canRedo = redo;
+        if (done) notify(ANSWERS[done]);
+        this.emit('history');
+      },
       onPing: (ping) => this.showPing(ping),
       onLook: (look) => this.whenFree(() => this.#look(look)),
       onStatus: (status, detail) => { this.status = status; this.detail = detail; this.emit('context'); },
@@ -31,6 +57,15 @@ export class PlayerApp extends BaseApp {
     renderer.setScene(createPlayerScene(() => this.session.view));
     addEventListener('pagehide', () => this.session.leave());
   }
+  /** Also the colour of their next notes and tokens, unless they have picked another one for those. */
+  #wear(color) {
+    if (!this.color || this.ui.color === this.color) this.ui.color = color;
+    this.color = color;
+    this.emit('context');
+  }
+  chooseColor(color) { if (this.status === 'open') this.session.setColor(color); }
+  undo() { if (this.status === 'open' && this.canUndo) this.session.undo(); }
+  redo() { if (this.status === 'open' && this.canRedo) this.session.redo(); }
   /** The GM shows the table a spot: the view glides there, at the GM's zoom. */
   #look({ q, r, s, color }) {
     const [x, y] = hexToWorld(q, r);

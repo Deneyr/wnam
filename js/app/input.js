@@ -181,6 +181,7 @@ export function bindInput(app, surface) {
     if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); app.spaceHeld = true; surface.style.cursor = 'grab'; return; }
     if (app.proposal && e.key === 'Escape') { app.dismissProposal(); return; }
     if (app.proposal && e.key === 'Enter' && !e.target.closest?.('button')) { app.acceptProposal(); return; }
+    if (app.guestMove?.shown && e.key === 'Escape' && !app.selection) { app.hideGuestMove(); return; }
     if (app.landfalls?.length && e.key === 'Escape' && !app.selection) { app.settleLandfall(false); return; }
     if (app.discoveries?.length && e.key === 'Escape' && !app.selection) { app.dismissDiscoveries(); return; }
     if (e.key === 'Escape') { app.select(null); app.setTool('select'); return; }

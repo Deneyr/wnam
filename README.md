@@ -14,7 +14,7 @@ A 100% static site in plain JavaScript, with no build step and no dependency to 
 - **Hidden continents**: each party gets the map of the continents you choose, with or without country borders, and does not even know the others exist.
 - **Three zoom levels**: hexes, biomes, continents, with an adjustable switch to continents for small maps, and an optional parchment map with inked coasts and relief. Only what is on screen gets drawn.
 - **Campaigns**: each party has its own fog, tokens to identify ("?", then the type, then everything) and annotations, on a shared world. A character has the same position for all, or one per party.
-- **Rooms**: players join with a link or a code, and only receive what their party knows. The GM can bring every screen to the same spot.
+- **Rooms**: players join with a link or a code, and only receive what their party knows. The GM can bring every screen to the same spot. Each player has their own colour and their own undo.
 - **Keyboard shortcuts** everyone can change, with WASD or ZQSD to move around.
 - **Saving** in the browser, and in a folder on the computer if the GM chooses one.
 - **English and French**, following the browser or your own choice.

@@ -1,9 +1,11 @@
 /** Top bar: world, mode, party, point of view, room. */
-import { askText, toast } from './dialogs.js';
+import { PLAYER_COLORS } from '../core/annotations.js';
+import { askText, openDialog, toast } from './dialogs.js';
 import { button, fill, h, icon, iconButton, segmented } from './dom.js';
 import { openHelp } from './help.js';
 import { languageButton } from './language.js';
 import { openRoomPanel } from './room-panel.js';
+import { colorPicker } from './toolbar.js';
 import { tr } from '../core/i18n.js';
 
 const logo = () => h('img', { src: 'assets/icon.svg', alt: 'WNAM', class: 'logo', width: 40, height: 40 });
@@ -68,14 +70,28 @@ async function switchGroup(app, select) {
 
 const STATUS = { connecting: tr('Connexion…'), reconnecting: tr('Connexion perdue, nouvelle tentative…'), open: tr('Connecté'), ended: tr('Session terminée') };
 
+const openColors = (app) => openDialog({ title: tr('Votre couleur'), cls: 'small' }, (close) => {
+  const body = h('div', {});
+  const render = () => fill(body, h('p', {}, tr('Celle de vos signaux, de vos prochaines notes et de vos prochains pions. Le MJ la garde pour vous d’une session à l’autre.')),
+    colorPicker(app.color, (color) => { app.chooseColor(color); close(); }, { colors: PLAYER_COLORS, taken: app.taken }));
+  app.onChange((reason) => { if (reason === 'context' && body.isConnected) render(); });
+  render();
+  return body;
+});
+
 export function mountPlayerTopbar(app, bar, { leave }) {
+  const undo = iconButton('undo-2', tr('Annuler votre dernière action (Ctrl+Z)'), () => app.undo());
+  const redo = iconButton('redo-2', tr('Rétablir votre action (Ctrl+Maj+Z)'), () => app.redo(), { 'data-action': 'redo' });
+  const showHistory = () => { undo.disabled = !app.canUndo; redo.disabled = !app.canRedo; };
   const render = () => fill(bar, 
     h('span', { class: 'brand' }, logo(), h('strong', {}, app.groupName || 'WNAM')),
     h('span', { class: 'status', 'data-state': app.status, role: 'status' }, STATUS[app.status]),
     h('span', { class: 'spacer' }),
     h('ul', { class: 'peers', 'aria-label': tr('Joueurs connectés') }, app.peers.map((p) => h('li', { style: { '--c': p.color }, title: p.name }, p.name))),
+    app.color && h('button', { type: 'button', class: 'icon-btn mine', style: { '--c': app.color }, 'aria-label': tr('Votre couleur'), title: tr('Votre couleur'), onclick: () => openColors(app) }),
+    undo, redo,
     iconButton('circle-question-mark', tr('Aide'), () => openHelp('player')), languageButton(),
     button(tr('Quitter'), leave, { iconName: 'log-out', kind: 'on-dark' }));
-  app.onChange((reason) => { if (reason === 'context') render(); });
-  render();
+  app.onChange((reason) => { if (reason === 'context') render(); showHistory(); });
+  render(); showHistory();
 }

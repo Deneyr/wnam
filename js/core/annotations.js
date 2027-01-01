@@ -1,6 +1,10 @@
 /** Annotations: notes and tokens. Same shape in the world file and in campaign files. */
 const ANNOTATION_KINDS = ['note', 'token'];
-export const ANNOTATION_COLORS = ['#d8432f', '#e08a1e', '#2f8f5b', '#2276b8', '#7c4bb0', '#14233a'];
+/** The GM's own: no player can have it. */
+export const GM_COLOR = '#d8432f';
+/** One per player, in the order they are given out: neighbours in this list are easy to tell apart. */
+export const PLAYER_COLORS = ['#2276b8', '#e08a1e', '#2f8f5b', '#7c4bb0', '#d6579c', '#16a8a2', '#85522b', '#4f9fe0', '#9c9410', '#7a1f3d', '#878c96', '#14233a'];
+export const ANNOTATION_COLORS = [GM_COLOR, ...PLAYER_COLORS];
 export const MAX_TEXT = 500;
 export const MAX_SIGHT = 10;
 const MAX_COORD = 100000;
@@ -37,5 +41,12 @@ export function sanitizeAnnotation(raw) {
     }
   }
   return out;
+}
+/** Where an annotation is: these fields only make sense together. */
+export const PLACE = ['q', 'r', 'toward', 'rest'];
+/** Names of the fields that differ between two versions of an annotation; ['id'] if only one of the two exists. */
+export function changedFields(a, b) {
+  if (!a || !b) return a || b ? ['id'] : [];
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]));
 }
 export { isCoord };

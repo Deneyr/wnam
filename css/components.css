@@ -81,9 +81,11 @@ button.brand:hover { background: var(--frame-raised); }
 .poi-grid button:hover { background: var(--mist); }
 .poi-grid button[aria-pressed="true"] { background: var(--c); color: #fff; }
 .poi-grid button[aria-pressed="true"] .icon { color: #fff; }
-.colors { display: flex; gap: 8px; }
+.colors { display: grid; grid-template-columns: repeat(7, 32px); gap: 7px 6px; }
 .colors button { width: 32px; height: 32px; border-radius: 50%; background: var(--c); transition: transform .15s var(--ease); }
 .colors button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink); transform: scale(.86); }
+.colors button:disabled { opacity: .3; background: linear-gradient(to top right, var(--c) 46%, var(--paper) 46% 54%, var(--c) 54%); cursor: not-allowed; }
+.icon-btn.mine::before { content: ""; width: 22px; height: 22px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--on-frame); }
 
 /* Fields */
 .field { display: grid; gap: 5px; }

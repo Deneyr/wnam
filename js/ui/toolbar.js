@@ -49,8 +49,12 @@ const terrains = (app, resetLabel, list = TERRAINS) => h('div', { class: 'swatch
 const typeGrid = (types, value, onpick) => h('div', { class: 'poi-grid' }, types.map((t) =>
   h('button', { type: 'button', 'aria-pressed': String(value === t.id), style: { '--c': t.tone }, onclick: () => onpick(t.id) }, icon(t.icon, 20), h('span', {}, t.name))));
 
-export const colorPicker = (value, onpick) => h('div', { class: 'colors', role: 'group', 'aria-label': tr('Couleur') },
-  ANNOTATION_COLORS.map((c, i) => h('button', { type: 'button', style: { '--c': c }, 'aria-label': tr('Couleur {n}', { n: i + 1 }), 'aria-pressed': String(c === value), onclick: () => onpick(c) })));
+/** taken: colours that cannot be chosen. */
+export const colorPicker = (value, onpick, { colors = ANNOTATION_COLORS, taken = [] } = {}) => h('div', { class: 'colors', role: 'group', 'aria-label': tr('Couleur') },
+  colors.map((c, i) => {
+    const label = tr('Couleur {n}', { n: i + 1 }), held = taken.includes(c) && c !== value;
+    return h('button', { type: 'button', style: { '--c': c }, 'aria-label': held ? tr('Couleur {n}, déjà prise', { n: i + 1 }) : label, title: held && tr('Déjà prise'), disabled: held, 'aria-pressed': String(c === value), onclick: () => onpick(c) });
+  }));
 
 export const KINDS = [{ id: 'note', name: tr('Note'), iconName: 'sticky-note' }, { id: 'token', name: tr('Pion'), iconName: 'user' }];
 

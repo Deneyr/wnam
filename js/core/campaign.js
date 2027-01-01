@@ -8,6 +8,7 @@
  *   relief      true: on a parchment map (world.parchment), relief also shows where the party has not been; false by default
  *   known       { poiId: 0 | 1 | 2 } — what the party knows about a token: nothing ("?"), its type, everything
  *   moved       { poiId: { q, r } } — a character's position for this party; without an entry, the world's. None for a shared one (see world.js)
+ *   players     who has sat at this table, and their colour: see players.js. For the GM only
  *   annotations { id: annotation } — shared with the party, unless gmOnly
  */
 import { CHUNK_CELLS, chunkKey, cellToChunk } from './chunks.js';
@@ -25,7 +26,7 @@ export const EMPTY_FOG = '0'.repeat(CHUNK_CELLS);
 export const createCampaign = (world, name) => ({
   format: CAMPAIGN_FORMAT, version: CAMPAIGN_VERSION, id: randomId(), name,
   worldId: world.id, worldName: world.name,
-  atlas: 'all', frontiers: false, relief: false, fog: {}, revealed: {}, known: {}, moved: {}, annotations: {},
+  atlas: 'all', frontiers: false, relief: false, fog: {}, revealed: {}, known: {}, moved: {}, players: {}, annotations: {},
 });
 
 export function fogAt(campaign, q, r) {

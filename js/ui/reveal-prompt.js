@@ -1,8 +1,9 @@
 /**
  * The GM's non-blocking banner:
  *  1. lift the fog around the token that has just moved?
- *  2. give the map of a continent the party has just set foot on?
- *  3. tokens the party has just stopped on without knowing what they are.
+ *  2. a player has moved the party token: bring it back?
+ *  3. give the map of a continent the party has just set foot on?
+ *  4. tokens the party has just stopped on without knowing what they are.
  */
 import { KNOWN } from '../core/campaign.js';
 import { poiType } from '../core/poi-types.js';
@@ -20,8 +21,12 @@ export function mountRevealPrompt(app, root) {
       h('div', {},
         button(tr('Lever'), () => app.acceptProposal(), { kind: 'primary', title: tr('Entrée') }),
         button(tr('Laisser'), () => app.dismissProposal(), { title: tr('Échap') }),
-        button(tr('Toujours lever'), () => app.acceptProposal(true), { kind: 'quiet', title: tr('Lève la brume et ne demande plus pour ce pion') }))];
+        button(tr('Toujours lever'), () => app.acceptProposal(true), { kind: 'quiet', title: tr('Lève la brume et ne demande plus pour ce pion') }),
+        app.guestMove?.id === p.id && back())];
   };
+  const back = () => button(tr('Ramener le pion'), () => app.bringBack(), { iconName: 'undo-2', kind: 'quiet', title: tr('Déplacé par {name}', { name: app.guestMove.by }) });
+  const moved = ({ by }) => [h('p', {}, icon('users', 20), h('span', {}, tr('{name} a déplacé le pion du groupe.', { name: by }))),
+    h('div', {}, back(), iconButton('x', tr('Fermer'), () => app.hideGuestMove()))];
   const landfall = ([id]) => {
     const land = app.world.pois[id];
     return [h('p', {}, icon('globe', 20), h('span', {}, tr('{group} explore {land} sans en avoir la carte. La lui donner ?', { group: app.campaign.name, land: land?.name || tr('Continent sans nom') }))),
@@ -39,10 +44,10 @@ export function mountRevealPrompt(app, root) {
         ids.length > MAX_SHOWN && h('span', { class: 'hint' }, tr('et {n} de plus', { n: ids.length - MAX_SHOWN })))];
   };
   const render = () => {
-    const { proposal, landfalls, discoveries: found } = app;
-    root.hidden = !proposal && !landfalls.length && !found.length;
-    root.dataset.kind = proposal ? 'fog' : landfalls.length ? 'land' : 'found';
-    if (!root.hidden) fill(root, proposal ? fog(proposal) : landfalls.length ? landfall(landfalls) : discoveries(found));
+    const { proposal, guestMove, landfalls, discoveries: found } = app, move = guestMove?.shown;
+    root.hidden = !proposal && !move && !landfalls.length && !found.length;
+    root.dataset.kind = proposal ? 'fog' : move ? 'move' : landfalls.length ? 'land' : 'found';
+    if (!root.hidden) fill(root, proposal ? fog(proposal) : move ? moved(guestMove) : landfalls.length ? landfall(landfalls) : discoveries(found));
   };
   app.onChange((reason) => { if (reason === 'proposal' || reason === 'context') render(); });
   render();

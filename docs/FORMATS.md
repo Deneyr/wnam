@@ -63,6 +63,9 @@ Version 3 → 4 : un biome désignait son territoire (`z`), et un pays son conti
   "revealed": { "<poiId>": true },      // true montré, false caché ; absent = automatique
   "known": { "<poiId>": 1 },            // 0 « ? », 1 type, 2 tout ; absent = 0, ou 2 si le pion est obvious
   "moved": { "<poiId>": { "q": 1, "r": 2 } }, // position d'un personnage pour ce groupe, s'il n'est pas "shared"
+  "players": {                          // MJ seulement, jamais envoyé : couleur de chaque joueur, douze au plus
+    "<clé>": { "name": "Ana", "color": "#2276b8", "seen": 1798656141000 } // clé : identifiant gardé dans le navigateur du joueur ; seen : dernière arrivée
+  },
   "annotations": {
     "<id>": {
       "id": "<id>", "q": 0, "r": 0,
@@ -102,23 +105,29 @@ Produite par `projectForPlayers()`. C'est tout ce qu'un joueur reçoit.
 
 Un pion non identifié y a pour type `unknown-place` ou `unknown-character`, sans nom ni description.
 
-## Protocole des rooms, version 8
+## Protocole des rooms, version 9
 
 JSON, un objet par message.
 
 | Sens | Message | Contenu |
 |---|---|---|
-| joueur → MJ | `hello` | `v`, `name` |
-| | `ann:put` | `ann` |
-| | `ann:del` | `id` |
+| joueur → MJ | `hello` | `v`, `name`, `id` (identifiant du navigateur, pour retrouver sa couleur) |
+| | `ann:put` | `ann`, `n` |
+| | `ann:del` | `id`, `n` |
+| | `undo`, `redo` | |
+| | `color` | `color` : celle que le joueur voudrait |
 | | `ping` | `q`, `r` |
 | | `alive` | |
-| MJ → joueur | `welcome` | `v`, `view`, `you` |
-| | `patch` | `patch: { set, del, meta }` |
-| | `peers` | `list` |
+| MJ → joueur | `welcome` | `v`, `view`, `you: { name, color }`, `n` |
+| | `patch` | `patch: { set, del, meta }`, `n` |
+| | `peers` | `list`, `taken` : couleurs prises, absents compris |
+| | `you` | `you` : sa couleur a changé |
+| | `history` | `undo`, `redo` : ce qu'il peut faire ; `done: 'undo' \| 'redo' \| 'stale'` en réponse à sa demande |
 | | `ping` | `q`, `r`, `by`, `color` |
 | | `look` | `q`, `r`, `s` (zoom, en pixels par case), `color` : amener la vue ici. Ignoré avant la 1.14 |
 | | `alive`, `bye` | |
 | | `refused` | `reason: 'version' \| 'full'` |
+
+`n` est le numéro du dernier `patch`. Le joueur renvoie celui qu'il a reçu : si le MJ a modifié l'annotation depuis, le message est écarté.
 
 Limites côté MJ : 24 joueurs, 1 000 annotations par campagne, 20 000 caractères par message, débit limité par joueur.

@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 1.15.0 (1er janvier 2027)
+
+- **Une couleur par joueur** : douze couleurs, jamais deux fois la même, et le rouge réservé au MJ. Avant, deux joueurs pouvaient avoir la même après un départ, et le sixième recevait celle du MJ.
+- Chaque joueur peut **choisir la sienne** parmi celles qui restent, avec la pastille de la barre du haut. Ses prochaines notes et ses prochains pions la prennent.
+- La campagne **retient la couleur de chacun** d'une session à l'autre. Si les douze sont prises, celle de l'absent le plus ancien se libère. Au-delà de douze joueurs connectés, des couleurs se partagent.
+- **Ctrl+Z pour les joueurs**, et deux boutons : chacun annule et rétablit ses seules actions. Si quelqu'un a modifié l'élément depuis, sa version reste et le joueur en est averti.
+- **Ramener le pion** : quand un joueur déplace le pion du groupe, le MJ peut le remettre où il était, depuis le bandeau ou le panneau du pion. La brume déjà levée le reste.
+- **Le MJ a priorité** : s'il modifie un élément au même moment qu'un joueur, c'est sa version qui compte.
+- Corrigé : annuler une action du MJ sur un pion ou une note effaçait aussi ce qu'un joueur y avait changé ensuite.
+- Notes et pions : treize couleurs au choix au lieu de six.
+- Protocole des rooms : version 9. Le MJ et les joueurs doivent recharger la page. Formats de fichier : champ facultatif `players` dans la campagne. Une page restée sur une version précédente ne connaît pas les nouvelles couleurs et les remplacerait par du rouge.
+
 ## 1.14.0 (1er janvier 2027)
 
 - **Montrer aux joueurs** : le MJ amène la vue de tous les joueurs sur une case, à son niveau de zoom. Bouton dans le panneau de droite quand une room est ouverte avec des joueurs, ou touche R sous la souris. La brume ne change pas.

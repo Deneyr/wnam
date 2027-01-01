@@ -40,7 +40,7 @@ export class BaseApp {
   whenFree(fn) { if (this.#busy) this.#next = fn; else fn(); }
 
   onChange(fn) { this.#listeners.add(fn); }
-  /** reason: 'ui' | 'data' | 'selection' | 'context' */
+  /** reason: 'ui' | 'data' | 'selection' | 'context' | 'history' (a player's undo and redo) */
   emit(reason) { for (const fn of this.#listeners) fn(reason); }
 
   setTool(tool) { this.ui.tool = tool; this.renderer.brush = null; this.renderer.invalidate('marks'); this.emit('ui'); }

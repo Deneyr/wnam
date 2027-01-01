@@ -2,8 +2,9 @@
  * GM side of a room. Has authority: filters what goes out, checks everything that comes in.
  * No DOM and no storage access, so that it could one day run on a server.
  */
-import { ANNOTATION_COLORS, cleanText, isCoord, isDirection, isId, sanitizeAnnotation } from '../core/annotations.js';
+import { PLACE, changedFields, cleanText, isCoord, isDirection, isId, sanitizeAnnotation } from '../core/annotations.js';
 import { lastStand } from '../core/campaign.js';
+import { heldColors, seatPlayer, takeColor } from '../core/players.js';
 import { diffViews, emptyView } from '../core/projection.js';
 import { HEARTBEAT_MS, MAX_MESSAGE, PROTOCOL_VERSION, SILENCE_MS, decode } from './protocol.js';
 import { tr } from '../core/i18n.js';
@@ -12,15 +13,21 @@ const MAX_PEERS = 24;
 const MAX_ANNOTATIONS = 1000;
 const RATE = { burst: 40, perSecond: 20 };
 const CALM_MS = 1000;
+const MAX_STEPS = 50;
 
 export class HostSession {
   #peers = new Map(); #sent = emptyView(); #wire = null; #flush = 0; #beat = 0;
+  #stories = new Map();  // each player's own steps, { undo, redo }: kept when they reconnect
+  #n = 0;                // number of the latest patch
+  #fresh = new Set();    // annotations the GM has changed since that patch
+  #gmAt = new Map();     // annotation → number of the patch that carried the GM's latest change
 
   /**
    * @param deps.getView()             current projection for the party
    * @param deps.getAnnotation(id)     campaign annotation, gmOnly ones included
    * @param deps.countAnnotations()
-   * @param deps.putAnnotation(ann, author) / deps.removeAnnotation(id)
+   * @param deps.putAnnotation(ann, by) / deps.removeAnnotation(id)   by: the player's name, null when they undo or redo
+   * @param deps.getPlayers() / deps.editPlayers(ops)   campaign.players, see core/players.js
    * @param deps.onPeers(list) · deps.onPing(ping) · deps.onStatus(status, err)
    */
   constructor(transport, deps) { this.transport = transport; this.deps = deps; }
@@ -45,8 +52,9 @@ export class HostSession {
     this.deps.onStatus('closed');
   }
 
-  /** Call after any change to the world or the campaign: batches and sends only the difference. */
-  sync() {
+  /** Call after any change to the world or the campaign: batches and sends only the difference. byGm: ids of the annotations changed by the GM. */
+  sync(byGm = []) {
+    for (const id of byGm) this.#fresh.add(id);
     this.#flush ||= setTimeout(() => { this.#flush = 0; this.#publish(); }, 50);
   }
 
@@ -55,7 +63,9 @@ export class HostSession {
     const view = structuredClone(this.deps.getView());
     const patch = diffViews(this.#sent, view);
     this.#sent = view;
-    const text = patch && JSON.stringify({ t: 'patch', patch });
+    if (patch) { this.#n++; for (const id of this.#fresh) this.#gmAt.set(id, this.#n); }
+    this.#fresh.clear();
+    const text = patch && JSON.stringify({ t: 'patch', patch, n: this.#n });
     const sent = new Set([...Object.keys(patch?.set.annotations ?? {}), ...(patch?.del.annotations ?? [])]);
     for (const peer of this.#peers.values()) {
       if (!peer.name || peer === except) continue;
@@ -67,7 +77,7 @@ export class HostSession {
         else (fix.del.annotations ??= []).push(id);
       }
       peer.touched.clear();
-      if (fix.set.annotations || fix.del.annotations) this.#send(peer.id, { t: 'patch', patch: fix });
+      if (fix.set.annotations || fix.del.annotations) this.#send(peer.id, { t: 'patch', patch: fix, n: this.#n });
     }
   }
 
@@ -91,12 +101,15 @@ export class HostSession {
     peer.seen = Date.now();
     if (msg.t === 'hello') return this.#welcome(peer, msg);
     if (!peer.name) return; // nothing is accepted before the introduction
-    if (msg.t === 'ann:put') { this.#touch(peer, msg.ann?.id); this.#putAnnotation(peer, msg.ann); }
+    if (msg.t === 'ann:put') { this.#touch(peer, msg.ann?.id); if (!this.#tooLate(msg.ann?.id, msg.n)) this.#putAnnotation(peer, msg.ann); }
     else if (msg.t === 'ann:del' && isId(msg.id)) {
       this.#touch(peer, msg.id);
       const current = this.deps.getAnnotation(msg.id);
-      if (current && !current.gmOnly && !current.sight) this.deps.removeAnnotation(msg.id);
-    } else if (msg.t === 'ping' && isCoord(msg.q) && isCoord(msg.r)) this.ping(msg.q, msg.r, peer.name, peer.color);
+      if (current && !current.gmOnly && !current.sight && !this.#tooLate(msg.id, msg.n)) this.#change(peer, current, undefined);
+    } else if (msg.t === 'undo') this.#rewind(peer, 'undo', 'redo');
+    else if (msg.t === 'redo') this.#rewind(peer, 'redo', 'undo');
+    else if (msg.t === 'color') this.#recolor(peer, msg.color);
+    else if (msg.t === 'ping' && isCoord(msg.q) && isCoord(msg.r)) this.ping(msg.q, msg.r, peer.name, peer.color);
   }
 
   #welcome(peer, msg) {
@@ -104,7 +117,10 @@ export class HostSession {
     if (msg.v !== PROTOCOL_VERSION) return refuse('version');
     if (this.peers.length >= MAX_PEERS) return refuse('full');
     peer.name = cleanText(msg.name, 30).trim() || tr('Joueur');
-    peer.color = ANNOTATION_COLORS[this.peers.length % ANNOTATION_COLORS.length];
+    const present = new Set([...this.#peers.values()].filter((p) => p !== peer && p.name).map((p) => p.key ?? p.id));
+    const { key, color, ops } = seatPlayer(this.deps.getPlayers(), present, { id: isId(msg.id) ? msg.id : null, name: peer.name }, Date.now());
+    Object.assign(peer, { key, color });
+    if (ops.length) this.deps.editPlayers(ops);
     // Pending messages go out first, so that everyone starts again from the same base.
     this.#sendAll(peer);
     this.#announce();
@@ -114,7 +130,18 @@ export class HostSession {
   #sendAll(peer) {
     this.#publish(peer);
     peer.touched.clear();
-    this.#send(peer.id, { t: 'welcome', v: PROTOCOL_VERSION, view: this.#sent, you: { name: peer.name, color: peer.color } });
+    this.#send(peer.id, { t: 'welcome', v: PROTOCOL_VERSION, view: this.#sent, you: this.#you(peer), n: this.#n });
+    peer.told = '';
+    this.#tell(peer);
+  }
+  #you({ name, color }) { return { name, color }; }
+
+  #recolor(peer, color) {
+    const ops = takeColor(this.deps.getPlayers(), peer.key, color);
+    if (!ops) return; // taken meanwhile: their list of free colours is already on its way
+    this.deps.editPlayers(ops);
+    for (const p of this.#peers.values()) if (p.name && p.key === peer.key) { p.color = color; this.#send(p.id, { t: 'you', you: this.#you(p) }); }
+    this.#announce();
   }
 
   /** The player shows their changes without waiting, so always send the GM's version back. */
@@ -141,7 +168,56 @@ export class HostSession {
       if (isDirection(raw.toward)) Object.assign(ann, { toward: raw.toward, rest: lastStand(current) }); // rest: worked out here, never taken from the player
     }
     ann.author = current ? current.author : peer.name;
-    this.deps.putAnnotation(ann);
+    this.#change(peer, current, ann);
+  }
+
+  /** The GM comes first: has the GM changed this annotation in a way the player had not received when they changed it too? */
+  #tooLate(id, n) { return this.#fresh.has(id) || (this.#gmAt.get(id) ?? 0) > (Number.isInteger(n) ? n : 0); }
+
+  // ——— Each player's own history ———
+  // Kept here rather than on their side: only the GM knows for sure whether an annotation is still as the player left it.
+  #story(peer) {
+    const key = peer.key ?? peer.id;
+    if (!this.#stories.has(key)) this.#stories.set(key, { undo: [], redo: [] });
+    return this.#stories.get(key);
+  }
+  #apply(id, ann, by) { if (ann) this.deps.putAnnotation(ann, by); else this.deps.removeAnnotation(id); }
+
+  #change(peer, before, after) {
+    const fields = changedFields(before, after);
+    if (!fields.length) return;
+    const { id } = before ?? after, story = this.#story(peer), last = story.undo.at(-1);
+    this.#apply(id, after, peer.name);
+    // Continuous typing counts as one step, each move as its own: same rule as for the GM.
+    const merge = before && after && !fields.some((f) => PLACE.includes(f)) ? fields.join() : null;
+    if (merge && last?.id === id && last.merge === merge && !changedFields(last.after, before).length) last.after = after;
+    else story.undo.push({ id, before, after, merge });
+    if (story.undo.length > MAX_STEPS) story.undo.shift();
+    story.redo = [];
+    this.#tell(peer);
+  }
+
+  #rewind(peer, from, to) {
+    const story = this.#story(peer), step = story[from].pop();
+    if (!step) return this.#tell(peer);
+    const [now, next] = from === 'undo' ? [step.after, step.before] : [step.before, step.after];
+    const current = this.deps.getAnnotation(step.id);
+    if (changedFields(current, now).length || (next && !current && this.deps.countAnnotations() >= MAX_ANNOTATIONS)) {
+      // Someone has changed it since: their version stays, and no older step about it holds any more.
+      for (const side of ['undo', 'redo']) story[side] = story[side].filter((s) => s.id !== step.id);
+      return this.#tell(peer, 'stale');
+    }
+    step.merge = null;
+    story[to].push(step);
+    this.#apply(step.id, next, null);
+    this.#tell(peer, from);
+  }
+
+  /** What the player can undo or redo, and how their request went. Said only when it changes: typing sends a message per letter. */
+  #tell(peer, done) {
+    const story = this.#story(peer), state = { undo: story.undo.length > 0, redo: story.redo.length > 0 }, told = JSON.stringify(state);
+    if (done || peer.told !== told) this.#send(peer.id, { t: 'history', ...state, done });
+    peer.told = told;
   }
 
   /** Rate limit per player: a runaway client cannot freeze the game. */
@@ -160,7 +236,7 @@ export class HostSession {
     }
     this.#broadcast({ t: 'alive' });
   }
-  #announce() { const list = this.peers.map(({ name, color }) => ({ name, color })); this.#broadcast({ t: 'peers', list }); this.deps.onPeers(this.peers); }
+  #announce() { const list = this.peers.map(({ name, color }) => ({ name, color })); this.#broadcast({ t: 'peers', list, taken: heldColors(this.deps.getPlayers()) }); this.deps.onPeers(this.peers); }
   #send(id, msg) { this.#wire?.send(id, JSON.stringify(msg)); }
   #broadcast(msg) { const text = JSON.stringify(msg); for (const p of this.#peers.values()) if (p.name) this.#wire?.send(p.id, text); }
 }

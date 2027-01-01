@@ -15,11 +15,8 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 
 ## Lots décidés avec le propriétaire (janvier 2027)
 
-Le lot A, confort de partie, est dans la 1.14.
+Le lot A, confort de partie, est dans la 1.14 ; le lot B, joueurs, dans la 1.15.
 
-- [ ] **Lot B, joueurs.**
-  - Une couleur par joueur, toutes différentes : 12 couleurs, le rouge du MJ réservé, les prises grisées. Elle sert aussi par défaut à ses notes et à ses pions. La campagne retient qui avait laquelle, par un identifiant gardé dans le navigateur, sinon par le nom. La couleur d'un absent reste réservée ; les 12 prises, celle de l'absent le plus ancien se libère. Aujourd'hui, deux joueurs peuvent avoir la même après un départ.
-  - Ctrl+Z pour les joueurs, sur leurs propres actions. Le MJ a toujours priorité : sans effet s'il a modifié l'élément depuis, et son propre Ctrl+Z ne touche jamais aux actions des joueurs. Un bouton « Ramener le pion » annule pour lui un déplacement du pion par un joueur.
 - [ ] **Lot C, lisibilité.** Maquettes avant de coder.
   - Lieux en hexagone, arête en haut comme les cases ; personnages ronds. Le pion du groupe reste un hexagone pointe en haut, avec son halo et son fanion. Option « case entière » par lieu, par défaut pour les capitales ; un « ? » garde la petite taille, pour ne pas trahir ce qu'il est.
   - Noms : plusieurs positions possibles, priorités fixes, stabilité pendant le zoom, pile avec compteur pour les pions d'une même case.

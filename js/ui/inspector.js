@@ -189,6 +189,8 @@ function annotationPanel(app, ann) {
       : field(tr('Texte'), text('textarea', ann.text, (v) => edit({ text: v }), { maxLength: MAX_TEXT, rows: 4 })),
     !ann.sight && segmented(tr('Type'), KINDS, ann.kind, (kind) => edit({ kind })),
     colorPicker(ann.color, (color) => edit({ color })),
+    ann.sight && app.role === 'gm' && app.guestMove?.id === ann.id && h('div', { class: 'field' }, h('p', { class: 'hint' }, tr('Déplacé par {name}', { name: app.guestMove.by })),
+      h('span', {}, button(tr('Ramener le pion'), () => app.bringBack(), { iconName: 'undo-2' }))),
     ann.sight && app.role === 'gm' && app.mode === 'campaign' && pawnSettings(app, ann, edit),
     app.role === 'player' && ann.sight && h('p', { class: 'hint' }, tr('Pion du groupe : vous pouvez le déplacer, le MJ décide de ce que vous découvrez.')),
     app.role === 'player' && ann.sight && midwayToggle(app, tr('Réglage personnel : glissez le pion près d’un bord pour l’arrêter sur la frontière. Rien ne se révèle tant qu’il n’est pas entièrement sur une case.')),

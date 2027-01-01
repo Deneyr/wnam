@@ -5,7 +5,7 @@ import { buildAtlas } from '../core/atlas.js';
 import { borderedCountries, isPoiVisible, keepKnowledge, projectForPlayers, showsRelief, spansFor } from '../core/projection.js';
 import { poiType } from '../core/poi-types.js';
 import { createStore } from '../core/store.js';
-import { ANNOTATION_COLORS } from '../core/annotations.js';
+import { ANNOTATION_COLORS, GM_COLOR, PLACE, changedFields } from '../core/annotations.js';
 import { parseKey } from '../core/chunks.js';
 import { hexToWorld } from '../core/hex.js';
 import { chunksTouching, findBiome } from '../core/biomes.js';
@@ -19,10 +19,10 @@ import { createGodScene, createPlayerScene } from '../render/scene.js';
 import { NEW_PAWN, TOOLSETS } from './tools.js';
 import { tr } from '../core/i18n.js';
 
-const GM_COLOR = '#d8432f';
 const SAVE_DELAY = 400;
 const ATLAS_DELAY = 1500;
 const STRAY_DELAY = 250;
+const MOVE_SHOWN = 12000;
 
 export class GmApp extends BaseApp {
   role = 'gm'; userName = tr('MJ');
@@ -36,6 +36,8 @@ export class GmApp extends BaseApp {
   landfalls = [];      // continents the party has just set foot on without owning their map (ids)
   stray = { count: 0, at: null }; // land without a continent, known while the Territory tool is in use
   proposal = null;     // fog to lift around a token: { id, q, r, name, explore, glimpse }
+  guestMove = null;    // a player has moved the party token: { id, by, from, to, shown }, for as long as it stays there
+  #byPlayer = false;   // the change under way is a player's
   #worldStore = null; #campaignStore = null; #scenes = {}; #group = null; #atlas = { value: null }; #spans = null; #pending = new Map(); #timer = 0; #release = null; #met = new Set(); #trodden = new Set(); #strayTimer = 0;
 
   /** notify(message, kind): shows a message; provided by the interface, which this module knows nothing about. */
@@ -127,6 +129,7 @@ export class GmApp extends BaseApp {
 
   #loadCampaign(doc) {
     this.#propose(null);
+    this.guestMove = null;
     this.#group = this.#spans = null;
     if (doc.legacy) { keepKnowledge(this.world, doc); this.#save(doc); }
     this.#campaignStore = createStore(doc);
@@ -226,6 +229,7 @@ export class GmApp extends BaseApp {
     if (touches('biomes', 'cells') || (touches('continents') && this.#atlas.given !== 'all') || (touches('countries') && this.#atlas.bordered)) this.#atlas.dirty = true;
     if (touches('continents', 'countries', 'atlas')) this.#spans = null;
     this.#checkProposal();
+    this.#checkGuestMove();
     const keys = ops.flatMap(({ path: [name, id] }) => (name === 'biomes' ? chunksTouching(...parseKey(id)) : ['cells', 'fog', 'continents', 'countries'].includes(name) ? [id] : []));
     // Giving or withdrawing a country's name moves the borders the party sees.
     const renamed = this.view === 'group' && this.mode === 'campaign' && touches('atlas', 'revealed');
@@ -233,7 +237,7 @@ export class GmApp extends BaseApp {
     if (renamed) this.renderer.refresh();
     else if (keys.length) this.renderer.refresh([...new Set(keys)], store === this.#campaignStore); else this.renderer.invalidate('marks');
     this.#save(store.doc);
-    this.room?.session.sync();
+    this.room?.session.sync(this.#byPlayer ? [] : ops.filter((op) => op.path[0] === 'annotations').map((op) => op.path[1]));
     this.#watchDiscoveries(store === this.#campaignStore || this.mode === 'campaign'); // a shared character moves in the world
     if (touches('fog', 'atlas', 'continents')) this.#watchLands(touches('fog'));
     this.updateSelectionMark();
@@ -357,11 +361,39 @@ export class GmApp extends BaseApp {
   acceptProposal(always = false) {
     const p = this.proposal;
     if (!p) return;
+    this.hideGuestMove();
     this.#propose(null);
     this.editCampaign(tr('Brume levée'), setFogAreas(this.campaign, [[p.glimpse, FOG.GLIMPSED], [p.explore, FOG.EXPLORED]]));
     if (always) this.putAnnotation({ ...this.campaign.annotations[p.id], scope: 'campaign' }, { autoReveal: true });
   }
-  dismissProposal() { this.#propose(null); }
+  dismissProposal() { this.hideGuestMove(); this.#propose(null); }
+
+  // ——— Party token moved by a player ———
+  /** Offers the GM to bring the token back: on the banner for a moment, in its panel for as long as it stays there. */
+  #noticeGuestMove(id, by, { q, r, toward, rest }) {
+    const now = this.campaign.annotations[id];
+    const move = { id, by, from: { q, r, toward, rest }, to: { q: now.q, r: now.r, toward: now.toward }, shown: true };
+    this.guestMove = move;
+    setTimeout(() => { if (this.guestMove === move) this.hideGuestMove(); }, MOVE_SHOWN);
+    this.emit('data'); this.emit('proposal');
+  }
+  hideGuestMove() {
+    if (!this.guestMove?.shown) return;
+    this.guestMove.shown = false;
+    this.emit('proposal');
+  }
+  #checkGuestMove() {
+    if (!this.guestMove) return;
+    const { id, to } = this.guestMove, pawn = this.campaign?.annotations[id];
+    if (pawn && pawn.q === to.q && pawn.r === to.r && pawn.toward === to.toward) return;
+    this.guestMove = null;
+    this.emit('proposal');
+  }
+  /** One of the GM's own steps: it can be undone, and the player cannot undo past it. Fog already lifted stays so. */
+  bringBack() {
+    const { id, from } = this.guestMove ?? {};
+    if (id) this.putAnnotation({ ...this.campaign.annotations[id], scope: 'campaign' }, from);
+  }
 
   // ——— Discoveries ———
   /** Records the tokens the party has stopped on. announce: tell the GM about new "?" ones. One seen from a distance stays a "?" without a word. */
@@ -481,7 +513,7 @@ export class GmApp extends BaseApp {
   async openRoom() {
     if (this.room || !this.campaign) return;
     const store = this.#campaignStore;
-    const silent = { undoable: false };
+    const asPlayer = (edit) => { this.#byPlayer = true; try { edit(); } finally { this.#byPlayer = false; } };
     let code = this.#lastCode() ?? randomRoomCode();
     let attempts = 0;
     const start = async () => {
@@ -489,12 +521,16 @@ export class GmApp extends BaseApp {
         getView: () => this.groupView,
         getAnnotation: (id) => store.doc.annotations[id],
         countAnnotations: () => Object.keys(store.doc.annotations).length,
-        putAnnotation: (ann) => {
+        putAnnotation: (ann, by) => {
           const before = store.doc.annotations[ann.id];
-          store.transact(tr('Joueur'), putAnnotation(ann), silent);
-          if (before && (before.q !== ann.q || before.r !== ann.r || before.toward !== ann.toward)) this.#lookAround(ann.id);
+          asPlayer(() => store.follow(tr('Joueur'), ['annotations', ann.id], ann, PLACE));
+          if (!before || !changedFields(before, ann).some((f) => PLACE.includes(f))) return;
+          this.#lookAround(ann.id);
+          if (ann.sight && by) this.#noticeGuestMove(ann.id, by, before);
         },
-        removeAnnotation: (id) => store.transact(tr('Joueur'), removeAnnotation(id), silent),
+        removeAnnotation: (id) => asPlayer(() => store.transact(tr('Joueur'), removeAnnotation(id), { undoable: false })),
+        getPlayers: () => store.doc.players,
+        editPlayers: (ops) => store.transact('', ops, { undoable: false }),
         onPeers: (peers) => { if (this.room?.session === session) { this.room.peers = peers; this.emit('context'); } },
         onPing: (ping) => this.showPing(ping),
         onStatus: (status, err) => { if (this.room?.session === session) this.#roomStatus(status, err, retry); },

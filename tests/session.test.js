@@ -4,6 +4,7 @@ import { HostSession } from '../js/net/host-session.js';
 import { GuestSession } from '../js/net/guest-session.js';
 import { createStore } from '../js/core/store.js';
 import { createAldemar } from '../js/core/examples/aldemar.js';
+import { GM_COLOR, PLAYER_COLORS } from '../js/core/annotations.js';
 import { FOG, setFog } from '../js/core/campaign.js';
 import { projectForPlayers } from '../js/core/projection.js';
 import { hexDisk } from '../js/core/hex.js';
@@ -47,15 +48,18 @@ async function room() {
     getView,
     getAnnotation: (id) => store.doc.annotations[id],
     countAnnotations: () => Object.keys(store.doc.annotations).length,
-    putAnnotation: (ann) => store.transact('j', [{ path: ['annotations', ann.id], value: ann }], { undoable: false }),
+    getPlayers: () => store.doc.players, editPlayers: (ops) => store.transact('', ops, { undoable: false }),
     removeAnnotation: (id) => store.transact('j', [{ path: ['annotations', id], value: undefined }], { undoable: false }),
     onPeers() {}, onStatus() {}, onPing: (p) => pings.push(p),
   });
-  store.subscribe(() => host.sync());
+  let playing = false; // as in gm-app.js: the host is told which annotations the GM has changed
+  const byPlayer = (fn) => (...args) => { playing = true; try { fn(...args); } finally { playing = false; } };
+  Object.assign(host.deps, { putAnnotation: byPlayer((ann) => store.follow('j', ['annotations', ann.id], ann)), removeAnnotation: byPlayer(host.deps.removeAnnotation) });
+  store.subscribe((ops) => host.sync(playing ? [] : ops.filter((op) => op.path[0] === 'annotations').map((op) => op.path[1])));
   await host.open('ABC234');
-  const join = async (name) => {
+  const join = async (name, id) => {
     const seen = [];
-    const g = new GuestSession(transport, 'ABC234', name, { onView() {}, onPeers() {}, onPing() {}, onStatus: (s, d) => seen.push([s, d]) });
+    const g = new GuestSession(transport, 'ABC234', { name, id }, { onView() {}, onPeers(list, taken) { Object.assign(g, { list, taken }); }, onYou(you) { g.you = you; }, onHistory(h) { g.history = h; }, onPing() {}, onStatus: (s, d) => seen.push([s, d]) });
     g.statuses = seen;
     g.start();
     await wait(20);
@@ -169,7 +173,7 @@ test('rafale : ce qui a été écarté est corrigé une fois le calme revenu', a
 test('code inconnu : fin propre, sans boucle', async () => {
   const r = await room();
   const seen = [];
-  const g = new GuestSession(r.transport, 'ZZZZZZ', 'x', { onStatus: (s, d) => seen.push([s, d]) });
+  const g = new GuestSession(r.transport, 'ZZZZZZ', { name: 'x' }, { onStatus: (s, d) => seen.push([s, d]) });
   g.start();
   await wait(20);
   assert.deepEqual(seen.at(-1), ['ended', 'not-found']);
@@ -225,6 +229,101 @@ test('un joueur éloigne le pion : le personnage disparaît chez tous, le lieu r
   assert.equal(b.view.pois[id], undefined);
   assert.ok(places > 1 && Object.keys(b.view.pois).length >= 1);
   assert.deepEqual(b.view, r.getView());
+  r.end(a, b);
+});
+
+test('une couleur par joueur : ni doublon après un départ, ni celle du MJ, et la même au retour', async () => {
+  const r = await room();
+  const a = await r.join('Ana', 'navana'), b = await r.join('Bo', 'navbo'), c = await r.join('Cy', 'navcy');
+  const colors = [a, b, c].map((g) => g.you.color);
+  assert.equal(new Set([GM_COLOR, ...colors]).size, 4);
+  a.leave(); await wait(20);
+  const d = await r.join('Dan', 'navdan');
+  assert.ok(!colors.includes(d.you.color)); // Ana's is kept for her
+  const back = await r.join('Ana', 'navana');
+  assert.equal(back.you.color, colors[0]);
+  // Taken, the GM's, unknown: refused. Free: everyone is told.
+  for (const color of [colors[1], GM_COLOR, '#123456', null]) back.setColor(color);
+  await wait(20);
+  assert.equal(back.you.color, colors[0]);
+  const free = PLAYER_COLORS.find((x) => !b.taken.includes(x));
+  back.setColor(free); await wait(20);
+  assert.equal(back.you.color, free);
+  assert.equal(b.list.find((p) => p.name === 'Ana').color, free);
+  assert.equal(r.store.doc.players.navana.color, free);
+  assert.equal(r.store.canUndo, false);
+  assert.doesNotMatch(r.transport.log.join(''), /navana|navbo/); // a key is worth a colour: the other players never see it
+  r.end(back, b, c, d);
+});
+
+test('annuler : chaque joueur, ses seules actions, et rétablir', async () => {
+  const r = await room();
+  const a = await r.join('Ana', 'navana'), b = await r.join('Bo', 'navbo');
+  const ann = (id) => r.store.doc.annotations[id];
+  const note = (id, text, q = 0) => ({ id, q, r: 0, kind: 'note', text, color: '#2276b8' });
+  a.putAnnotation(note('nota', '')); a.putAnnotation(note('nota', 'V')); a.putAnnotation(note('nota', 'Vu'));
+  b.putAnnotation(note('notb', 'Bo'));
+  a.putAnnotation(note('nota', 'Vu', 4));
+  await wait();
+  assert.deepEqual([a.history.undo, a.history.redo, b.history.undo], [true, false, true]);
+  a.undo(); await wait();
+  assert.deepEqual([ann('nota').q, a.view.annotations.nota.q, b.view.annotations.nota.q, a.history.done], [0, 0, 0, 'undo']);
+  a.undo(); await wait();
+  assert.equal(ann('nota').text, ''); // typing: a single step
+  a.undo(); a.undo(); a.undo(); await wait(); // once too many: Bo's note is not hers
+  assert.equal(ann('nota'), undefined);
+  assert.equal(ann('notb').text, 'Bo');
+  assert.deepEqual([a.history.undo, a.history.redo], [false, true]);
+  a.redo(); a.redo(); a.redo(); await wait();
+  assert.deepEqual([ann('nota').text, ann('nota').q], ['Vu', 4]);
+  a.removeAnnotation('nota'); await wait();
+  a.undo(); await wait();
+  assert.equal(b.view.annotations.nota.text, 'Vu');
+  // Her steps survive a lost connection.
+  a.leave(); await wait(20);
+  const back = await r.join('Ana', 'navana');
+  back.undo(); await wait();
+  assert.equal(ann('nota').q, 0);
+  r.end(back, b);
+});
+
+test('annuler : ce que le MJ a modifié depuis reste, et rien n’est trahi', async () => {
+  const r = await room();
+  const a = await r.join('Ana', 'navana');
+  const pawn = () => Object.values(r.store.doc.annotations).find((x) => x.sight), start = pawn();
+  const gm = (value) => r.store.transact('MJ', [{ path: ['annotations', value.id], value }]);
+  a.putAnnotation({ ...start, q: start.q + 1 }); a.putAnnotation({ ...start, q: start.q + 2 });
+  await wait();
+  gm({ ...pawn(), q: start.q - 6 });
+  await wait();
+  a.undo(); await wait();
+  assert.equal(pawn().q, start.q - 6);
+  assert.deepEqual([a.history.done, a.history.undo], ['stale', false]);
+  // A note the GM has kept for themselves since.
+  a.putAnnotation({ id: 'note55', q: 0, r: 0, kind: 'note', text: 'Vu', color: '#2276b8' }); await wait();
+  gm({ ...r.store.doc.annotations.note55, text: 'Guet-apens', gmOnly: true }); await wait();
+  a.undo(); await wait();
+  assert.equal(r.store.doc.annotations.note55.text, 'Guet-apens');
+  assert.doesNotMatch(r.transport.log.join(''), /Guet-apens/);
+  r.end(a);
+});
+
+test('même pion déplacé en même temps : la position du MJ compte, puis le joueur reprend la main', async () => {
+  const r = await room();
+  const a = await r.join('Ana'), b = await r.join('Bo');
+  const pawn = () => Object.values(r.store.doc.annotations).find((x) => x.sight), start = pawn();
+  const gm = (q) => r.store.transact('MJ', [{ path: ['annotations', start.id], value: { ...pawn(), q } }]);
+  gm(start.q + 4);
+  a.putAnnotation({ ...start, q: start.q - 4 }); // has not received the GM's move yet
+  assert.equal(pawn().q, start.q + 4);
+  await wait();
+  assert.equal(a.view.annotations[start.id].q, start.q + 4);
+  a.putAnnotation({ ...pawn(), q: start.q - 4 }); await wait();
+  assert.equal(pawn().q, start.q - 4);
+  // A GM's change that cancels itself out before being sent must not block anyone.
+  gm(start.q); gm(start.q - 4); await wait();
+  b.putAnnotation({ ...pawn(), q: start.q + 1 }); await wait();
+  assert.equal(pawn().q, start.q + 1);
   r.end(a, b);
 });
 

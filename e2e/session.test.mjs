@@ -167,6 +167,68 @@ test('une session complète, en WebRTC', async () => {
   noErrors(gm, ana, bo);
 });
 
+test('joueurs : une couleur chacun, gardée ; Ctrl+Z sur leurs seules actions ; le MJ ramène le pion', async () => {
+  const gm = await visitor();
+  await newWorld(gm);
+  await gm.keyboard.press('b'); await gm.mouse.click(...await cell(gm, 0, 0));
+  await newGroup(gm);
+  await gm.keyboard.press('g'); await gm.mouse.click(...await cell(gm, 0, 0)); await gm.keyboard.press('Enter');
+  const link = await openRoom(gm);
+  const ana = await join(link, 'Ana'), bo = await join(link, 'Bo', { viewport: { width: 390, height: 800 } });
+  await gm.click('dialog >> text=Retour à la carte');
+  const colorOf = (p) => p.evaluate(() => document.querySelector('.mine').style.getPropertyValue('--c'));
+  assert.notEqual(await colorOf(ana), await colorOf(bo));
+
+  // Ana picks a free colour: Bo's is greyed out, and her next note follows.
+  await ana.click('.mine');
+  assert.equal(await ana.locator('dialog .colors button').count(), 12);
+  assert.equal(await ana.locator('dialog .colors button:disabled').count(), 1);
+  await ana.click('dialog .colors button >> nth=4'); await settle(ana, 300);
+  const pink = await colorOf(ana);
+  assert.equal(Object.values((await settle(gm), await campaign(gm)).players).find((p) => p.name === 'Ana').color, pink);
+  await ana.keyboard.press('a'); await ana.mouse.click(700, 300); await settle(ana, 150);
+  await ana.keyboard.type('Traces'); await settle(gm, 900);
+  const notes = async () => Object.values((await campaign(gm)).annotations).filter((a) => a.kind === 'note');
+  assert.deepEqual((await notes()).map((n) => [n.text, n.color]), [['Traces', pink]]);
+
+  // Undo and redo, by key and by button; Bo has nothing to undo.
+  assert.ok(await bo.locator('[aria-label^="Annuler votre"]').isDisabled());
+  await ana.keyboard.press('Escape'); await ana.keyboard.press('Control+z'); await settle(gm, 900);
+  assert.deepEqual((await notes()).map((n) => n.text), ['']);
+  await ana.click('[aria-label^="Annuler votre"]'); await settle(gm, 900);
+  assert.deepEqual(await notes(), []);
+  await ana.keyboard.press('Control+y'); await ana.keyboard.press('Control+y'); await settle(gm, 900);
+  assert.deepEqual((await notes()).map((n) => n.text), ['Traces']);
+
+  // Ana moves the token; the GM's own Ctrl+Z does not touch it, the button brings it back, and Ana cannot undo past that.
+  const pawn = async () => { const { q, r } = Object.values((await campaign(gm)).annotations).find((a) => a.sight); return [q, r]; };
+  const start = await pawn();
+  const box = await ana.locator('#map').boundingBox();
+  await ana.keyboard.press('Escape'); await ana.click('[aria-label="Aller au pion du groupe"]'); await settle(ana, 900);
+  await drag(ana, [box.x + box.width / 2, box.y + box.height / 2], [99, 0]);
+  const there = await pawn();
+  assert.notDeepEqual(there, start);
+  await gm.keyboard.press('Escape'); // the fog offered
+  await gm.keyboard.press('Escape'); await gm.keyboard.press('v');
+  await gm.click('[aria-label="Aller au pion du groupe"]'); await settle(gm, 900);
+  await gm.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await gm.click('.inspector button:has-text("Ramener le pion")'); await settle(gm);
+  assert.deepEqual(await pawn(), start);
+  assert.equal(await gm.locator('button:has-text("Ramener le pion"):visible').count(), 0);
+  await ana.keyboard.press('Control+z');
+  await ana.waitForSelector('.toast:has-text("quelqu’un a modifié")'); await settle(gm);
+  assert.deepEqual(await pawn(), start);
+  await drag(ana, [box.x + box.width / 2, box.y + box.height / 2], [99, 0]);
+  await gm.click('.reveal button:has-text("Ramener le pion")'); await settle(gm);
+  assert.deepEqual(await pawn(), start);
+
+  // Ana leaves and comes back: same colour, and still the only one to have it.
+  await ana.reload(); await ana.click('dialog button:has-text("Entrer")');
+  await ana.waitForSelector('.status[data-state=open]', { timeout: 30000 });
+  assert.equal(await colorOf(ana), pink);
+  noErrors(gm, ana, bo);
+});
+
 test('supprimer un groupe pendant sa room : il ne revient pas', async () => {
   const gm = await visitor();
   await newWorld(gm); await newGroup(gm);
