@@ -1,6 +1,6 @@
 /** Icons chosen on the computer: redrawn as small square images, the only form accepted in a world file. */
 import { cleanText } from '../core/annotations.js';
-import { ICON_SIZE, isIconSrc } from '../core/custom-icons.js';
+import { ICON_SIZES, isIconSrc } from '../core/custom-icons.js';
 import { FileError } from '../core/schema.js';
 
 const MAX_FILE = 10 * 1024 * 1024;
@@ -21,15 +21,22 @@ async function readIcon(file) {
   if (!TYPES.test(file.type)) throw new FileError(tr('« {name} » n’est pas une image utilisable (PNG, JPEG, WebP, GIF ou SVG).', { name: file.name }));
   if (file.size > MAX_FILE) throw new FileError(tr('« {name} » dépasse 10 Mo.', { name: file.name }));
   const image = await load(file);
-  const w = image.naturalWidth || ICON_SIZE, h = image.naturalHeight || ICON_SIZE;
   const full = fillsDisc(image);
-  // Portrait or round token: it fills the token. Cut-out pictogram: it fits inside, with a margin.
-  const k = full ? ICON_SIZE / Math.min(w, h) : (ICON_SIZE * PICTO) / Math.max(w, h);
-  const { canvas, ctx } = blank(ICON_SIZE);
-  ctx.drawImage(image, (ICON_SIZE - w * k) / 2, (ICON_SIZE - h * k) / 2, w * k, h * k);
-  const src = [['image/webp', 0.9], ['image/png'], ['image/webp', 0.6]].map((format) => canvas.toDataURL(...format)).find(isIconSrc);
+  let src;
+  for (const size of ICON_SIZES) if ((src = shrink(image, size, full))) break;
   if (!src) throw new FileError(tr('« {name} » n’a pas pu être convertie.', { name: file.name }));
   return { name: cleanText(file.name.replace(/\.[^.]+$/, ''), 40), src };
+}
+
+/** Square image of this size, or undefined if it is still too heavy. */
+function shrink(image, size, full) {
+  const w = image.naturalWidth || size, h = image.naturalHeight || size;
+  // Portrait or round token: it fills the token. Cut-out pictogram: it fits inside, with a margin.
+  const k = full ? size / Math.min(w, h) : (size * PICTO) / Math.max(w, h);
+  const { canvas, ctx } = blank(size);
+  ctx.drawImage(image, (size - w * k) / 2, (size - h * k) / 2, w * k, h * k);
+  // A browser that cannot write WebP answers with a PNG.
+  for (const format of [['image/webp', 0.9], ['image/webp', 0.75], ['image/png']]) { const src = canvas.toDataURL(...format); if (isIconSrc(src)) return src; }
 }
 
 /** Does the image cover nearly the whole disc of the token? */

@@ -222,6 +222,18 @@ test('joueurs : une couleur chacun, gardée ; Ctrl+Z sur leurs seules actions ; 
   await gm.click('.reveal button:has-text("Ramener le pion")'); await settle(gm);
   assert.deepEqual(await pawn(), start);
 
+  // A note of the GM's: Ana reads it, and that is all.
+  await gm.keyboard.press('Escape'); await gm.keyboard.press('Escape');
+  const spot = [box.x + box.width / 2 - 99, box.y + box.height / 2 - 57];
+  await gm.keyboard.press('a'); await gm.mouse.click(...spot); await settle(gm, 150); await gm.keyboard.type('Ici dort un dragon'); await settle(gm, 900);
+  await gm.keyboard.press('Escape'); await gm.keyboard.press('Escape');
+  await gm.mouse.move(spot[0] + 3, spot[1]); await gm.keyboard.press('r'); await settle(ana, 1200); // brings Ana's screen to the note
+  await ana.keyboard.press('Escape'); await ana.keyboard.press('v'); await ana.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await ana.waitForSelector('.inspector:has-text("Ici dort un dragon"):has-text("seulement la lire")');
+  assert.equal(await ana.locator('.inspector textarea, .inspector button:has-text("Supprimer")').count(), 0);
+  await ana.keyboard.press('Delete'); await ana.waitForSelector('.toast:has-text("lui seul peut")');
+  await ana.keyboard.press('Escape');
+
   // Ana leaves and comes back: same colour, and still the only one to have it.
   await ana.reload(); await ana.click('dialog button:has-text("Entrer")');
   await ana.waitForSelector('.status[data-state=open]', { timeout: 30000 });

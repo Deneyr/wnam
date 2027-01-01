@@ -5,10 +5,10 @@
  * A party sees two maps in one: the outlines it was given, in pale ink, and over them what it has explored, drawn from the real cells.
  */
 import { ATLAS_UNIT } from '../core/atlas.js';
-import { CHUNK_CELLS, OFFSETS, cellToChunk, chunkKey } from '../core/chunks.js';
+import { CHUNK_CELLS, OFFSETS, cellToChunk, chunkCenter, chunkKey } from '../core/chunks.js';
 import { clipLoop, visitVisible } from '../core/clip.js';
 import { simplifyLine } from '../core/contours.js';
-import { hexToWorld, worldToHex } from '../core/hex.js';
+import { hexDisk, hexToWorld, worldToHex } from '../core/hex.js';
 import { HAS_ISLES, IS_LAND, TERRAINS, terrainIndex } from '../core/terrain.js';
 import { Camera } from './camera.js';
 import { hash2, noise } from './noise.js';
@@ -232,26 +232,35 @@ function collectRelief(camera, read, onLand) {
   return out.sort((a, b) => a.y - b.y);
 }
 
-/** Islets of an archipelago: a few when seen from afar. */
-function islesPath(scene, visible, px) {
-  const path = new Path2D();
-  for (const { key, x, y } of visible) {
+/** Archipelagos: one drawing per biome, or per tile for the cells that belong to none. Every cell counts, on screen or not: otherwise the drawing would slide along with the view. */
+function collectIsles(scene, visible, s) {
+  const groups = new Map();
+  for (const { key } of visible) {
     const c = scene.chunk(key);
     if (!c.isles) continue;
-    for (let i = 0; i < CHUNK_CELLS; i++) {
-      if (!c.st[i] || !HAS_ISLES[c.t[i]]) continue;
-      const [ox, oy] = hexToWorld(...OFFSETS[i]), cx = x + ox, cy = y + oy, h = hash2(Math.round(cx * 2), Math.round(cy * 2));
-      if (h > 0.28 + 0.12 / px) continue;
-      const r = Math.max(1.5 * px, 0.28 + 0.9 * h);
-      for (let k = 0; k < 9; k++) {
-        const a = (k / 9) * 2 * Math.PI, d = r * (0.72 + 0.5 * hash2(k + h * 999, 5));
-        path[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * d * 1.25, cy + Math.sin(a) * d * 0.85);
-      }
-      path.closePath();
-    }
+    for (let i = 0; i < CHUNK_CELLS; i++) if (c.st[i] && HAS_ISLES[c.t[i]]) groups.set(c.own[i] ?? key, [c.a, c.b, c.own[i]]);
   }
-  return path;
+  const list = [...groups].map(([id, [a, b, own]]) => {
+    let n = 0, x = 0, y = 0;
+    for (const [da, db] of own ? AROUND : [[0, 0]]) {
+      const c = scene.chunk(chunkKey(a + da, b + db));
+      if (!c.isles) continue;
+      const [cx, cy] = hexToWorld(...chunkCenter(c.a, c.b));
+      for (let i = 0; i < CHUNK_CELLS; i++) {
+        if (!c.st[i] || !HAS_ISLES[c.t[i]] || (c.own[i] ?? null) !== (own ?? null)) continue;
+        const [ox, oy] = hexToWorld(...OFFSETS[i]);
+        n++; x += cx + ox; y += cy + oy;
+      }
+    }
+    x /= n; y /= n;
+    const wide = Math.sqrt(n / CHUNK_CELLS);
+    return { id, x, y, kind: n < 9 ? 'rocks' : 'isle', size: Math.max(15, 12 * s * (n < 9 ? 0.75 : wide)), pick: hash2(Math.round(x * 2), Math.round(y * 2)) };
+  });
+  // Seen from afar they would pile up: of two neighbours, always the same one stays.
+  return list.filter((g) => !list.some((o) => o !== g && (o.pick > g.pick || (o.pick === g.pick && o.id > g.id)) && Math.hypot(o.x - g.x, o.y - g.y) * s < 0.62 * Math.max(g.size, o.size)))
+    .sort((a, b) => a.y - b.y);
 }
+const AROUND = hexDisk(0, 0, 2); // a biome may lie across tiles that do not touch
 
 /** Pen waves, also where nothing is known: leaving a blank there would point at the land hidden from the party. */
 function drawWaves(ctx, camera, isLand) {
@@ -435,12 +444,8 @@ export class ParchmentLayer {
       aside((c) => { blank(c); drawSheet(c, real, 1, true); keepKnown(c); });
     } else drawSheet(ctx, real, fog ? 0.6 : 1, fog ? known : null);
 
-    world(ctx);
-    const isles = islesPath(scene, visible, px);
-    ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(82,42,10,.16)'; ctx.lineWidth = 7 * px; ctx.stroke(isles);
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.7 * px; ctx.stroke(isles); ctx.fillStyle = LAND; ctx.fill(isles);
-
-    screen(ctx);
+    screen(ctx); ctx.globalAlpha = 1;
+    for (const g of collectIsles(scene, visible, s)) { const [x, y] = camera.toScreen(g.x, g.y); drawGlyph(ctx, g.kind, Math.floor(g.pick * 997), x, y + 0.2 * g.size, g.size); }
     const read = terrainReader(scene);
     const onLand = (x, y) => !given || this.#probe.isPointInPath(given.land, x, y, 'evenodd');
     for (const g of collectRelief(camera, read, onLand)) { ctx.globalAlpha = g.alpha; drawGlyph(ctx, g.kind, g.variant, ...camera.toScreen(g.x, g.y), g.size); }

@@ -2,8 +2,9 @@
  * "World" file: the source, as the GM sees it. Common to all parties.
  *   biomes      { "q,r": { t: terrain, n?: name, note?: GM note } } — the key is the centre cell
  *   cells       { "a,b": 37 characters } — cell-by-cell retouches, per tile (chunks.js); '.' = no retouch
- *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious?, icon?, shared? } } — rank overrides the type's visibility;
+ *   pois        { id: { id, q, r, type, name, desc, note, secret, rank?, obvious?, full?, icon?, shared? } } — rank overrides the type's visibility;
  *               obvious: recognised at first sight by every party; icon: see custom-icons.js
+ *               full (places): fills its whole cell or not; absent, as its type does
  *               shared (characters): true, one position for every party; false, each party may have its own (campaign.moved)
  *   continents, countries: territory of each cell, per tile; see territories.js
  *   icons       { id: { id, name, src } } — imported icons

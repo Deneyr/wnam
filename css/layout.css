@@ -43,6 +43,16 @@ body:not([data-ready]) .stage { grid-area: 1 / 1 / -1 / -1; border-radius: 0; }
 .place .then { flex: none; }
 .place em { font: italic 500 17px/1.1 var(--body); }
 
+/* Card of the token under the mouse. Below the panels. */
+.hover-card { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; gap: 14px; width: max-content; max-width: min(360px, calc(100% - 16px)); padding: 14px 16px; background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow); pointer-events: none; animation: appear .16s ease-out; }
+.hover-card[hidden] { display: none; }
+.hover-card > div:last-child { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.hover-card strong { font: 600 21px/1.1 var(--title); }
+.hover-card p { margin: 0; }
+.hover-card .kind { color: var(--ink-soft); font-weight: 700; }
+.hover-card .also { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+@keyframes appear { from { opacity: 0; } }
+
 /* Top bar: first drop the texts that icons can replace, never the actions. */
 @media (max-width: 1650px) { .topbar .save span:last-child { display: none; } }
 @media (max-width: 1500px) {

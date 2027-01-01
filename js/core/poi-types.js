@@ -2,12 +2,13 @@
  * Points of interest. `rank`: 1 = visible from very far, 2 = visible at the biome level, 3 = cells only.
  * `label`: a plain name written on the map.
  * `atlas`: known to every party that has the continent map, unless the GM keeps it secret.
+ * `full`: fills its whole cell, unless the place says otherwise (`poi.full`).
  * `icon` refers to a key of render/icons.js.
  */
 import { tr } from './i18n.js';
 
 export const POI_TYPES = [
-  { id: 'capital', name: tr('Capitale'), icon: 'crown', rank: 1, tone: '#c8372d' },
+  { id: 'capital', name: tr('Capitale'), icon: 'crown', rank: 1, tone: '#c8372d', full: true },
   { id: 'city', name: tr('Ville'), icon: 'castle', rank: 2, tone: '#7a4a21' },
   { id: 'village', name: tr('Village'), icon: 'house', rank: 3, tone: '#7a4a21' },
   { id: 'port', name: tr('Port'), icon: 'anchor', rank: 2, tone: '#14607a' },
@@ -40,6 +41,8 @@ export const isPoiType = (id) => FILE_TYPES.has(id);
 export const poiType = (id) => BY_ID.get(id) ?? BY_ID.get('village');
 /** A place's visibility: its own setting, otherwise that of its type. */
 export const poiRank = (poi) => poi.rank ?? poiType(poi.type).rank;
+/** Only places can. Never a "?": its size would hint at what it is. */
+export const fillsCell = (poi) => { const type = poiType(poi.type); return !type.mobile && !type.label && !isUnknown(poi.type) && (poi.full ?? type.full ?? false); };
 
 export const PLACES = POI_TYPES.filter((t) => !t.label && !t.mobile);
 export const CHARACTERS = POI_TYPES.filter((t) => t.mobile);

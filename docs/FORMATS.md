@@ -31,12 +31,13 @@ Les fichiers sont du JSON. Lecture, migration et nettoyage : `js/core/schema.js`
       "secret": false,
       "rank": 1,                // facultatif : 1 visible jusqu'au zoom continents, 2 biomes, 3 cases
       "obvious": true,          // facultatif : reconnu au premier regard
+      "full": true,             // facultatif, lieux : remplit sa case ; absent = selon le type (capitale : oui)
       "shared": true,           // personnages : true, une position pour tous les groupes ; false, une par groupe ; absent, décidé à l'ouverture
       "icon": "<iconId>"        // facultatif : icône importée, à la place de celle du type
     }
   },
   "icons": {                    // 100 au plus
-    "<id>": { "id": "<id>", "name": "…", "src": "data:image/webp;base64,…" } // 96 × 96, WebP ou PNG, 64 000 caractères au plus
+    "<id>": { "id": "<id>", "name": "…", "src": "data:image/webp;base64,…" } // carré de 256 px au plus, WebP ou PNG, 64 000 caractères au plus
   },
   "annotations": {}             // MJ seulement, jamais envoyées
 }

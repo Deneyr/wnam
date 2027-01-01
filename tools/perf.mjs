@@ -29,6 +29,13 @@ console.table(await page.evaluate(async () => {
   const mainland = createPoi(0, 0, 'continent');
   world.pois[mainland.id] = mainland;
   Object.assign(world, assignLand(world, (q, r) => [mainland.id, lands[(((Math.floor(q / 45) % 3) + 3) % 3) * 3 + (((Math.floor(r / 45) % 3) + 3) % 3)].id]));
+  // A token and a name in every biome: far more than a real world, to measure how they are laid out.
+  const crowd = { ...world.pois };
+  for (const key of Object.keys(world.biomes)) {
+    const [q, r] = key.split(',').map(Number), poi = { ...createPoi(q, r, ['city', 'port', 'npc', 'capital'][Math.abs(q * 3 + r) % 4]), name: `Lieu ${key}`, rank: 2 };
+    crowd[poi.id] = poi;
+  }
+  const alone = world.pois;
   const root = document.createElement('div');
   root.style.cssText = 'position:fixed;inset:0;z-index:99';
   document.body.append(root);
@@ -38,7 +45,8 @@ console.table(await page.evaluate(async () => {
   const rows = [];
   // Then again with the Territory tool open.
   // Finally the parchment map, up to its closest setting.
-  for (const [s, tool, old] of [1.5, 2.8, 4, 6, 10, 14, 26].map((s) => [s, false]).concat([[1.5, true], [4, true], [10, true], [14, true], [0.8, false, true], [1.5, false, true], [4, false, true]])) {
+  for (const [s, tool, old, many] of [1.5, 2.8, 4, 6, 10, 14, 26].map((s) => [s, false]).concat([[1.5, true], [4, true], [10, true], [14, true], [0.8, false, true], [1.5, false, true], [4, false, true], [3, false, false, true], [6, false, false, true], [14, false, false, true]])) {
+    world.pois = many ? crowd : alone;
     world.parchment = old; world.overview = old && s > 2 ? s : undefined;
     renderer.zones = tool ? { tones: territoryTones(world), active: 'countries' } : null;
     renderer.camera.jumpTo({ x: 0, y: 0, s }); renderer.invalidate();
@@ -54,7 +62,7 @@ console.table(await page.evaluate(async () => {
       };
       renderer.invalidate();
     });
-    rows.push({ 'px par case': s, territoires: tool ? 'oui' : '', parchemin: old ? 'oui' : '', dessiné: `${renderer.stats.count} ${renderer.stats.unit}`, 'ms par image': Math.round(times.sort((x, y) => x - y)[12]), 'la pire': Math.round(times.at(-1)) });
+    rows.push({ 'px par case': s, territoires: tool ? 'oui' : '', parchemin: old ? 'oui' : '', pions: many ? 'oui' : '', dessiné: `${renderer.stats.count} ${renderer.stats.unit}`, 'ms par image': Math.round(times.sort((x, y) => x - y)[12]), 'la pire': Math.round(times.at(-1)) });
   }
   return rows;
 }));

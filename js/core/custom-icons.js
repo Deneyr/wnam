@@ -5,9 +5,10 @@
  */
 import { randomId } from './ids.js';
 
-export const ICON_SIZE = 96; // the largest token is 44 px, twice that on a dense screen
+/** Sizes tried in turn, until the image is light enough. The first one suits the card shown on hover, on a dense screen. */
+export const ICON_SIZES = [256, 176, 96];
 export const MAX_ICONS = 100;
-const MAX_SRC = 64000;
+const MAX_SRC = 64000; // never raise it: an older page would erase the heavier icons of a world it opens
 
 /** Only bitmap images are accepted: no outside address, no SVG. */
 export const isIconSrc = (src) => typeof src === 'string' && src.length <= MAX_SRC && /^data:image\/(png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(src);

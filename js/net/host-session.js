@@ -2,7 +2,7 @@
  * GM side of a room. Has authority: filters what goes out, checks everything that comes in.
  * No DOM and no storage access, so that it could one day run on a server.
  */
-import { PLACE, changedFields, cleanText, isByGm, isCoord, isDirection, isGmName, isId, sanitizeAnnotation } from '../core/annotations.js';
+import { PLACE, changedFields, cleanText, isByGm, isCoord, isDirection, isGmName, isId, playerRights, sanitizeAnnotation } from '../core/annotations.js';
 import { lastStand } from '../core/campaign.js';
 import { heldColors, seatPlayer, takeColor } from '../core/players.js';
 import { diffViews, emptyView } from '../core/projection.js';
@@ -159,6 +159,9 @@ export class HostSession {
     if (!ann) return;
     const current = this.deps.getAnnotation(ann.id);
     if (current?.gmOnly) return;
+    const rights = current ? playerRights(current) : 'all';
+    if (rights === 'none') return;
+    if (rights === 'move') Object.assign(ann, { kind: current.kind, text: current.text, color: current.color });
     if (!current && this.deps.countAnnotations() >= MAX_ANNOTATIONS) return;
     // The party token's settings belong to the GM: a player may move it, not change them.
     delete ann.gmOnly; delete ann.sight; delete ann.glimpse; delete ann.autoReveal; delete ann.toward; delete ann.rest;

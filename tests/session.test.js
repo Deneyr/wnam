@@ -117,9 +117,27 @@ test('un joueur ne supprime pas une annotation du MJ, ni en prenant son nom ; ce
   await wait();
   assert.deepEqual(['notemj', 'notegm', 'libre'].map((id) => id in r.store.doc.annotations), [true, true, false]);
   assert.deepEqual(a.view, r.getView()); // back on the screen of whoever tried
-  a.putAnnotation({ ...a.view.annotations.notemj, text: 'Vu, et revu' }); await wait();
-  assert.deepEqual([r.store.doc.annotations.notemj.text, r.store.doc.annotations.notemj.author], ['Vu, et revu', 'MJ']);
   r.end(a, liar);
+});
+
+test('une note du MJ est en lecture seule ; son pion libre se déplace, sans plus', async () => {
+  const r = await room();
+  const a = await r.join('Ana');
+  const base = { q: 0, r: 0, text: 'Barque', color: '#d8432f', author: 'MJ' };
+  const note = { ...base, id: 'notemj', kind: 'note' }, boat = { ...base, id: 'barque', kind: 'token' };
+  for (const x of [note, boat]) r.store.transact('MJ', [{ path: ['annotations', x.id], value: x }]);
+  await wait();
+  const changes = { q: 3, r: 1, text: '', color: '#2276b8', author: 'Ana' };
+  // Turning the note into a token first must not open a way around the rule.
+  a.putAnnotation({ ...note, ...changes, kind: 'token' }); a.putAnnotation({ ...note, ...changes });
+  a.putAnnotation({ ...boat, ...changes, kind: 'note' });
+  await wait();
+  assert.deepEqual(r.store.doc.annotations.notemj, note);
+  assert.deepEqual(r.store.doc.annotations.barque, { ...boat, q: 3, r: 1 });
+  assert.deepEqual(a.view, r.getView()); // back on the screen of whoever tried
+  a.undo(); await wait();
+  assert.deepEqual(r.store.doc.annotations.barque, boat);
+  r.end(a);
 });
 
 test('messages invalides et rafales ignorés', async () => {

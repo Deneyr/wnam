@@ -93,9 +93,9 @@ function aliasOf(worldId, key) {
 }
 
 /** What the party knows about a token it sees. No `note`, no `secret`, nothing that would betray a "?": a portrait says as much as a name. */
-function describe({ id, q, r, type, name, desc, rank, icon }, level) {
+function describe({ id, q, r, type, name, desc, rank, icon, full }, level) {
   const seen = { id, q, r, type: level === KNOWN.NOTHING ? unknownType(type) : type, name: '', desc: '', ...(rank && { rank }) };
-  return level === KNOWN.ALL ? { ...seen, name, desc, ...(icon && { icon }) } : seen;
+  return level === KNOWN.ALL ? { ...seen, name, desc, ...(icon && { icon }), ...(typeof full === 'boolean' && { full }) } : seen;
 }
 
 /** A campaign from before the "?" tokens: what the party had discovered stays identified. Modifies the campaign. */

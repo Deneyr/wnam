@@ -21,8 +21,10 @@ export const isDirection = (d) => Number.isInteger(d) && d >= 0 && d < 6;
 /** How the GM signs, in every language of the site. No player can bear this name: see HostSession. */
 const GM_NAMES = ['mj', 'gm'];
 export const isGmName = (name) => GM_NAMES.includes(String(name).trim().toLowerCase());
-/** Written by the GM: players may edit or move it, not delete it. */
+/** Written by the GM: players cannot delete it, nor change what it says. */
 export const isByGm = (ann) => isGmName(ann.author);
+/** What a player may do to an annotation they see: 'all', 'move' or 'none'. The party token is everyone's. A note moved out of the way is as good as deleted. */
+export const playerRights = (ann) => (ann.sight || !isByGm(ann) ? 'all' : ann.kind === 'token' ? 'move' : 'none');
 
 /** Returns a clean annotation, or null. Apply it to anything coming from a file or the network. */
 export function sanitizeAnnotation(raw) {

@@ -4,7 +4,7 @@ import { GuestSession } from '../net/guest-session.js';
 import { getTransport } from '../net/transports.js';
 import { createPlayerScene } from '../render/scene.js';
 import { hexToWorld } from '../core/hex.js';
-import { isByGm, isId } from '../core/annotations.js';
+import { isByGm, isId, playerRights } from '../core/annotations.js';
 import { randomId } from '../core/ids.js';
 import { tr } from '../core/i18n.js';
 
@@ -76,10 +76,10 @@ export class PlayerApp extends BaseApp {
   start() { this.session.start(); }
 
   get groupName() { return this.session.view.meta.name; }
-  canEdit(kind) { return kind === 'annotation' && this.status === 'open'; }
-  /** For display only: the GM's side checks it again. */
+  /** For display only, like the next two: the GM's side checks it again. */
+  canEdit(kind, item) { return kind === 'annotation' && this.status === 'open' && playerRights(item) === 'all'; }
   canRemove(ann) { return !ann.sight && !isByGm(ann); }
-  canMove(hit) { return this.canEdit(hit.kind); }
+  canMove(hit) { return hit.kind === 'annotation' && this.status === 'open' && playerRights(hit.item) !== 'none'; }
   putAnnotation(ann, patch = {}) {
     if (this.status !== 'open') return;
     const { scope, hidden, ...clean } = { ...ann, ...patch };
@@ -87,9 +87,9 @@ export class PlayerApp extends BaseApp {
   }
   removeItem(kind, item) { this.session.removeAnnotation(item.id); this.select(null); }
   deleteSelection() {
-    const t = this.selection, item = t?.kind === 'annotation' && this.canEdit('annotation') ? this.findItem(t) : null;
+    const t = this.selection, item = t?.kind === 'annotation' && this.status === 'open' ? this.findItem(t) : null;
     if (item && this.canRemove(item)) this.removeItem('annotation', t);
-    else if (item && !item.sight) this.notify(tr('Cette note est au MJ : lui seul peut la supprimer.'));
+    else if (item && !item.sight) this.notify(tr('Cette annotation est au MJ : lui seul peut la modifier ou la supprimer.'));
   }
   move(hit, spot) { const item = this.findItem(hit); if (item) this.putAnnotation(item, spot); }
   ping(q, r) { this.session.ping(q, r); }

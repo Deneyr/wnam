@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 1.16.0 (1er janvier 2027)
+
+- **Formes** : un lieu est un hexagone, comme les cases ; un personnage reste rond. Le pion du groupe ne change pas.
+- **Case entière** : au zoom Cases, un lieu peut remplir son hexagone. C'est le cas des capitales, y compris celles déjà posées ; réglage par lieu dans le panneau. Ceux qui s'y trouvent se rangent à son pied. Un « ? » garde toujours la petite taille.
+- **Noms** : chacun cherche une place libre autour de son pion, et la garde pendant le zoom. Ceux des continents et des pays s'écartent des pions. Le groupe et les capitales sont toujours nommés.
+- **Piles** : les pions qui se recouvrent se regroupent, avec un compteur. Un clic dessus zoome pour les distinguer ; au zoom Cases, il ouvre la liste de la case.
+- **Fiche au survol** : image en grand, nom, type, description, et qui d'autre est là. Un joueur n'y lit que ce que son groupe sait ; la note du MJ n'y figure pas. Au doigt, le panneau de droite garde ce rôle.
+- **Icônes importées plus nettes** : jusqu'à 256 px au lieu de 96. Celles déjà importées ne changent pas : les réimporter pour en profiter.
+- **Archipels de la carte parchemin** : des îlots en relief, avec rochers et arbres, au lieu d'un tas de galets.
+- **Notes du MJ verrouillées** : un joueur peut les lire, sans les modifier ni les déplacer. Un pion libre du MJ se déplace, mais son nom, son type et sa couleur sont protégés.
+- Formats de fichier : champ facultatif `full` pour un lieu. Une page restée sur une version précédente l'efface si elle enregistre le monde.
+
 ## 1.15.1 (1er janvier 2027)
 
 - Un joueur ne peut plus supprimer une note ou un pion libre du MJ. Il peut toujours les modifier et les déplacer.

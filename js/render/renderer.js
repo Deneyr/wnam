@@ -12,10 +12,10 @@ import { atlasBounds, atlasPoints, drawAtlas } from './layer-atlas.js';
 import { FOG_CELL_SCALE, FogLayer } from './layer-fog.js';
 import { iconImage } from './icon-image.js';
 import { drawBiomes, drawBorders, drawCells, drawCoast, drawLand } from './layer-map.js';
-import { drawMarks } from './layer-marks.js';
+import { drawMarks, emptyLayout } from './layer-marks.js';
 import { PARCHMENT_FONT, ParchmentLayer, drawFrame } from './layer-parchment.js';
 import { ZoneLayer } from './layer-zones.js';
-import { currentLevel, levelWeights } from './lod.js';
+import { currentLevel, levelScales, levelWeights } from './lod.js';
 import { visibleChunks } from './visible.js';
 import { tr } from '../core/i18n.js';
 
@@ -52,7 +52,7 @@ export class Renderer {
 
   #map; #fog; #old; #marks; #scene = null; #fogLayer = new FogLayer(); #contours = new ContourCache(); #zoneLayer = new ZoneLayer(); #parchment = new ParchmentLayer();
   #dirty = { map: true, fog: true, marks: true };
-  #effects = []; #hits = []; #frame = 0; #timer = 0; #dpr = 1; #look = ''; #font = null; #settling = 0;
+  #effects = []; #hits = []; #layout = emptyLayout(); #frame = 0; #timer = 0; #dpr = 1; #look = ''; #font = null; #settling = 0;
   #still = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(root) {
@@ -72,6 +72,7 @@ export class Renderer {
   get scene() { return this.#scene; }
   setScene(scene) {
     this.#scene = scene;
+    this.#layout = emptyLayout();
     this.#fogLayer.reset();
     this.root.dataset.fog = scene.hasFog() ? 'on' : 'off';
     this.invalidate();
@@ -124,6 +125,13 @@ export class Renderer {
       if ((h.x - px) ** 2 + (h.y - py) ** 2 <= h.r ** 2) return h;
     }
     return null;
+  }
+
+  /** Gets close enough to tell the tokens of a pile apart. */
+  openPile({ item, pile }) {
+    const points = [item, ...pile].map(itemPoint), mean = (k) => points.reduce((sum, p) => sum + p[k], 0) / points.length;
+    this.camera.flyTo({ x: mean(0), y: mean(1), s: Math.max(this.camera.s, levelScales(this.#scene.overview())[0]) });
+    this.invalidate();
   }
 
   /** Brings the camera closer if nothing known is on screen. */
@@ -279,7 +287,7 @@ export class Renderer {
     const reach = this.brush?.explore ? this.brush : this.proposal;
     if (reach) this.#drawReach(ctx, reach); else if (level < 2) this.#drawRestingReach(ctx);
     if (this.brush && !this.brush.explore) this.#drawBrush(ctx);
-    this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus,
+    this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => scene.biomes(around()), level, weights, dragging: this.dragging, focus: this.focus, layout: this.#layout,
       imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
     for (const e of this.#effects) this.#drawEffect(ctx, e, (now - e.t0) / e.life);
   }

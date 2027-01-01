@@ -307,3 +307,19 @@ test('exemple « Les Éclats » : ses biomes ne tiennent pas sur le pavage régu
   const aligned = Object.keys(world.biomes).filter((k) => { const [q, r] = k.split(',').map(Number); const { a, b } = cellToChunk(q - home[0], r - home[1]); const [x, y] = chunkCenter(a, b); return x === q - home[0] && y === r - home[1]; });
   assert.ok(aligned.length < 6, `${aligned.length} alignés`);
 });
+
+test('poser puis retirer, lever la brume puis la remettre : rien ne s’accumule, ni dans les fichiers ni dans les contours', () => {
+  const { world, campaigns: [campaign] } = createAldemar(), map = createStore(world), group = createStore(campaign);
+  const scene = createGodScene(() => map.doc, () => group.doc);
+  const state = () => { scene.invalidate(); return structuredClone([map.doc, group.doc, contoursOf(scene)]); };
+  const before = state(), spots = hexDisk(0, 0, 1).map(([a, b]) => chunkCenter(a + 40, b + 40)), cells = spots.flatMap(([q, r]) => hexDisk(q, r, 3));
+  for (let n = 0; n < 5; n++) {
+    for (const [q, r] of spots) run(map, placeBiome(map.doc, q, r, 'p'));
+    run(group, setFog(group.doc, cells, FOG.EXPLORED));
+    if (!n) assert.notDeepEqual(state(), before);
+    run(group, setFog(group.doc, cells, FOG.UNKNOWN));
+    for (const [q, r] of spots) run(map, removeBiome(map.doc, `${q},${r}`));
+    run(map, paintCells(map.doc, cells, 'p')); run(map, paintCells(map.doc, cells, 'o'));
+  }
+  assert.deepEqual(state(), before);
+});

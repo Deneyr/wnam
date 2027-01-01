@@ -58,7 +58,7 @@ export function bindInput(app, surface) {
       return;
     }
     const hit = !wantsPan && app.ui.tool === 'select' ? renderer.hit(...p) : null;
-    gesture = { type: hit && app.canMove(hit) ? 'move' : 'pan', start: p, prev: p, hit, wantsPan, travelled: false };
+    gesture = { type: hit && hit.kind !== 'pile' && app.canMove(hit) ? 'move' : 'pan', start: p, prev: p, hit, wantsPan, travelled: false };
     if (gesture.type === 'pan') surface.style.cursor = 'grabbing';
   });
 
@@ -110,7 +110,9 @@ export function bindInput(app, surface) {
     else if (g.type === 'move' && g.travelled) app.move(g.hit, spotAt(p, g.hit.item));
     else if (!g.travelled && !g.wantsPan) {
       if (tool().click) tool().click(app, ...cellAt(p));
-      else app.selectAt(g.hit, ...cellAt(p));
+      else if (g.hit?.kind !== 'pile') app.selectAt(g.hit, ...cellAt(p));
+      else if (renderer.stats.level > 0) renderer.openPile(g.hit);
+      else app.select({ kind: 'cell', q: g.hit.item.q, r: g.hit.item.r }); // the panel lists everything in the cell
     }
     hover(e.pointerType === 'touch' ? null : p);
   };

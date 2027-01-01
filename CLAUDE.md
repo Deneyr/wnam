@@ -72,6 +72,7 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 - Une source réseau de plus = l'ajouter à la balise CSP d'`index.html`.
 - `renderer.scene.pois()` renvoie des copies décorées (`hidden`, `withheld`, `known`, `home`, position du groupe) : retirer ces champs avant d'enregistrer, comme `editPoi`.
 - Une modification faite par un joueur passe par `store.follow()`, et `HostSession.sync()` reçoit les `id` des annotations changées par le MJ : c'est ce qui lui donne la priorité.
+- Un nom ou une pile sur la carte dépend aussi de l'image précédente (`layout`, `render/layer-marks.js`) : deux chemins de zoom peuvent donner deux places différentes.
 - L'inspecteur n'est pas reconstruit pendant une saisie ; ses gestionnaires relisent l'élément avec `current()`.
 - Une transaction qui change le terrain passe par `editWorld` : `followTerrain()` y ajoute la mise à jour des territoires. Un appel direct à `transact()` laisserait des territoires en mer.
 - La vue du MJ en « Vue du groupe » utilise la même scène que les joueurs : ne pas y ajouter d'information réservée.

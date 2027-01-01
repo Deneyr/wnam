@@ -360,6 +360,8 @@ test('icône importée : réduite, portée par le pion, retirée puis rétablie'
   const state = async () => { const w = await world(p); return [Object.values(w.icons).map((i) => i.name).sort(), w.icons[Object.values(w.pois)[0].icon]?.name]; };
   assert.deepEqual(await state(), [['Dragon rouge', 'Épée'], 'Dragon rouge']);
   assert.ok(Object.values((await world(p)).icons).every((i) => /^data:image\/(webp|png);base64,/.test(i.src) && i.src.length < 64000));
+  const widths = await p.evaluate((srcs) => Promise.all(srcs.map(async (src) => { const i = new Image(); i.src = src; await i.decode(); return i.naturalWidth; })), Object.values((await world(p)).icons).map((i) => i.src));
+  assert.deepEqual(widths, [256, 256]); // sharp enough for the card shown on hover
   // The image is indeed drawn on the map, at the centre of the token.
   const [x, y] = await cell(p, 0, 0), box = await p.locator('#map').boundingBox();
   await p.waitForFunction(([px, py]) => {
@@ -376,6 +378,56 @@ test('icône importée : réduite, portée par le pion, retirée puis rétablie'
   await give(['notes.txt', 'text/plain', 'bonjour']);
   await p.waitForSelector('.toast.error');
   assert.equal((await state())[0].length, 2);
+  noErrors(p);
+});
+
+test('fiche au survol : ce que l’on a le droit de savoir, rien pendant un geste, et un lieu peut remplir sa case', async () => {
+  const p = await newPage();
+  await newWorld(p);
+  const at = await cell(p, 0, 0), card = p.locator('.hover-card'), box = await p.locator('#map').boundingBox();
+  await p.keyboard.press('l'); await p.mouse.click(...at); await p.waitForSelector('.inspector input:focus');
+  await p.keyboard.type('Bourg-Franc'); await p.fill('.inspector textarea >> nth=0', 'Un marché couvert.'); await p.fill('.inspector textarea >> nth=1', 'Le maire ment.');
+  /** Is the rim of the place where a whole cell would have it? */
+  const whole = () => p.evaluate(([x, y]) => {
+    const c = document.querySelector('.layer-marks'), k = c.width / c.clientWidth;
+    return [...c.getContext('2d').getImageData(Math.round(x * k), Math.round((y - 15.5) * k), 1, 1).data].slice(0, 3).every((v) => v > 235);
+  }, [at[0] - box.x, at[1] - box.y]);
+  assert.equal(await whole(), false);
+  await p.click('.toggle:has-text("Occupe toute sa case")'); await settle(p);
+  assert.equal(await whole(), true);
+  assert.equal(Object.values((await world(p)).pois)[0].full, true);
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+  await p.mouse.move(at[0] + 200, at[1]); await p.mouse.move(...at);
+  await card.waitFor({ state: 'visible' });
+  assert.match(await card.innerText(), /Bourg-Franc[\s\S]*Un marché couvert\./);
+  assert.doesNotMatch(await card.innerText(), /maire/); // the GM's note stays in the panel: the screen may be shared
+  await p.mouse.wheel(0, 240); await card.waitFor({ state: 'hidden' });
+  await p.click('.zoom .steps button >> nth=0'); await settle(p, 900);
+  // The party has only spotted it: a small "?", and a card that says no more.
+  await newGroup(p);
+  await p.keyboard.press('g'); await p.mouse.click(...await cell(p, 1, 0)); await p.keyboard.press('Enter'); await settle(p);
+  await p.click('text=Vue du groupe'); await p.keyboard.press('v'); await settle(p, 400);
+  await p.mouse.move(at[0] - 200, at[1]); await p.mouse.move(...at);
+  await card.waitFor({ state: 'visible' });
+  assert.match(await card.innerText(), /^Lieu inconnu/);
+  assert.doesNotMatch(await card.innerText(), /Bourg|marché|Ville|maire/);
+  assert.equal(await whole(), false);
+  noErrors(p);
+});
+
+test('pile : la fiche dit qui s’y trouve, un clic sur le compteur zoome pour les distinguer', async () => {
+  const p = await newPage();
+  await newWorld(p);
+  for (const q of [0, 1]) { await p.keyboard.press('l'); await p.mouse.click(...await cell(p, q, 0)); await p.waitForSelector('.inspector input:focus'); await p.keyboard.type(`Bourg ${q}`); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); }
+  const level = () => p.textContent('.zoom .steps [aria-pressed="true"]');
+  await p.click('.zoom .steps button:has-text("Biomes")'); await settle(p, 900);
+  assert.equal(await level(), 'Biomes');
+  const [x, y] = await cell(p, 0, 0), counter = [x + 13, y + 10]; // at the corner of a token 9 px wide
+  await p.mouse.move(x + 200, y); await p.mouse.move(...counter); await p.locator('.hover-card').waitFor({ state: 'visible' });
+  assert.match(await p.innerText('.hover-card'), /Bourg 0, Bourg 1/);
+  await p.mouse.click(...counter); await settle(p, 1000);
+  assert.equal(await level(), 'Cases');
+  assert.ok(await p.isHidden('.inspector'));
   noErrors(p);
 });
 

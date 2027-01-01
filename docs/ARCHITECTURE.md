@@ -71,8 +71,13 @@ Un groupe ne reçoit le territoire que des cases qu'il connaît, et seulement s'
 
 Les frontières sont tracées par territoire, car trois peuvent se rejoindre en un point. Les couleurs n'existent que dans l'outil Territoire (`render/layer-zones.js`) : de près, un bord pour le continent et un cœur pour le pays ; de loin, un aplat et un contour. Ce calque est gardé en image, pour que le survol reste fluide.
 
+### Pions et noms
+`render/arrange.js` décide des places, sans rien dessiner ; `layer-marks.js` l'applique et `mark-shapes.js` dessine. L'ordre de priorité est fixe : groupe, lieux « case entière », villes, biomes, petits lieux, notes. Chaque image transmet à la suivante la place de chaque nom et la composition des piles : un nom ne bouge que si sa place devient gênante, et le seuil pour quitter une pile est plus haut que pour y entrer. Sans cette mémoire, tout clignoterait pendant un zoom.
+
+La fiche au survol (`ui/hover-card.js`) ne lit que la scène affichée. Chez un joueur, elle ne contient donc rien de plus que la projection.
+
 ### Icônes importées
-Le fichier du MJ n'est jamais gardé : il est redessiné en une image de 96 × 96 (`storage/icon-file.js`). Un SVG ne peut donc rien exécuter, et le monde reste léger. Un portrait en dit autant qu'un nom : il n'est envoyé qu'au dernier degré d'identification.
+Le fichier du MJ n'est jamais gardé : il est redessiné en une image carrée de 256 px, ou moins si elle pèse trop (`storage/icon-file.js`). La limite de poids ne doit pas monter : une page plus ancienne effacerait les icônes qui la dépassent. Un SVG ne peut donc rien exécuter, et le monde reste léger. Un portrait en dit autant qu'un nom : il n'est envoyé qu'au dernier degré d'identification.
 
 ### Langues
 Le français est écrit dans le code et sert de clé ; `tr()` et `plural()` (`core/i18n.js`) cherchent l'anglais dans `core/locales/en.js`. Le code reste lisible et un oubli s'affiche en français, jamais vide. `js/lang.js`, chargé avant tout, choisit la langue : celle enregistrée, sinon celle du navigateur, sinon l'anglais. En changer recharge la page, donc aucun écran n'a à se redessiner. Rien de traduit ne passe par une room : chaque navigateur affiche les types et les messages dans sa langue.

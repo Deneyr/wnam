@@ -118,6 +118,7 @@ function cleanPois(raw, icons) {
     desc: cleanText(p.desc, 2000), note: cleanText(p.note, 2000), secret: p.secret === true,
     ...([1, 2, 3].includes(p.rank) && { rank: p.rank }),
     ...(p.obvious === true && { obvious: true }),
+    ...(typeof p.full === 'boolean' && { full: p.full }),
     ...(isId(p.icon) && icons[p.icon] && { icon: p.icon }),
     ...(poiType(p.type).mobile && typeof p.shared === 'boolean' && { shared: p.shared }), // absent: settled on opening by settlePositions()
   } : null));

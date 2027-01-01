@@ -61,7 +61,49 @@ function crown(ctx, x, y, r, rnd) {
   ctx.save(); ctx.clip(); ctx.beginPath(); ctx.arc(x - r * 0.5, y - r * 0.45, r * 1.25, 0, 7); ctx.rect(x + 3 * r, y - 3 * r, -6 * r, 6 * r); ctx.fillStyle = 'rgba(74,44,14,.5)'; ctx.fill('evenodd'); ctx.restore();
 }
 
+/** Jagged shore around (x, y). */
+function shore(x, y, a, b, rnd, n) {
+  const turn = [rnd() * 6.3, rnd() * 6.3];
+  return Array.from({ length: n }, (_, i) => {
+    const t = (i / n) * 6.283, d = 1 + 0.18 * Math.sin(2 * t + turn[0]) + 0.13 * Math.sin(3 * t + turn[1]) + (rnd() - 0.5) * 0.16;
+    return [x + Math.cos(t) * a * d, y + Math.sin(t) * b * d];
+  });
+}
+/** An islet: shading of the sea, a broken line off the shore, and a shore thicker away from the light, like the continents. */
+function islet(ctx, x, y, a, b, rnd) {
+  const pts = shore(x, y, a, b, rnd, a > 14 ? 17 : 9);
+  const ring = (list) => { ctx.beginPath(); line(ctx, list); ctx.closePath(); };
+  ctx.save();
+  ring(pts); ctx.strokeStyle = 'rgba(82,42,10,.13)'; ctx.lineWidth = 18; ctx.stroke(); ctx.lineWidth = 9; ctx.stroke();
+  ring(pts.map(([px, py]) => { const l = Math.hypot(px - x, py - y) || 1; return [px + ((px - x) / l) * 8, py + ((py - y) / l) * 8]; }));
+  ctx.strokeStyle = INK; ctx.setLineDash([11, 9]); ctx.lineDashOffset = rnd() * 20; ctx.lineWidth = 1.7; ctx.globalAlpha = 0.42; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  ctx.save(); ctx.translate(1.6, 2.8); ring(pts); ctx.fillStyle = '#4a2d15'; ctx.fill(); ctx.restore();
+  ring(pts); ctx.fillStyle = '#ecd6a4'; ctx.fill(); ctx.lineWidth = 3.2; ctx.stroke();
+  ctx.restore();
+}
+/** Rocks scattered around the middle, from the back to the front. */
+const scatter = (rnd, n) => { const from = rnd() * 6.283; return Array.from({ length: n }, (_, i) => { const t = from + (i / n) * 6.283 + rnd() * 0.7; return [Math.cos(t) * (41 + rnd() * 6), -21 + Math.sin(t) * (22 + rnd() * 5)]; }).sort((a, b) => a[1] - b[1]); };
+/** A bare rock: one bold outline, the far side in shadow. */
+function crag(ctx, x, y, h, rnd) {
+  const top = [x - 2 + rnd() * 4, y - h], left = jag([x - h * 0.42, y], top, 0.3, rnd, 2), right = jag(top, [x + h * 0.46, y + 1], 0.3, rnd, 2);
+  ctx.beginPath(); line(ctx, [...left, ...right]); ctx.closePath(); ctx.fillStyle = PAPER; ctx.fill();
+  ctx.beginPath(); line(ctx, [...right, [x + h * 0.06, y], [x + 1, y - h * 0.45]]); ctx.closePath(); ctx.fillStyle = 'rgba(74,40,14,.5)'; ctx.fill();
+  ctx.beginPath(); line(ctx, [...left, ...right]); ctx.lineWidth = 3.6; ctx.stroke();
+}
+
 const DRAW = {
+  isle(ctx, rnd) {
+    const rocks = scatter(rnd, 2 + Math.floor(rnd() * 2)), rock = ([x, y]) => islet(ctx, x, y, 6.5 + rnd() * 3.5, 4.5 + rnd() * 1.5, rnd);
+    rocks.filter(([, y]) => y < -21).forEach(rock);
+    islet(ctx, 0, -20, 30 + rnd() * 6, 13 + rnd() * 3, rnd);
+    const tree = (x, y, r) => { ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x, y - 6); ctx.lineWidth = 4; ctx.stroke(); crown(ctx, x, y - 11, r, rnd); };
+    const look = rnd();
+    if (look < 0.4) { crag(ctx, -7, -17, 34 + rnd() * 8, rnd); tree(16, -17, 9); }
+    else if (look < 0.7) { tree(-9, -21, 11); tree(8, -17, 10); }
+    else { crag(ctx, 8, -19, 27 + rnd() * 6, rnd); crag(ctx, -11, -16, 18 + rnd() * 5, rnd); }
+    rocks.filter(([, y]) => y >= -21).forEach(rock);
+  },
+  rocks(ctx, rnd) { for (const [x, y] of [[-17, -27], [15, -24], [-3, -10]]) islet(ctx, x + (rnd() - 0.5) * 6, y, 9 + rnd() * 6, 6 + rnd() * 2, rnd); },
   mountain(ctx, rnd) {
     if (rnd() > 0.45) summit(ctx, rnd, { x: rnd() > 0.5 ? 26 : -26, width: 52, height: 40 + rnd() * 16 });
     summit(ctx, rnd, { width: 82 + rnd() * 12, height: 66 + rnd() * 18 }); melt(ctx, 15);

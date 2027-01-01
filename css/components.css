@@ -74,6 +74,14 @@ button.brand:hover { background: var(--frame-raised); }
 .icon-grid button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
 .icon-grid img { width: 100%; height: 100%; }
 .icon-grid .add { background: none; border: 1.5px dashed var(--ink-soft); color: var(--ink-soft); }
+/* Token seen up close: the rim is the coloured shape showing around a smaller one. */
+.portrait { flex: none; width: 112px; height: 112px; display: grid; place-items: center; background: var(--c); color: var(--c); }
+.portrait > div { width: 104px; height: 104px; display: grid; place-items: center; background: var(--paper); overflow: hidden; }
+.portrait.site { height: 97px; }
+.portrait.site > div { height: 90px; }
+.portrait.site, .portrait.site > div { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.portrait.character, .portrait.character > div { border-radius: 50%; }
+.portrait .custom-icon { border-radius: 0; }
 .custom-icon { flex: none; border-radius: 50%; background: var(--mist); }
 .poi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .poi-grid button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 64px; padding: 6px 2px; border-radius: 6px; font-size: 13.5px; line-height: 1.05; }

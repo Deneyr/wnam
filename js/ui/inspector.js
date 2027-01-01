@@ -1,9 +1,9 @@
 /** Right-hand panel: details of the selection. */
-import { MAX_SIGHT, MAX_TEXT } from '../core/annotations.js';
+import { MAX_SIGHT, MAX_TEXT, playerRights } from '../core/annotations.js';
 import { MAX_ICONS } from '../core/custom-icons.js';
 import { cellToChunk } from '../core/chunks.js';
 import { FOG, KNOWN, fogAt, hasLand, knownLevel } from '../core/campaign.js';
-import { CHARACTERS, LABELS, PLACES, isUnknown, poiType } from '../core/poi-types.js';
+import { CHARACTERS, LABELS, PLACES, fillsCell, isUnknown, poiType } from '../core/poi-types.js';
 import { TERRAINS, terrainByCode } from '../core/terrain.js';
 import { LAYERS, isTerritory, listTerritories, zoneAt } from '../core/territories.js';
 import { FileError } from '../core/schema.js';
@@ -11,6 +11,7 @@ import { pickIcons } from '../storage/icon-file.js';
 import { toast } from './dialogs.js';
 import { terrainAt } from '../core/world.js';
 import { button, field, h, icon, iconButton, poiIcon, segmented, toggle } from './dom.js';
+import { portrait } from './portrait.js';
 import { KINDS, colorPicker } from './toolbar.js';
 import { plural, tr } from '../core/i18n.js';
 
@@ -94,6 +95,7 @@ function poiPanel(app, poi) {
       !type.label && field(tr('Visible jusqu’au zoom'), h('select', { onchange: (e) => app.editPoi(poi = current(app, 'poi', poi), { rank: Number(e.target.value) || undefined }) },
         h('option', { value: '' }, tr('Par défaut ({zoom})', { zoom: ZOOMS[type.rank] })),
         [3, 2, 1].map((rank) => h('option', { value: rank, selected: rank === poi.rank }, ZOOMS[rank]))), tr('Un groupe ne le voit que s’il connaît ce lieu.')),
+      !type.label && !type.mobile && toggle(tr('Occupe toute sa case'), fillsCell(poi), (on) => app.editPoi(current(app, 'poi', poi), { full: on === Boolean(type.full) ? undefined : on }), tr('Au zoom Cases, son dessin remplit l’hexagone. Un « ? » garde toujours la petite taille.')),
       field(tr('Description'), text('textarea', poi.desc, (desc) => app.editPoi(poi = current(app, 'poi', poi), { desc }), { maxLength: 2000, rows: 3 }), tr('Lue par les joueurs qui connaissent ce lieu.')),
       field(tr('Note du MJ'), text('textarea', poi.note, (note) => app.editPoi(poi = current(app, 'poi', poi), { note }), { maxLength: 2000, rows: 3 }), tr('Jamais montrée aux joueurs.')),
       toggle(type.label ? tr('Nom secret') : type.mobile ? tr('Personnage secret') : tr('Lieu secret'), poi.secret, (secret) => app.editPoi(current(app, 'poi', poi), { secret }), type.atlas ? tr('Caché à tous les groupes, jusqu’à ce que tu le montres en mode Campagne.') : tr('Caché à tous les groupes, même sur une case explorée. Tu le montres à un groupe en mode Campagne.')),
@@ -103,7 +105,7 @@ function poiPanel(app, poi) {
   }
   if (app.role === 'player' || app.view === 'group') {
     if (isUnknown(poi.type)) return [type.name, paragraph(tr('Votre groupe l’a repéré, sans savoir encore ce que c’est.'))];
-    return [poi.name || type.name, h('p', { class: 'state' }, poiIcon(app.renderer.scene, poi, type.icon, poi.icon ? 48 : 18), type.name), paragraph(poi.desc)];
+    return [poi.name || type.name, poi.icon && portrait(app.renderer.scene, poi), h('p', { class: 'state' }, icon(type.icon, 18), type.name), paragraph(poi.desc)];
   }
   return [poi.name || type.name,
     h('p', { class: 'state' }, icon(poi.hidden ? 'eye-off' : 'eye', 18), poi.hidden ? tr(type.label ? tr('Le groupe ne voit pas ce nom') : type.mobile ? tr('Le groupe ne voit pas ce personnage') : tr('Le groupe ne voit pas ce lieu')) : tr(type.label ? tr('Le groupe voit ce nom') : type.mobile ? tr('Le groupe voit ce personnage') : tr('Le groupe voit ce lieu'))),
@@ -180,7 +182,10 @@ function annotationPanel(app, ann) {
   }
   const title = ann.sight ? tr('Pion du groupe') : ann.kind === 'token' ? tr('Pion') : tr('Note');
   const author = ann.author && h('p', { class: 'hint' }, tr('Ajouté par {name}', { name: ann.author }));
-  if (!app.canEdit('annotation', ann)) return [title, paragraph(ann.text), author];
+  if (!app.canEdit('annotation', ann)) {
+    const rights = app.role === 'player' ? playerRights(ann) : 'all';
+    return [title, paragraph(ann.text), author, rights !== 'all' && h('p', { class: 'hint' }, rights === 'move' ? tr('Ce pion est au MJ : vous pouvez seulement le déplacer.') : tr('Cette note est au MJ : vous pouvez seulement la lire.'))];
+  }
   const edit = (patch) => app.putAnnotation(current(app, 'annotation', ann), patch);
   return [title,
     ann.toward !== undefined && h('p', { class: 'state' }, icon('waypoints', 18), tr('À mi-chemin entre deux cases')),
