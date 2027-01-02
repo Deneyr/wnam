@@ -63,24 +63,22 @@ export function pawnReach({ q, r, sight, glimpse = 0 }) {
 /** Distance from the centre of a cell (its radius being 1, its edge at 0.87) beyond which a token stops on the border. */
 const BORDER_ZONE = 0.58;
 /**
- * Where a party token dropped at a point of the map ends up: { q, r, toward, rest }. On a border, (q, r) is the cell it comes from,
- * the nearer to where it was, and rest the last one it stood fully on. Both toward and rest are undefined in the middle of a cell.
+ * Where a party token dropped at a point of the map ends up: { q, r, toward }. On a border, (q, r) is the nearer of its two cells to the
+ * one it sets off from, and the party is there in every respect: toward only tells on which edge it is drawn. Undefined in the middle of a cell.
  * midway: whether it may stop on a border.
  */
 export function pawnSpot(pawn, x, y, midway) {
   const [q, r] = worldToHex(x, y);
-  const settled = { q, r, toward: undefined, rest: undefined };
-  if (!midway) return settled;
+  if (!midway) return { q, r, toward: undefined };
   const [cx, cy] = hexToWorld(q, r);
   const reach = DIRS.map((dir) => { const [nx, ny] = hexToWorld(...dir); return ((x - cx) * nx + (y - cy) * ny) / Math.hypot(nx, ny); });
   const d = reach.indexOf(Math.max(...reach));
-  if (reach[d] < BORDER_ZONE) return settled;
+  if (reach[d] < BORDER_ZONE) return { q, r, toward: undefined };
   const [q2, r2] = [q + DIRS[d][0], r + DIRS[d][1]];
-  const off = (a, b) => hexDistance(a - pawn.q, b - pawn.r);
-  return { ...(off(q2, r2) < off(q, r) ? { q: q2, r: r2, toward: (d + 3) % 6 } : { q, r, toward: d }), rest: lastStand(pawn) };
+  // As many cells away: the nearer as the crow flies. Still equal: the side it is dropped on.
+  const off = (a, b) => hexDistance(a - pawn.q, b - pawn.r) + Math.hypot(...hexToWorld(a - pawn.q, b - pawn.r)) / 1e6;
+  return off(q2, r2) < off(q, r) - 1e-9 ? { q: q2, r: r2, toward: (d + 3) % 6 } : { q, r, toward: d };
 }
-/** The cell a token sees from: its own, or the last one it stood on while it is stopped on a border. */
-export const lastStand = ({ q, r, toward, rest }) => (toward !== undefined && rest ? { q: rest.q, r: rest.r } : { q, r });
 /** Point of the map, in world units, where an item is drawn: the centre of its cell, or the middle of the border it has stopped on. */
 export function itemPoint({ q, r, toward }) {
   const [x, y] = hexToWorld(q, r);
@@ -89,9 +87,9 @@ export function itemPoint({ q, r, toward }) {
   return [x + dx / 2, y + dy / 2];
 }
 
-/** What a token would reveal where it stands: { explore, glimpse }. Nothing until it is fully on a cell. Never offers to hide what is known. */
+/** What a token would reveal where it stands: { explore, glimpse }. Never offers to hide what is known. */
 export function cellsToReveal(campaign, pawn) {
-  if (!pawn?.sight || pawn.toward !== undefined) return { explore: [], glimpse: [] };
+  if (!pawn?.sight) return { explore: [], glimpse: [] };
   const { explore, glimpse } = pawnReach(pawn);
   return {
     explore: explore.filter(([q, r]) => fogAt(campaign, q, r) !== FOG.EXPLORED),
@@ -102,13 +100,13 @@ export function cellsToReveal(campaign, pawn) {
 /** Is the cell within exploration range of the party token? With no token on the map there is no range: always yes. */
 export function inSight(campaign, q, r) {
   const pawns = Object.values(campaign.annotations).filter((a) => a.sight);
-  return !pawns.length || pawns.some((p) => { const at = lastStand(p); return hexDistance(q - at.q, r - at.r) <= p.sight; });
+  return !pawns.length || pawns.some((p) => hexDistance(q - p.q, r - p.r) <= p.sight);
 }
 
-/** Has the party stopped on this cell? A token on a border is on neither. With no token on the map, nobody can tell: always yes. */
+/** Has the party stopped on this cell, in its middle or on one of its edges? With no token on the map, nobody can tell: always yes. */
 export function standsOn(campaign, q, r) {
   const pawns = Object.values(campaign.annotations).filter((a) => a.sight);
-  return !pawns.length || pawns.some((p) => p.toward === undefined && p.q === q && p.r === r);
+  return !pawns.length || pawns.some((p) => p.q === q && p.r === r);
 }
 
 /** The place or character where this party finds it. */

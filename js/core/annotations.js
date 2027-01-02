@@ -46,20 +46,17 @@ export function sanitizeAnnotation(raw) {
   if (raw.gmOnly === true) out.gmOnly = true;
   if (isId(raw.on)) return { ...out, kind: 'note', on: raw.on };
   // Party token: `sight` = exploration range in cells, `glimpse` = extra cells where only the terrain is made out, `autoReveal` = lift the fog without asking.
-  // `toward` = stopped on the border between two cells, on its way from (q, r) to that neighbour; `rest` = { q, r }, the last cell it stood fully on.
+  // `toward` = still in (q, r), but drawn on its border with that neighbour.
   if (out.kind === 'token' && Number.isInteger(raw.sight) && raw.sight >= 1 && raw.sight <= MAX_SIGHT) {
     out.sight = raw.sight;
     if (Number.isInteger(raw.glimpse) && raw.glimpse >= 1 && raw.glimpse <= MAX_SIGHT) out.glimpse = raw.glimpse;
     if (raw.autoReveal === true) out.autoReveal = true;
-    if (isDirection(raw.toward)) {
-      out.toward = raw.toward;
-      out.rest = isCoord(raw.rest?.q) && isCoord(raw.rest?.r) ? { q: raw.rest.q, r: raw.rest.r } : { q: raw.q, r: raw.r };
-    }
+    if (isDirection(raw.toward)) out.toward = raw.toward;
   }
   return out;
 }
 /** Where an annotation is: these fields only make sense together. */
-export const PLACE = ['q', 'r', 'toward', 'rest'];
+export const PLACE = ['q', 'r', 'toward'];
 /** Names of the fields that differ between two versions of an annotation; ['id'] if only one of the two exists. */
 export function changedFields(a, b) {
   if (!a || !b) return a || b ? ['id'] : [];

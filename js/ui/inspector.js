@@ -194,7 +194,7 @@ function annotationPanel(app, ann) {
   }
   const edit = (patch) => app.putAnnotation(current(app, 'annotation', ann), patch);
   return [title,
-    ann.toward !== undefined && h('p', { class: 'state' }, icon('waypoints', 18), tr('À mi-chemin entre deux cases')),
+    ann.toward !== undefined && h('p', { class: 'state' }, icon('waypoints', 18), tr('À mi-chemin entre deux cases : la vision part de la case en orange.')),
     ann.kind === 'token'
       ? field(tr('Nom'), text('input', ann.text, (v) => edit({ text: v }), { maxLength: 60 }))
       : field(tr('Texte'), text('textarea', ann.text, (v) => edit({ text: v }), { maxLength: MAX_TEXT, rows: 4 })),
@@ -204,7 +204,7 @@ function annotationPanel(app, ann) {
       h('span', {}, button(tr('Ramener le pion'), () => app.bringBack(), { iconName: 'undo-2' }))),
     ann.sight && app.role === 'gm' && app.mode === 'campaign' && pawnSettings(app, ann, edit),
     app.role === 'player' && ann.sight && h('p', { class: 'hint' }, tr('Pion du groupe : vous pouvez le déplacer, le MJ décide de ce que vous découvrez.')),
-    app.role === 'player' && ann.sight && midwayToggle(app, tr('Réglage personnel : glissez le pion près d’un bord pour l’arrêter sur la frontière. Rien ne se révèle tant qu’il n’est pas entièrement sur une case.')),
+    app.role === 'player' && ann.sight && midwayToggle(app, tr('Réglage personnel : glissez le pion près d’un bord pour l’arrêter sur la frontière. Le groupe se trouve alors dans la case en orange, la plus proche de son départ.')),
     app.role === 'gm' && app.mode === 'campaign' && toggle(tr('Réservée au MJ'), Boolean(ann.gmOnly), (gmOnly) => edit({ gmOnly }), tr('Les joueurs ne la reçoivent pas.')),
     app.mode === 'world' && h('p', { class: 'hint' }, tr('Annotation du monde : visible par toi seul, dans tous les groupes.')),
     author, app.canRemove(ann) && remove(app, 'annotation', ann)];
@@ -222,7 +222,7 @@ function pawnSettings(app, ann, edit) {
     range(tr('Portée d’exploration'), 'sight', 1, cells, tr('Tout est révélé : terrain et lieux. Les personnages ne se voient qu’à cette portée.')),
     range(tr('Portée de terrain'), 'glimpse', 0, (n) => (n ? plural(n, '{n} case de plus', '{n} cases de plus') : tr('Aucune')), tr('Au-delà, le groupe distingue le terrain, sans les lieux.')),
     toggle(tr('Toujours lever la brume'), Boolean(ann.autoReveal), (autoReveal) => edit({ autoReveal }), tr('Sans demander, même si un joueur le déplace.')),
-    midwayToggle(app, tr('Réglage personnel : glisse le pion près d’un bord pour l’arrêter sur la frontière. Rien ne se révèle tant qu’il n’est pas entièrement sur une case.')));
+    midwayToggle(app, tr('Réglage personnel : glisse le pion près d’un bord pour l’arrêter sur la frontière. Le groupe se trouve alors dans la case en orange, la plus proche de son départ.')));
 }
 
 /** Not a setting of the token: it only changes what this person's own gestures do. */

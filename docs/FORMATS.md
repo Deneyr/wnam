@@ -75,7 +75,7 @@ Version 3 → 4 : un biome désignait son territoire (`z`), et un pays son conti
       "gmOnly": true,                   // facultatif
       "on": "<poiId>",                  // facultatif, note seulement : attachée à ce lieu ou ce personnage ; q et r ne comptent plus
       "sight": 2, "glimpse": 1, "autoReveal": true, // pion du groupe ("token" seulement), facultatifs
-      "toward": 0, "rest": { "q": 0, "r": 0 } // idem : arrêté sur une frontière, de (q, r) vers ce voisin (rang dans DIRS) ; dernière case où il s'est posé
+      "toward": 0          // idem : arrêté sur une frontière, de (q, r) vers ce voisin (rang dans DIRS)
     }
   }
 }

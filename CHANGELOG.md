@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 1.18.2 (2 janvier 2027)
+
+- **Pion du groupe arrêté entre deux cases** : le groupe se trouve dans celle des deux qui est la plus proche de son départ, en nombre de cases puis à vol d'oiseau. À égalité, c'est celle où on le lâche. C'est de là que part la vision : cette case est colorée en orange, comme la portée, même pendant le glissement et quoi qu'on sélectionne.
+- S'arrêter sur une frontière compte comme un déplacement normal : le MJ se voit proposer de lever la brume, et les pions inconnus de la case sont signalés.
+- Pendant qu'on glisse le pion du groupe, la case d'où il part reste marquée d'un pointillé orange, et sa portée s'affiche aussi quand on vise une frontière.
+
 ## 1.18.1 (2 janvier 2027)
 
 - **Alt + clic gauche pour signaler un endroit**, en campagne et chez les joueurs, sans changer d'outil ni rien sélectionner. Avec l'outil Brouillard, Alt garde son rôle : cacher. La touche E marche toujours.

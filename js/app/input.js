@@ -104,8 +104,8 @@ export function bindInput(app, surface) {
       else {
         const { item } = gesture.hit, spot = spotAt(p, item), { q, r } = spot;
         const [x, y] = spot.toward === undefined ? camera.toWorld(...p) : itemPoint(spot); // snaps to the border: seen before letting go
-        renderer.dragging = { id: gesture.hit.id, x, y };
-        renderer.brush = spot.toward !== undefined ? null : item.sight ? pawnReach({ ...item, q, r }) : { cells: [[q, r]], color: '#ffffff' };
+        renderer.dragging = { id: gesture.hit.id, x, y, stand: spot.toward === undefined ? null : [q, r] };
+        renderer.brush = item.sight ? pawnReach({ ...item, q, r }) : { cells: [[q, r]], color: '#ffffff' };
         renderer.invalidate('marks');
       }
       gesture.prev = p;

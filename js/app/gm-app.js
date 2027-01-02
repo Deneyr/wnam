@@ -335,7 +335,7 @@ export class GmApp extends BaseApp {
     const taken = new Set(this.partyPawns.map((p) => p.color)); // World mode shows every party: tell them apart
     const color = ANNOTATION_COLORS.find((c) => !taken.has(c)) ?? NEW_PAWN.color;
     const pawn = this.groupPawn ?? { ...NEW_PAWN, id: randomId(), q, r, color, text: this.campaign.name, author: this.userName };
-    this.putAnnotation({ ...pawn, scope: 'campaign' }, this.groupPawn ? { q, r, toward: undefined, rest: undefined } : { q, r, sight: pawn.sight });
+    this.putAnnotation({ ...pawn, scope: 'campaign' }, this.groupPawn ? { q, r, toward: undefined } : { q, r, sight: pawn.sight });
     this.select({ kind: 'annotation', id: pawn.id });
   }
   /** After a move: offers to lift the fog within range, or does it if the GM has set it so. */
@@ -374,9 +374,9 @@ export class GmApp extends BaseApp {
 
   // ——— Party token moved by a player ———
   /** Offers the GM to bring the token back: on the banner for a moment, in its panel for as long as it stays there. */
-  #noticeGuestMove(id, by, { q, r, toward, rest }) {
+  #noticeGuestMove(id, by, { q, r, toward }) {
     const now = this.campaign.annotations[id];
-    const move = { id, by, from: { q, r, toward, rest }, to: { q: now.q, r: now.r, toward: now.toward }, shown: true };
+    const move = { id, by, from: { q, r, toward }, to: { q: now.q, r: now.r, toward: now.toward }, shown: true };
     this.guestMove = move;
     setTimeout(() => { if (this.guestMove === move) this.hideGuestMove(); }, MOVE_SHOWN);
     this.emit('data'); this.emit('proposal');

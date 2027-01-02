@@ -2,7 +2,7 @@
 import { hexToWorld } from '../core/hex.js';
 import { randomId } from '../core/ids.js';
 import { ANNOTATION_COLORS } from '../core/annotations.js';
-import { FOG, lastStand } from '../core/campaign.js';
+import { FOG } from '../core/campaign.js';
 import { poiType } from '../core/poi-types.js';
 
 export class BaseApp {
@@ -68,8 +68,7 @@ export class BaseApp {
   updateSelectionMark() {
     const t = this.selection;
     const at = !t ? null : t.kind === 'cell' ? t : this.findItem(t);
-    const stand = at && lastStand(at); // on a border: the cell it has left, where it still sees from
-    this.renderer.selection = at ? [[stand.q, stand.r]] : null;
+    this.renderer.selection = at ? [[at.q, at.r]] : null;
     this.renderer.focus = { ...this.renderer.focus, id: t?.id, vast: Boolean(t?.kind === 'poi' && at && poiType(at.type).atlas) };
     this.renderer.invalidate('marks');
   }

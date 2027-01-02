@@ -273,9 +273,9 @@ test('arrêt entre deux cases : un joueur peut y poser le pion, sans avancer la 
   const a = await r.join('Ana');
   const { id } = Object.values(r.store.doc.annotations).find((x) => x.sight), pawn = () => r.store.doc.annotations[id];
   const start = pawn();
-  a.putAnnotation({ ...start, sight: 10, autoReveal: true, q: start.q + 5, toward: 2, rest: { q: start.q + 5, r: start.r } }); // lies about where it last stood
+  a.putAnnotation({ ...start, sight: 10, autoReveal: true, q: start.q + 5, toward: 2 });
   await wait();
-  assert.deepEqual(pawn(), { ...start, q: start.q + 5, toward: 2, rest: { q: start.q, r: start.r } });
+  assert.deepEqual(pawn(), { ...start, q: start.q + 5, toward: 2 });
   assert.deepEqual(a.view.annotations[id], pawn()); // and the player's screen is put right
   a.putAnnotation({ ...pawn(), toward: 9 });
   await wait();

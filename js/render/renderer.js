@@ -4,7 +4,7 @@
  */
 import { CHUNK_CELLS, chunkCell, chunkCenter } from '../core/chunks.js';
 import { BIOME_CORNERS, biomeCells } from '../core/biomes.js';
-import { itemPoint, lastStand } from '../core/campaign.js';
+import { itemPoint } from '../core/campaign.js';
 import { CORNERS, DIRS, hexDisk, hexDistance, hexToWorld } from '../core/hex.js';
 import { Camera } from './camera.js';
 import { ContourCache } from './contour-cache.js';
@@ -289,6 +289,7 @@ export class Renderer {
     const preview = this.brush?.explore ? this.brush : null, resting = !preview && level < 2;
     if (preview ?? this.proposal) this.#drawReach(ctx, preview ?? this.proposal, !resting);
     if (resting) this.#drawRestingReach(ctx);
+    if (level < 2) this.#drawStand(ctx);
     if (this.brush && !this.brush.explore) this.#drawBrush(ctx);
     this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => (this.biomeNames ? scene.biomes(around()) : []), level, weights, dragging: this.dragging, focus: this.focus, layout: this.#layout,
       imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
@@ -306,13 +307,34 @@ export class Renderer {
     }
   }
 
+  /**
+   * Cells that matter to the party token, whatever is selected: in the colour of its range, and inside the white outline of a selection.
+   * Filled: on a border, the one it sees from. Dashed: while it is dragged, the one it sets off from.
+   */
+  #drawStand(ctx) {
+    const pawn = this.findPawn();
+    if (!pawn) return;
+    const own = [pawn.q, pawn.r], held = this.dragging?.id === pawn.id;
+    const stand = held ? this.dragging.stand : pawn.toward !== undefined ? own : null;
+    const mark = (at, filled) => {
+      this.#polygon(ctx, ...hexToWorld(...at), CORNERS, 0.84);
+      if (filled) { ctx.fillStyle = 'rgba(255,184,77,.5)'; ctx.fill(); }
+      ctx.strokeStyle = 'rgba(12,32,46,.3)'; ctx.lineWidth = 4; ctx.stroke();
+      if (!filled) { const dash = this.camera.s * 0.84 / 5; ctx.setLineDash([dash, dash]); ctx.lineDashOffset = dash / 2; }
+      ctx.strokeStyle = '#ffb84d'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    if (held && stand?.join() !== own.join()) mark(own, false);
+    if (stand) mark(stand, true);
+  }
+
   /** The same ranges while the token is at rest: thin lines, no fill. Solid = exploration, dashed = terrain only. */
   #drawRestingReach(ctx) {
     const pawn = this.findPawn();
     if (!pawn || this.dragging?.id === pawn.id) return;
-    const { s } = this.camera, at = lastStand(pawn);
+    const { s } = this.camera;
     ctx.save();
-    ctx.translate(...this.camera.toScreen(...hexToWorld(at.q, at.r))); ctx.scale(s, s);
+    ctx.translate(...this.camera.toScreen(...hexToWorld(pawn.q, pawn.r))); ctx.scale(s, s);
     const stroke = (path, color, width) => { ctx.strokeStyle = 'rgba(12,32,46,.3)'; ctx.lineWidth = (width + 1.8) / s; ctx.stroke(path); ctx.strokeStyle = color; ctx.lineWidth = width / s; ctx.stroke(path); };
     if (pawn.glimpse) {
       const dash = s < 14 ? 0.5 : 0.25; // a whole number of dashes per edge: the pattern runs on around the corners

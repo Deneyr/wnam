@@ -127,7 +127,7 @@ test('une session complète, en WebRTC', async () => {
   await gm.click('.reveal button:has-text("Toujours lever")'); await settle(gm);
   assert.ok(await known() > before);
 
-  // The player turns the option on, for themselves alone, and puts the token on an edge: nothing is lifted, even with "always lift".
+  // The player turns the option on, for themselves alone, and puts the token on an edge of the same cell: nothing new to lift.
   const pawn = async () => Object.values((await campaign(gm)).annotations).find((a) => a.sight), lifted = await known();
   await ana.click('[aria-label="Aller au pion du groupe"]'); await settle(ana, 900);
   const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -420,5 +420,47 @@ test('Alt + clic : signale à toute la table, sans rien poser ni sélectionner ;
   assert.deepEqual([await seen(() => altClick(gm)), await known()], [[false, false], 0]);
   await gm.keyboard.press('v'); await gm.click('.topbar >> text=Monde');
   assert.deepEqual(await seen(() => altClick(gm)), [false, false]);
+  noErrors(gm, ana);
+});
+
+test('glisser le pion du groupe : sa case de départ, puis celle d’où il voit entre deux cases, chez le MJ comme chez un joueur, sans rien sélectionner', async () => {
+  const gm = await visitor();
+  await newWorld(gm); await newGroup(gm);
+  await gm.keyboard.press('g'); await gm.mouse.click(...await cell(gm, 0, 0)); await gm.keyboard.press('Enter'); await settle(gm);
+  await gm.evaluate(() => localStorage.setItem('hexmonde.midway', 'yes'));
+  const ana = await join(await openRoom(gm), 'Ana');
+  await gm.click('dialog >> text=Retour à la carte'); await gm.keyboard.press('v'); await gm.keyboard.press('Escape');
+  const pawn = async () => { const { q, r, toward } = Object.values((await campaign(gm)).annotations)[0]; return [q, r, toward]; };
+  await gm.locator('.inspector').waitFor({ state: 'hidden' });
+  await ana.click('[aria-label="Vos préférences"]'); await ana.click('dialog .toggle:has-text("Arrêt entre deux cases")'); await ana.keyboard.press('Escape');
+  await ana.click('[aria-label="Aller au pion du groupe"]'); await settle(ana, 900);
+  const box = await ana.locator('#map').boundingBox(), centre = [box.x + box.width / 2, box.y + box.height / 2];
+  /** Is something drawn over this point of the map, above the land and the fog? */
+  const marked = (p, [px, py]) => p.evaluate(([cx, cy]) => { const c = document.querySelector('.layer-marks'), b = c.getBoundingClientRect(), k = c.width / b.width; return c.getContext('2d').getImageData((cx - b.left) * k, (cy - b.top) * k, 1, 1).data[3] > 0; }, [px, py]);
+  const beside = ([px, py]) => [px - 12, py - 8]; // in the cell it leaves, away from the token
+  await ana.mouse.move(...centre); await ana.mouse.down(); await ana.mouse.move(centre[0], centre[1] + 10); await ana.mouse.move(centre[0], centre[1] + 19); await settle(ana, 200);
+  assert.equal(await marked(ana, beside(centre)), true); // known before letting go
+  assert.equal(await marked(ana, [centre[0], centre[1] - 55]), true); // and so is its range
+  await ana.mouse.up(); await settle(gm, 800);
+  assert.deepEqual(await pawn(), [0, 0, 1]);
+  for (const p of [ana, gm]) assert.equal(await p.locator('.inspector').isVisible(), false);
+  await ana.mouse.click(centre[0] + 200, centre[1]); await settle(ana, 300); // another selection does not hide it
+  assert.deepEqual([await marked(ana, beside(centre)), await marked(gm, beside(await cell(gm, 0, 0)))], [true, true]);
+  const [x, y] = await cell(gm, 0, 0), [u, v] = await cell(gm, 0, 1), [m, n] = await cell(gm, 0, 3);
+  await gm.mouse.move((x + u) / 2, (y + v) / 2); await gm.mouse.down(); await gm.mouse.move(u, v); await gm.mouse.move(m, n); await settle(gm, 200);
+  const edge = [x, y - (v - y) * 0.42]; // dashes along its top edge
+  const dashed = async () => { for (let i = -8; i <= 8; i++) if (await marked(gm, [edge[0] + i, edge[1]])) return true; return false; };
+  assert.equal(await dashed(), true); // where it sets off from
+  await gm.mouse.up(); await settle(gm);
+  assert.deepEqual(await pawn(), [0, 3, undefined]);
+  assert.equal(await dashed(), false);
+  assert.equal(await gm.locator('.inspector').isVisible(), false);
+  // A player stops on a border further away: the party has changed cell, the GM is asked.
+  await gm.keyboard.press('Enter'); await settle(gm);
+  assert.equal(await gm.isHidden('.reveal'), true);
+  await ana.click('[aria-label="Aller au pion du groupe"]'); await settle(ana, 900);
+  await drag(ana, centre, [0, 80]);
+  await gm.waitForSelector('.reveal:not([hidden])'); await settle(gm);
+  assert.deepEqual(await pawn(), [0, 4, 1]);
   noErrors(gm, ana);
 });

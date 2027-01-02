@@ -3,7 +3,6 @@
  * No DOM and no storage access, so that it could one day run on a server.
  */
 import { PLACE, changedFields, cleanText, isCoord, isDirection, isGmName, isId, playerRights, sanitizeAnnotation } from '../core/annotations.js';
-import { lastStand } from '../core/campaign.js';
 import { heldColors, seatPlayer, takeColor } from '../core/players.js';
 import { diffViews, emptyView } from '../core/projection.js';
 import { HEARTBEAT_MS, MAX_MESSAGE, PROTOCOL_VERSION, SILENCE_MS, decode } from './protocol.js';
@@ -171,12 +170,12 @@ export class HostSession {
     if (rights === 'move') Object.assign(ann, { kind: current.kind, text: current.text, color: current.color });
     if (!current && this.deps.countAnnotations() >= MAX_ANNOTATIONS) return;
     // The party token's settings belong to the GM: a player may move it, not change them.
-    delete ann.gmOnly; delete ann.sight; delete ann.glimpse; delete ann.autoReveal; delete ann.toward; delete ann.rest;
+    delete ann.gmOnly; delete ann.sight; delete ann.glimpse; delete ann.autoReveal; delete ann.toward;
     if (current?.sight) {
       ann.kind = 'token'; ann.sight = current.sight;
       if (current.glimpse) ann.glimpse = current.glimpse;
       if (current.autoReveal) ann.autoReveal = true;
-      if (isDirection(raw.toward)) Object.assign(ann, { toward: raw.toward, rest: lastStand(current) }); // rest: worked out here, never taken from the player
+      if (isDirection(raw.toward)) ann.toward = raw.toward;
     }
     ann.author = current ? current.author : peer.name;
     this.#change(peer, current, ann);

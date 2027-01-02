@@ -190,7 +190,7 @@ test('glisser le pion du groupe : ses deux portées ont chacune leur couleur', a
 noErrors(p);
 });
 
-test('pion du groupe arrêté entre deux cases : sur option, sans déplacer sa vision, puis reparti', async () => {
+test('pion du groupe arrêté entre deux cases : sur option, dans la case la plus proche du départ, et la brume se lève comme ailleurs', async () => {
   const p = await newPage();
   await newWorld(p); await newGroup(p);
   await p.keyboard.press('g'); await p.mouse.click(...await cell(p, 0, 0)); await p.keyboard.press('Enter'); await settle(p);
@@ -201,17 +201,17 @@ test('pion du groupe arrêté entre deux cases : sur option, sans déplacer sa v
   await drag(p, [x, y], [border[0] - x - 2, border[1] - y - 1]);
   assert.deepEqual(await pawn(), [0, 0, undefined]); // without the option: in the cell under the cursor
   await p.mouse.click(x, y); await p.click('.toggle:has-text("Arrêt entre deux cases")');
-  await drag(p, [x, y], [border[0] - x + 2, border[1] - y + 1]); // just past the border
-  assert.deepEqual([await pawn(), await fog()], [[0, 0, 0], seen]);
-  assert.equal(await p.isHidden('.reveal'), true); // it sees from the same cell: nothing new to lift
+  await drag(p, [x, y], [border[0] - x + 2, border[1] - y + 1]); // just past the border: still in its own cell
+  assert.deepEqual([await pawn(), await fog(), await p.isHidden('.reveal')], [[0, 0, 0], seen, true]); // the same cell: nothing new to lift
   await p.waitForSelector('.inspector:has-text("À mi-chemin entre deux cases")');
-  await drag(p, border, [u - border[0], v - border[1]]); // picked up where it is drawn
-  assert.deepEqual(await pawn(), [1, 0, undefined]);
-  await p.waitForSelector('.reveal:not([hidden])');
-  await p.keyboard.press('Control+z'); await settle(p); assert.deepEqual(await pawn(), [0, 0, 0]);
-  const [m, n] = await cell(p, 4, 0), [s, t] = await cell(p, 5, 0); // to a border far away: still nothing to lift
-  await drag(p, border, [(m + s) / 2 - border[0], (n + t) / 2 - border[1]]);
-  assert.deepEqual([await pawn(), await fog(), await p.isHidden('.reveal')], [[4, 0, 0], seen, true]);
+  const [m, n] = await cell(p, 4, 0), [s, t] = await cell(p, 5, 0), far = [(m + s) / 2 - border[0] + 2, (n + t) / 2 - border[1] + 1];
+  await drag(p, border, far); // picked up where it is drawn
+  assert.deepEqual([await pawn(), await fog()], [[4, 0, 0], seen]);
+  await p.waitForSelector('.reveal:not([hidden])'); // offered as for any move
+  await p.keyboard.press('Control+z'); await settle(p);
+  assert.deepEqual([await pawn(), await p.isHidden('.reveal')], [[0, 0, 0], true]);
+  await drag(p, border, far); await p.keyboard.press('Enter'); await settle(p);
+  assert.notEqual(await fog(), seen);
   await p.click('.toggle:has-text("Arrêt entre deux cases")'); await settle(p);
   assert.deepEqual(await pawn(), [4, 0, 0]); // turning it off moves nothing
   await drag(p, [(m + s) / 2, (n + t) / 2], [m - (m + s) / 2 - 14, n - (n + t) / 2 - 8]); // near the opposite edge
