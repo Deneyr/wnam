@@ -6,6 +6,7 @@ import { borderedCountries, chartOf, isPoiVisible, keepKnowledge, projectForPlay
 import { poiType } from '../core/poi-types.js';
 import { createStore } from '../core/store.js';
 import { ANNOTATION_COLORS, GM_COLOR, PLACE, changedFields } from '../core/annotations.js';
+import { haltAfter, journeyBetween, paceOf, progressOf, putDown, travelTo } from '../core/trail.js';
 import { parseKey } from '../core/chunks.js';
 import { hexToWorld } from '../core/hex.js';
 import { chunksTouching, findBiome } from '../core/biomes.js';
@@ -23,6 +24,7 @@ const SAVE_DELAY = 400;
 const ATLAS_DELAY = 1500;
 const STRAY_DELAY = 250;
 const MOVE_SHOWN = 12000;
+const SWAP_MS = 700; // time to see that a plan has just replaced another
 
 export class GmApp extends BaseApp {
   role = 'gm'; userName = tr('MJ');
@@ -37,6 +39,10 @@ export class GmApp extends BaseApp {
   stray = { count: 0, at: null }; // land without a continent, known while the Territory tool is in use
   proposal = null;     // fog to lift around a token: { id, q, r, name, explore, glimpse }
   guestMove = null;    // a player has moved the party token: { id, by, from, to, shown }, for as long as it stays there
+  plan = null;         // a way drawn for the party token, waiting for the GM's word: { id, cells, before, after, by, settle, stop, explore, glimpse, n, at }
+  journey = null;      // the party token on its way: { id, cells, t0, pace, from, stop, lift, timer }. Until it arrives, the party sees from where it set off
+  #answer = null;      // what the GM has decided for the journey about to start: { lift, stop }
+  #journeys = 0; #plans = 0;
   #byPlayer = false;   // the change under way is a player's
   #worldStore = null; #campaignStore = null; #scenes = {}; #group = null; #atlas = { value: null }; #spans = null; #pending = new Map(); #timer = 0; #release = null; #met = new Set(); #trodden = new Set(); #strayTimer = 0;
 
@@ -51,7 +57,7 @@ export class GmApp extends BaseApp {
     this.#scenes.group = createPlayerScene(() => this.groupView);
     const secure = () => this.flush().then(() => library.folder.flush());
     addEventListener('visibilitychange', () => { if (document.hidden) secure(); });
-    addEventListener('pagehide', secure);
+    addEventListener('pagehide', () => { this.#arrive(); secure(); });
     library.onFolderChange(() => this.emit('save'));
     addEventListener('beforeunload', (e) => { if (this.room || this.#pending.size || library.folder.busy) e.preventDefault(); });
   }
@@ -66,7 +72,9 @@ export class GmApp extends BaseApp {
   get groupView() {
     if (this.#group) return this.#group;
     this.#spans ??= spansFor(this.world, this.campaign);
-    return (this.#group = projectForPlayers(this.world, this.campaign, { outline: this.#currentAtlas(), spans: this.#spans }));
+    const { campaign, journey: j } = this, { annotations } = campaign;
+    const seen = j ? { ...campaign, annotations: { ...annotations, [j.id]: { ...annotations[j.id], q: j.from.q, r: j.from.r } } } : campaign;
+    return (this.#group = projectForPlayers(this.world, seen, { outline: this.#currentAtlas(), spans: this.#spans, annotations, plan: this.plan }));
   }
 
   /** Rebuilding the outline of a huge world takes a while: at most once per ATLAS_DELAY while painting. */
@@ -89,6 +97,8 @@ export class GmApp extends BaseApp {
 
   // ——— Opening ———
   async open(world) {
+    this.refusePlan();
+    this.#arrive();
     await this.closeRoom();
     await this.flush();
     this.#claim(world.id);
@@ -128,6 +138,8 @@ export class GmApp extends BaseApp {
   }
 
   #loadCampaign(doc) {
+    this.refusePlan();
+    this.#arrive();
     this.#propose(null);
     this.guestMove = null;
     this.#group = this.#spans = null;
@@ -228,6 +240,8 @@ export class GmApp extends BaseApp {
     const touches = (...names) => ops.some((op) => names.includes(op.path[0]));
     if (touches('biomes', 'cells') || (touches('continents') && this.#atlas.given !== 'all') || (touches('countries') && this.#atlas.bordered)) this.#atlas.dirty = true;
     if (touches('continents', 'countries', 'atlas')) this.#spans = null;
+    this.#checkJourney();
+    this.#checkPlan();
     this.#checkProposal();
     this.#checkGuestMove();
     const keys = ops.flatMap(({ path: [name, id] }) => (name === 'biomes' ? chunksTouching(...parseKey(id)) : ['cells', 'fog', 'continents', 'countries'].includes(name) ? [id] : []));
@@ -309,9 +323,9 @@ export class GmApp extends BaseApp {
     if (!clean.gmOnly) delete clean.gmOnly;
     // Continuous typing counts as one undo step, but each move counts as its own.
     const merge = scope && !('q' in patch) ? `ann-${ann.id}-${Object.keys(patch)}` : null;
-    const toWorld = (scope ?? this.mode) === 'world';
-    (toWorld ? this.#worldStore : this.#campaignStore).transact(tr('Annotation'), putAnnotation(clean), { merge });
-    if (!toWorld && ['q', 'r', 'sight', 'glimpse'].some((k) => k in patch)) this.#lookAround(clean.id);
+    const toWorld = (scope ?? this.mode) === 'world', going = !toWorld && 'q' in patch && this.#setOff(this.campaign.annotations[clean.id], clean);
+    (toWorld ? this.#worldStore : this.#campaignStore).transact('q' in patch ? tr('Déplacement') : tr('Annotation'), putAnnotation(clean), { merge: going ? this.journey.step : merge });
+    if (!toWorld && !this.journey && ['q', 'r', 'sight', 'glimpse'].some((k) => k in patch)) this.#lookAround(clean.id);
   }
   get noteColor() { return GM_COLOR; }
   canNote() { return this.mode === 'campaign'; }
@@ -330,21 +344,153 @@ export class GmApp extends BaseApp {
     this.renderer.goToPawn();
   }
   get groupPawn() { return Object.values(this.campaign?.annotations ?? {}).find((a) => a.sight) ?? null; }
-  /** Places the party token, or brings it here if it exists: a campaign has only one. */
+  /** Places the party token, or brings it here if it exists: a campaign has only one. It is put there, not walked: see putDown(). */
   placeGroup(q, r) {
     const taken = new Set(this.partyPawns.map((p) => p.color)); // World mode shows every party: tell them apart
     const color = ANNOTATION_COLORS.find((c) => !taken.has(c)) ?? NEW_PAWN.color;
     const pawn = this.groupPawn ?? { ...NEW_PAWN, id: randomId(), q, r, color, text: this.campaign.name, author: this.userName };
-    this.putAnnotation({ ...pawn, scope: 'campaign' }, this.groupPawn ? { q, r, toward: undefined } : { q, r, sight: pawn.sight });
+    this.putAnnotation({ ...pawn, scope: 'campaign' }, this.groupPawn ? this.#putDown(pawn, { q, r }) : { q, r, sight: pawn.sight });
     this.select({ kind: 'annotation', id: pawn.id });
   }
-  /** After a move: offers to lift the fog within range, or does it if the GM has set it so. */
-  #lookAround(id) {
+  /** Taken on its way, the token has only walked up to there. */
+  #putDown(pawn, spot) {
+    const j = this.journey?.id === pawn.id ? this.journey : null, steps = j && Math.floor(progressOf(j, performance.now()));
+    if (!j || steps >= j.cells.length - 1) return putDown(pawn, spot);
+    const { trail, past, walked } = steps ? { ...pawn, ...haltAfter(pawn, steps) } : j.from;
+    return { ...putDown({ trail, past }, spot), walked };
+  }
+  /** Wipes the way walked so far off the map, and counts from zero again. */
+  newVoyage() {
+    this.#arrive();
+    const pawn = this.groupPawn;
+    if (pawn) this.editCampaign(tr('Nouveau voyage'), putAnnotation({ ...pawn, trail: undefined, past: undefined, walked: undefined }));
+  }
+
+  // ——— Way of the party token, before it sets off ———
+  /**
+   * The GM decides before anything moves, unless they have chosen not to be asked. Returns whether the move has to wait.
+   * There is a single plan, the latest one, whoever draws it: everyone sees the same, and nothing is left of the one before.
+   */
+  #hold(before, after, by, settle) {
+    const cells = journeyBetween(before, after);
+    if (!cells) return false;
+    if (by && this.journey) { settle(null, 'late'); return true; }
+    if (before.autoReveal) return false;
+    const replaced = this.plan;
+    this.#propose(null);
+    this.plan = { id: before.id, cells, before, after, by, settle, stop: 0, n: ++this.#plans, at: replaced ? performance.now() : -Infinity };
+    replaced?.settle(null, 'replaced');
+    this.#measurePlan();
+    return true;
+  }
+  /** What the party would discover on that way, up to where it is to be stopped. */
+  #measurePlan() {
+    const p = this.plan, pawn = this.campaign.annotations[p.id];
+    Object.assign(p, cellsToReveal(this.campaign, { ...pawn, ...p.after, sight: pawn.sight, glimpse: pawn.glimpse }, p.cells.slice(0, (p.stop || p.cells.length) + 1)));
+    this.#showPlan();
+  }
+  #showPlan() {
+    this.#group = null;
+    this.room?.session.sync();
+    this.renderer.plan = this.renderer.proposal = this.plan;
+    this.renderer.invalidate('marks');
+    this.emit('proposal');
+  }
+  #checkPlan() {
+    const p = this.plan, pawn = p && this.campaign?.annotations[p.id];
+    if (!p) return;
+    if (!pawn || changedFields(p.before, pawn).some((f) => ['q', 'r', 'trail'].includes(f))) this.refusePlan('late'); else this.#measurePlan();
+  }
+  /** The party will be stopped in this cell of its way, or no longer if it was there already. Only the GM's side knows. Returns false elsewhere than on the way. */
+  setStop(q, r) {
+    const p = this.plan, at = p ? p.cells.findIndex((c) => c[0] === q && c[1] === r) : -1;
+    if (at < 1 || at >= p.cells.length - 1) return false;
+    p.stop = p.stop === at ? 0 : at;
+    this.#measurePlan();
+    return true;
+  }
+  /** lift: the fog will lift along the way, once the party has arrived. */
+  acceptPlan(lift = true) {
+    const p = this.plan;
+    if (!p || performance.now() - p.at < SWAP_MS) return; // it has just taken the place of another: that is the one the GM was answering
+    const pawn = this.campaign.annotations[p.id], short = !paceOf(p.cells.length - 1, pawn);
+    // Too short to be walked on screen: it is stopped from the start.
+    const end = short && p.stop ? { ...p.after, ...haltAfter(p.after, p.stop) } : p.after;
+    this.#answer = { lift, stop: short ? 0 : p.stop };
+    this.plan = null;
+    this.#showPlan();
+    try { p.settle(Object.fromEntries(PLACE.map((f) => [f, end[f]]))); } finally { this.#answer = null; }
+  }
+  refusePlan(state = 'refused') {
+    const p = this.plan;
+    if (!p) return;
+    this.plan = null;
+    this.#showPlan();
+    p.settle(null, state);
+  }
+  /** The view decides: as the party sees it, the token walks; as the GM sees it, it is put there, whatever is planned or under way. */
+  get walks() { return this.view === 'group'; }
+
+  // ——— Party token on its way ———
+  /** Call before recording a move. Nothing is learnt before the token arrives: it may be stopped until then. Returns whether it is a journey. */
+  #setOff(before, after) {
+    const cells = journeyBetween(before, after);
+    if (!cells) return false;
+    this.#arrive();
+    const pace = paceOf(cells.length - 1, after), { id, trail } = after;
+    this.journey = { id, cells, trail, pace, ...this.#answer, alert: Boolean(trail.halted), t0: performance.now(), from: before, step: `journey-${++this.#journeys}`, timer: 0 };
+    this.#propose(null);
+    this.#expect();
+    this.renderer.journey = this.journey;
+    return true;
+  }
+  /** A timer rather than the drawing: a hidden tab draws nothing, and the party must arrive all the same. */
+  #expect() {
+    const j = this.journey, steps = j.stop ? j.stop - 0.5 : j.cells.length - 1; // told half a step ahead: the time for it to reach the players
+    clearTimeout(j.timer);
+    j.timer = setTimeout(() => { if (j.stop) this.#halt(); else this.#arrive(); }, j.t0 + steps * j.pace - performance.now());
+  }
+  #arrive() {
+    const j = this.journey;
+    if (!j) return;
+    if (j.stop) this.#halt();
+    this.#endJourney();
+    this.room?.session.sync();
+    this.#watchDiscoveries(true);
+    if (j.lift) this.#lift(cellsToReveal(this.campaign, this.campaign.annotations[j.id], j.cells));
+    else if (j.lift === undefined) this.#lookAround(j.id, j.cells); // nobody has been asked
+    this.updateSelectionMark();
+    this.emit('data'); this.emit('proposal');
+  }
+  #endJourney() {
+    clearTimeout(this.journey.timer);
+    this.journey = null;
+    this.#group = null;
+  }
+  /** The token has been put elsewhere meanwhile, by an undo for instance: that journey no longer takes place. */
+  #checkJourney() {
+    const j = this.journey;
+    if (!j || JSON.stringify(this.campaign?.annotations[j.id]?.trail) === JSON.stringify(j.trail)) return;
+    this.#endJourney();
+    this.renderer.journey = null;
+    this.emit('proposal');
+  }
+  /** The players learn it now, and not before: until then, they have been sent the whole way. Part of the same step as the move when it is the GM's own. */
+  #halt() {
+    const j = this.journey, pawn = this.campaign.annotations[j.id], halted = haltAfter(pawn, j.stop), { q, r, toward, trail } = halted;
+    Object.assign(j, { cells: j.cells.slice(0, j.stop + 1), trail, stop: 0, alert: true }); // the renderer holds the same object
+    if (this.guestMove?.id === j.id) this.guestMove.to = { q, r, toward };
+    this.#expect();
+    this.#campaignStore.transact(tr('Arrêt du groupe'), putAnnotation({ ...pawn, ...halted }), { merge: j.step });
+  }
+
+  /** After a move: offers to lift the fog within range, all along the way if it has walked one, or does it if the GM has set it so. */
+  #lookAround(id, way = null) {
     const pawn = this.campaign.annotations[id];
-    const found = cellsToReveal(this.campaign, pawn);
+    const found = cellsToReveal(this.campaign, pawn, way);
     if (!found.explore.length && !found.glimpse.length) { if (this.proposal?.id === id) this.#propose(null); return; }
     const { q, r, text } = pawn;
-    this.#propose({ id, q, r, ...found, name: text || tr('Le groupe') });
+    this.#propose({ id, q, r, way, ...found, name: text || tr('Le groupe') });
     if (pawn.autoReveal) this.acceptProposal();
   }
   #propose(proposal) {
@@ -358,7 +504,7 @@ export class GmApp extends BaseApp {
     const p = this.proposal;
     if (!p) return;
     const pawn = this.campaign?.annotations[p.id];
-    const { explore, glimpse } = cellsToReveal(this.campaign, pawn && pawn.q === p.q && pawn.r === p.r ? pawn : null);
+    const { explore, glimpse } = cellsToReveal(this.campaign, pawn && pawn.q === p.q && pawn.r === p.r ? pawn : null, p.way);
     if (explore.length === p.explore.length && glimpse.length === p.glimpse.length) return;
     this.#propose(explore.length || glimpse.length ? { ...p, explore, glimpse } : null);
   }
@@ -367,18 +513,19 @@ export class GmApp extends BaseApp {
     if (!p) return;
     this.hideGuestMove();
     this.#propose(null);
-    this.editCampaign(tr('Brume levée'), setFogAreas(this.campaign, [[p.glimpse, FOG.GLIMPSED], [p.explore, FOG.EXPLORED]]));
+    this.#lift(p);
     if (always) this.putAnnotation({ ...this.campaign.annotations[p.id], scope: 'campaign' }, { autoReveal: true });
   }
+  #lift({ explore, glimpse }) { this.editCampaign(tr('Brume levée'), setFogAreas(this.campaign, [[glimpse, FOG.GLIMPSED], [explore, FOG.EXPLORED]])); }
   dismissProposal() { this.hideGuestMove(); this.#propose(null); }
 
   // ——— Party token moved by a player ———
   /** Offers the GM to bring the token back: on the banner for a moment, in its panel for as long as it stays there. */
-  #noticeGuestMove(id, by, { q, r, toward }) {
+  #noticeGuestMove(id, by, { q, r, toward, trail, past, walked }) {
     const now = this.campaign.annotations[id];
-    const move = { id, by, from: { q, r, toward }, to: { q: now.q, r: now.r, toward: now.toward }, shown: true };
+    const move = { id, by, from: { q, r, toward, trail, past, walked }, to: { q: now.q, r: now.r, toward: now.toward }, shown: !this.#answer }; // no need to tell a GM who has just agreed
     this.guestMove = move;
-    setTimeout(() => { if (this.guestMove === move) this.hideGuestMove(); }, MOVE_SHOWN);
+    setTimeout(() => { if (this.guestMove === move) this.hideGuestMove(); }, MOVE_SHOWN + (this.journey ? this.journey.cells.length * this.journey.pace : 0));
     this.emit('data'); this.emit('proposal');
   }
   hideGuestMove() {
@@ -402,7 +549,7 @@ export class GmApp extends BaseApp {
   // ——— Discoveries ———
   /** Records the tokens the party has stopped on. announce: tell the GM about new "?" ones. One seen from a distance stays a "?" without a word. */
   #watchDiscoveries(announce) {
-    if (!this.campaign) return;
+    if (!this.campaign || this.journey) return;
     const seen = Object.values(this.world.pois).filter((p) => !poiType(p.type).label && isPoiVisible(p, this.campaign, this.world));
     const visible = new Set(seen.map((p) => p.id));
     const met = new Set(seen.filter((p) => { const { q, r } = placePoi(p, this.campaign); return standsOn(this.campaign, q, r) && chartOf(p, this.campaign) !== 'only'; }).map((p) => p.id));
@@ -471,13 +618,19 @@ export class GmApp extends BaseApp {
     if (!this.canEdit(hit.kind, hit.item)) return false;
     return !(hit.kind === 'poi' && poiType(hit.item.type).label) || this.selection?.id === hit.id;
   }
-  /** spot: see pawnSpot(). */
-  move(hit, spot) {
+  /** spot: see pawnSpot(). way: the cells it was dragged through, for the party token. */
+  move(hit, spot, way) {
     const { q, r } = spot;
     const item = this.findItem(hit);
     if (!item) return;
     if (hit.kind === 'poi' && this.mode === 'campaign') this.moveCharacter(item.id, { q, r });
-    else if (hit.kind === 'poi') this.editPoi(item, { q, r }); else this.putAnnotation(item, spot);
+    else if (hit.kind === 'poi') this.editPoi(item, { q, r }); else if (!item.sight) this.putAnnotation(item, spot);
+    else {
+      const stays = spot.q === item.q && spot.r === item.r && !this.journey; // on its way, it is not there yet
+      if (!this.walks && !stays) { this.putAnnotation(item, this.#putDown(this.campaign.annotations[item.id], spot)); return; }
+      const place = travelTo(item, spot, way), go = (at) => at && this.putAnnotation({ ...this.campaign.annotations[item.id], scope: 'campaign' }, at);
+      if (!this.#hold(this.campaign.annotations[item.id], { ...item, ...place }, null, go)) go(place);
+    }
   }
 
   /** Names of the parties that find this character elsewhere than in the world. */
@@ -525,11 +678,13 @@ export class GmApp extends BaseApp {
         getView: () => this.groupView,
         getAnnotation: (id) => store.doc.annotations[id],
         countAnnotations: () => Object.keys(store.doc.annotations).length,
+        holdMove: (ann, by, settle) => this.#hold(store.doc.annotations[ann.id], ann, by, settle),
         putAnnotation: (ann, by) => {
           const before = store.doc.annotations[ann.id];
+          this.#setOff(before, ann);
           asPlayer(() => store.follow(tr('Joueur'), ['annotations', ann.id], ann, PLACE));
           if (!before || !changedFields(before, ann).some((f) => PLACE.includes(f))) return;
-          this.#lookAround(ann.id);
+          if (!this.journey) this.#lookAround(ann.id);
           if (ann.sight && by) this.#noticeGuestMove(ann.id, by, before);
         },
         removeAnnotation: (id) => asPlayer(() => store.transact(tr('Joueur'), removeAnnotation(id), { undoable: false })),
@@ -571,6 +726,7 @@ export class GmApp extends BaseApp {
 
   async closeRoom() {
     if (!this.room) return;
+    if (this.plan?.by) this.refusePlan(); // drawn by someone who is leaving
     const { session } = this.room;
     this.room = null;
     session.close();
@@ -593,6 +749,7 @@ export class GmApp extends BaseApp {
 
   /** Before a deletion: nothing must save these documents again. */
   async discard(ids) {
+    if (this.journey && ids.includes(this.campaign?.id)) this.#endJourney();
     if (this.room && ids.includes(this.campaign?.id)) await this.closeRoom();
     ids.forEach((id) => this.#pending.delete(id));
   }

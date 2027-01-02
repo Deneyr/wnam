@@ -15,6 +15,7 @@ Site 100 % statique, en JavaScript natif, sans étape de build ni dépendance à
 - **Trois niveaux de zoom** : cases, biomes, continents, avec un passage aux continents réglable pour les petites cartes, et une carte parchemin en option, côtes à l'encre et relief. Seul ce qui est à l'écran est dessiné.
 - **Campagnes** : un brouillard, des pions à identifier (« ? », puis type, puis tout), des annotations propres à chaque groupe, sur un monde commun. Un lieu peut n'être connu que par la carte, et chacun peut signer des notes sur un pion identifié. Un clic droit sur une case (ou un appui long) y pose une note, un pion ou un signal. Un personnage a la même position pour tous, ou une par groupe.
 - **Rooms** : les joueurs rejoignent avec un lien ou un code et ne reçoivent que ce que leur groupe connaît. Le MJ peut amener tous les écrans au même endroit. Chaque joueur a sa couleur et son propre Ctrl+Z.
+- **Voyage** : glisser le pion du groupe trace sa route case par case en pointillé rouge, puis il la parcourt sur tous les écrans quand le MJ valide. Le MJ peut préparer un arrêt surprise en chemin. Tout le voyage reste tracé sur la carte, avec ses cases comptées.
 - **Raccourcis clavier** modifiables par chacun, avec ZQSD ou WASD pour se déplacer.
 - **Sauvegarde** dans le navigateur, et dans un dossier de l'ordinateur si le MJ en choisit un.
 - **Français et anglais**, selon le navigateur ou au choix.

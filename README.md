@@ -15,6 +15,7 @@ A 100% static site in plain JavaScript, with no build step and no dependency to 
 - **Three zoom levels**: hexes, biomes, continents, with an adjustable switch to continents for small maps, and an optional parchment map with inked coasts and relief. Only what is on screen gets drawn.
 - **Campaigns**: each party has its own fog, tokens to identify ("?", then the type, then everything) and annotations, on a shared world. A place may be known from the map only, and anyone can sign notes on an identified token. A right click on a hex (or a long press) adds a note, a token or a ping. A character has the same position for all, or one per party.
 - **Rooms**: players join with a link or a code, and only receive what their party knows. The GM can bring every screen to the same spot. Each player has their own colour and their own undo.
+- **Travel**: dragging the party token draws its route hex by hex in dashed red, and it walks it on every screen once the GM agrees. The GM can set up a surprise stop on the way. The whole voyage stays on the map, with its hexes counted.
 - **Keyboard shortcuts** everyone can change, with WASD or ZQSD to move around.
 - **Saving** in the browser, and in a folder on the computer if the GM chooses one.
 - **English and French**, following the browser or your own choice.

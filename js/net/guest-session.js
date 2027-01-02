@@ -11,7 +11,7 @@ export class GuestSession {
 
   /**
    * @param id  identifies this browser to the GM, who remembers its colour; never passed on to the other players
-   * @param deps.onView(keys|null) · onPeers(list, taken) · onYou({ name, color }) · onHistory({ undo, redo, done }) · onPing(ping) · onLook({ q, r, s, color }) · onStatus(status, detail)
+   * @param deps.onView(keys|null) · onPeers(list, taken) · onYou({ name, color }) · onHistory({ undo, redo, done }) · onPing(ping) · onMove('asked' | 'refused' | 'late' | 'replaced') · onLook({ q, r, s, color }) · onStatus(status, detail)
    */
   constructor(transport, code, { name, id }, deps) { Object.assign(this, { transport, code, name, id, deps }); }
 
@@ -83,6 +83,7 @@ export class GuestSession {
       case 'you': this.deps.onYou(msg.you); break;
       case 'history': this.deps.onHistory(msg); break;
       case 'ping': this.deps.onPing(msg); break;
+      case 'move': this.deps.onMove?.(msg.state); break;
       case 'look': if (isCoord(msg.q) && isCoord(msg.r) && msg.s > 0 && Number.isFinite(msg.s)) this.deps.onLook(msg); break;
       case 'refused': this.#end(msg.reason); break;
       case 'bye': this.#end('bye'); break;
@@ -90,7 +91,11 @@ export class GuestSession {
   }
 
   /** Shows it right away, the GM confirms afterwards. */
-  putAnnotation(ann) { this.view.annotations[ann.id] = ann; this.#send({ t: 'ann:put', ann, n: this.#n }); this.deps.onView([]); }
+  putAnnotation(ann) { this.view.annotations[ann.id] = ann; this.#put(ann); this.deps.onView([]); }
+  /** Not shown right away either: the GM may have a say first. */
+  proposeMove(ann) { this.#put(ann); }
+  /** Without the past of the party token: it is long, and the GM's side only believes its own. */
+  #put({ past, ...ann }) { this.#send({ t: 'ann:put', ann, n: this.#n }); }
   removeAnnotation(id) { delete this.view.annotations[id]; this.#send({ t: 'ann:del', id, n: this.#n }); this.deps.onView([]); }
   /** Not shown right away: the GM's side holds this player's history, and may refuse. */
   undo() { this.#send({ t: 'undo' }); }

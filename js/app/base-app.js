@@ -18,6 +18,8 @@ export class BaseApp {
   #listeners = new Set();
   #busy = false; #next = null;
 
+  /** Does the party token walk where it is dragged, or is it just put there? Players only walk. */
+  get walks() { return true; }
   /** Each person's own choice, kept in their browser: when they drag the party token near an edge, it stops between the two cells. */
   midway = false;
 

@@ -42,10 +42,11 @@ export const emptyLayout = () => ({ spots: new Map(), piles: new Map() });
 
 /**
  * focus: { id, names } — the selected item, and all the large names when the current tool asks for them. The renderer also reads vast: the selection is a continent or a country.
+ * keepClear: points of the map no name is written over, such as the start of the party's trail.
  * layout: see emptyLayout(); what this frame passes on to the next.
  * Returns the hits, topmost last: { x, y, r, id, kind, item, pile? } — pile: the items underneath. kind 'pile': the counter itself.
  */
-export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging, parchment = false, focus = {}, layout = emptyLayout(), imageOf = () => null }) {
+export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging, parchment = false, focus = {}, layout = emptyLayout(), keepClear = [], imageOf = () => null }) {
   const { s } = camera, styles = parchment ? HAND : LABELS, titleFont = parchment ? PARCHMENT_FONT : TITLE;
   const hits = [], placer = new Placer(layout.spots);
   const onScreen = (x, y, m = 80) => x > -m && y > -m && x < camera.width + m && y < camera.height + m;
@@ -93,6 +94,7 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
     placer.block([x - k, y - tall, x + k, y + tall]);
     if (item.sight) placer.block([x + r * 0.5, y - r * 2.1, x + r * 1.8, y - k]); // its pennant
   }
+  for (const at of keepClear) { const [x, y] = camera.toScreen(...at); placer.block([x - 15, y - 15, x + 15, y + 15]); }
   for (const m of heads) {
     if (!m.pile) continue;
     // The corner where the counter covers no other token.
@@ -139,8 +141,9 @@ export function drawMarks(ctx, { scene, camera, biomes, level, weights, dragging
   const drawToken = (m) => {
     ctx.globalAlpha = m.item.hidden ? 0.72 : 1;
     if (m.pile) drawPileEdges(ctx, m);
-    if (m.kind === 'poi') (parchment ? drawCrest : drawPoi)(ctx, m, m.r, m.item.icon ? imageOf(m.item.icon) : null); else drawAnnotation(ctx, m, m.r);
+    if (m.kind === 'poi') (parchment ? drawCrest : drawPoi)(ctx, m, m.r, m.item.icon ? imageOf(m.item.icon) : null); else drawAnnotation(ctx, m === held ? { ...m, pose: dragging.pose } : m, m.r);
     ctx.globalAlpha = 1;
+    if (m === held && dragging.locked) return; // on its way
     hits.push({ x: m.x, y: m.y, r: m.full ? m.r * 0.9 : m.r + 3, id: m.item.id, kind: m.kind, item: m.item, ...(m.pile && { pile: m.pile.map((p) => p.item) }) });
   };
   for (const m of heads) if (m.full) drawToken(m);

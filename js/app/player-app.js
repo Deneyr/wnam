@@ -6,6 +6,7 @@ import { createPlayerScene } from '../render/scene.js';
 import { hexToWorld } from '../core/hex.js';
 import { isByGm, isId, playerRights } from '../core/annotations.js';
 import { randomId } from '../core/ids.js';
+import { journeyBetween, paceOf, trailCells, travelTo } from '../core/trail.js';
 import { tr } from '../core/i18n.js';
 
 /** Told to the GM only, who gives this browser its colour back from one session to the next. */
@@ -18,6 +19,8 @@ function browserId() {
     return id;
   } catch { return randomId(); }
 }
+/** About a way suggested for the party token. */
+const WAY_ANSWERS = { asked: tr('Trajet proposé au MJ.'), refused: tr('Le MJ n’a pas retenu ce trajet.'), late: tr('Trop tard : le groupe a bougé entre-temps.') };
 const ANSWERS = {
   undo: tr('Votre dernière action est annulée.'), redo: tr('Votre action est rétablie.'),
   stale: tr('Impossible : quelqu’un a modifié cet élément depuis. Sa version reste.'),
@@ -31,6 +34,8 @@ export class PlayerApp extends BaseApp {
   canUndo = false; canRedo = false;
   /** This player's own choice, kept in their browser. */
   biomeNames = true;
+  #pawn = null; // the party token as last received
+  #draft = null; // the way just drawn here, until the GM's side has taken it in: { n, cells }
 
   /** notify(message): see GmApp. */
   constructor(renderer, code, name, notify) {
@@ -42,6 +47,9 @@ export class PlayerApp extends BaseApp {
     this.session = new GuestSession(getTransport(), code, { name, id: browserId() }, {
       onView: (keys, first) => {
         if (keys?.length === 0) renderer.invalidate('marks'); else renderer.refresh(keys ?? undefined);
+        this.#watchPawn(first);
+        if (!keys) this.#draft = null; // everything has been received again
+        this.#showPlan();
         if (first) renderer.fit(false, false);
         this.updateSelectionMark();
         this.emit(keys ? 'data' : 'context');
@@ -54,6 +62,11 @@ export class PlayerApp extends BaseApp {
         this.emit('history');
       },
       onPing: (ping) => this.showPing(ping),
+      onMove: (state) => {
+        if (state === 'replaced') notify(tr('Un autre trajet remplace le vôtre.'));
+        if (state !== 'asked') { this.#draft = null; this.#showPlan(); }
+        if (WAY_ANSWERS[state]) notify(WAY_ANSWERS[state]);
+      },
       onLook: (look) => this.whenFree(() => this.#look(look)),
       onStatus: (status, detail) => { this.status = status; this.detail = detail; this.emit('context'); },
     });
@@ -70,6 +83,25 @@ export class PlayerApp extends BaseApp {
   chooseColor(color) { if (this.status === 'open') this.session.setColor(color); }
   undo() { if (this.status === 'open' && this.canUndo) this.session.undo(); }
   redo() { if (this.status === 'open' && this.canRedo) this.session.redo(); }
+  /** The latest way suggested, whoever drew it: the same for everyone. One's own shows at once, without waiting for its return. */
+  #showPlan() {
+    const { plan } = this.session.view.meta, before = this.renderer.plan;
+    if (this.#draft && plan && plan.n !== this.#draft.n) this.#draft = null;
+    const shown = this.#draft ?? (plan && this.#pawn?.id === plan.id ? { n: plan.n, cells: trailCells(plan.trail) } : null);
+    this.renderer.plan = shown && { ...shown, id: this.#pawn.id, waiting: true };
+    if (shown?.n !== before?.n || !shown !== !before) this.renderer.invalidate('marks');
+  }
+  /** Follows the party token when it has walked. It may be stopped on the way: what is left of it is then cut short. */
+  #watchPawn(first) {
+    const { renderer } = this, was = this.#pawn, now = this.#pawn = renderer.findPawn(), j = renderer.journey;
+    if (first || !now || was?.id !== now.id) { renderer.journey = this.#draft = null; return; }
+    if (was.q === now.q && was.r === now.r && JSON.stringify(was.trail) === JSON.stringify(now.trail)) return;
+    const cells = journeyBetween(was, now), alert = Boolean(now.trail?.halted);
+    this.#draft = null;
+    if (cells) renderer.journey = { id: now.id, cells, pace: paceOf(cells.length - 1, now), t0: performance.now(), from: was, alert };
+    else if (j && now.trail && now.trail.q === was.trail?.q && now.trail.r === was.trail.r && was.trail.way.startsWith(now.trail.way)) Object.assign(j, { cells: j.cells.slice(0, now.trail.way.length + 1), alert });
+    else renderer.journey = null;
+  }
   /** The GM shows the table a spot: the view glides there, at the GM's zoom. */
   #look({ q, r, s, color }) {
     const [x, y] = hexToWorld(q, r);
@@ -103,6 +135,17 @@ export class PlayerApp extends BaseApp {
     if (item && this.canRemove(item)) this.removeItem('annotation', t);
     else if (item && !item.sight) this.notify(tr('Cette annotation est au MJ : lui seul peut la modifier ou la supprimer.'));
   }
-  move(hit, spot) { const item = this.findItem(hit); if (item) this.putAnnotation(item, spot); }
+  /** The party token does not leave by itself: its way is shown as a plan until the GM's side answers. */
+  move(hit, spot, way) {
+    const item = this.findItem(hit);
+    if (!item) return;
+    const { scope, hidden, ...after } = { ...item, ...(item.sight ? travelTo(item, spot, way) : spot) }, cells = item.sight && journeyBetween(item, after);
+    if (!cells) { this.putAnnotation(item, after); return; }
+    if (this.status !== 'open') return;
+    this.#draft = { n: this.session.view.meta.plan?.n, cells };
+    this.#showPlan();
+    this.renderer.invalidate('marks');
+    this.session.proposeMove(after);
+  }
   ping(q, r) { this.session.ping(q, r); }
 }

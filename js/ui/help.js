@@ -28,7 +28,7 @@ export function openHelp(role = 'gm') {
     h('ul', { class: 'steps-list' },
       step('globe', tr('1. Monde'), tr('Ta carte complète, avec tes secrets. Pose des biomes, retouche les côtes, place des lieux et des personnages, nomme les continents et les pays, puis peins leurs terres avec l’outil Territoire.')),
       step('cloud-fog', tr('2. Campagne'), tr('Un fichier par groupe : son brouillard, ses annotations et ce qu’il sait des pions. Le monde reste commun à tous, comme la position des personnages, sauf si tu en décides autrement.')),
-      step('user', tr('Pion du groupe'), tr('En campagne, pose-le avec l’outil Groupe et règle ce qu’il explore, et jusqu’où il distingue le terrain. Quand il bouge, le site te propose de lever la brume autour de lui.')),
+      step('user', tr('Pion du groupe'), tr('En campagne, pose-le avec l’outil Groupe et règle ce qu’il explore, et jusqu’où il distingue le terrain. Glisse-le en Vue du groupe pour tracer sa route : tu valides le départ, et tu peux lui préparer un arrêt surprise. En Vue MJ, tu le téléportes.')),
       step('question', tr('Pions inconnus'), tr('Un lieu ou un personnage découvert n’est d’abord qu’un « ? ». Clique dessus pour donner son type, puis tout le reste.')),
       step('radio', tr('3. Room'), tr('Tes joueurs rejoignent avec un lien et ne reçoivent que ce que leur groupe connaît.'))),
     keys([[tr('Molette'), tr('Zoomer et dézoomer')], [tr('Clic droit'), tr('Poser une note, un pion ou un signal (au doigt : appui long)')], [tr('Clic droit glissé'), tr('Déplacer la carte avec n’importe quel outil')], [tr('Espace'), tr('Idem, en glissant')],

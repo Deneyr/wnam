@@ -11,7 +11,6 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 ## Prochaine version : la suite de la découverte
 
 - [ ] **Terrains infranchissables.** « Archipel » et « Pics infranchissables » sont indicatifs : le site n'empêche pas d'y poser le pion. À relier à la mesure de distance, si elle se fait.
-- [ ] **Trajet du pion.** Écarté pour l'instant. Si le besoin revient : proposer aussi les cases traversées, en option par pion, avec `hexLine()`.
 
 
 ## Ensuite : le confort en partie
@@ -20,7 +19,7 @@ Ordre proposé, à revoir après les premières vraies parties. Chaque point dit
 - [ ] **Encadrer le pion du groupe.** Un joueur le déplace librement : choix assumé pour l'instant (31 décembre 2026), à revoir si une table en abuse.
   - Ce que ça permet : repérer les personnages non secrets sur les cases déjà explorées, puisque leur visibilité suit la position du pion (`isPoiVisible()`), et lever la brume sans le MJ si `autoReveal` est actif. L'annulation du MJ ne couvre pas ces déplacements.
   - Piste : un réglage par campagne, « libre », « à valider par le MJ » ou « MJ seulement », vérifié dans `HostSession`. À valider, le pion ne bouge pour personne avant l'accord du MJ.
-- [ ] **Mesurer une distance** en cases et en jours de voyage, avec une échelle par monde.
+- [ ] **Mesurer une distance** en jours de voyage, avec une échelle par monde. En cases, c'est fait pour le groupe (1.19.0) ; reste à mesurer sans déplacer le pion.
 - [ ] **Chercher un lieu** par son nom et y aller.
 - [ ] **Changer un lieu en personnage** sans le recréer.
 - [ ] **Tout exporter en un fichier** (un monde et ses groupes), surtout utile hors de Chrome et Edge.

@@ -4,6 +4,7 @@
  */
 import { PLACE, changedFields, cleanText, isCoord, isDirection, isGmName, isId, playerRights, sanitizeAnnotation } from '../core/annotations.js';
 import { heldColors, seatPlayer, takeColor } from '../core/players.js';
+import { journeyBetween, trailCells, travelTo } from '../core/trail.js';
 import { diffViews, emptyView } from '../core/projection.js';
 import { HEARTBEAT_MS, MAX_MESSAGE, PROTOCOL_VERSION, SILENCE_MS, decode } from './protocol.js';
 import { tr } from '../core/i18n.js';
@@ -26,6 +27,7 @@ export class HostSession {
    * @param deps.getAnnotation(id)     campaign annotation, gmOnly ones included
    * @param deps.countAnnotations()
    * @param deps.putAnnotation(ann, by) / deps.removeAnnotation(id)   by: the player's name, null when they undo or redo
+   * @param deps.holdMove(ann, by, settle)   optional. True if the move of the party token waits for the GM's word: settle(place), or settle(null, 'refused' | 'late' | 'replaced')
    * @param deps.getPlayers() / deps.editPlayers(ops)   campaign.players, see core/players.js
    * @param deps.onPeers(list) · deps.onPing(ping) · deps.onStatus(status, err)
    */
@@ -100,7 +102,7 @@ export class HostSession {
     peer.seen = Date.now();
     if (msg.t === 'hello') return this.#welcome(peer, msg);
     if (!peer.name) return; // nothing is accepted before the introduction
-    if (msg.t === 'ann:put') { this.#touch(peer, msg.ann?.id); if (!this.#tooLate(msg.ann?.id, msg.n)) this.#putAnnotation(peer, msg.ann); }
+    if (msg.t === 'ann:put') { this.#touch(peer, msg.ann?.id); if (!this.#tooLate(msg.ann?.id, msg.n)) this.#putAnnotation(peer, msg.ann); else this.#answer(peer, 'late'); }
     else if (msg.t === 'ann:del' && isId(msg.id)) {
       this.#touch(peer, msg.id);
       const current = this.deps.getAnnotation(msg.id);
@@ -169,17 +171,34 @@ export class HostSession {
     }
     if (rights === 'move') Object.assign(ann, { kind: current.kind, text: current.text, color: current.color });
     if (!current && this.deps.countAnnotations() >= MAX_ANNOTATIONS) return;
-    // The party token's settings belong to the GM: a player may move it, not change them.
-    delete ann.gmOnly; delete ann.sight; delete ann.glimpse; delete ann.autoReveal; delete ann.toward;
+    // The party token's settings belong to the GM: a player may move it, not change them. The cells walked are counted here, not on their side.
+    const way = trailCells(ann.trail);
+    delete ann.gmOnly; delete ann.sight; delete ann.glimpse; delete ann.autoReveal; delete ann.toward; delete ann.trail; delete ann.past; delete ann.walked; delete ann.walkFrom;
     if (current?.sight) {
       ann.kind = 'token'; ann.sight = current.sight;
       if (current.glimpse) ann.glimpse = current.glimpse;
       if (current.autoReveal) ann.autoReveal = true;
-      if (isDirection(raw.toward)) ann.toward = raw.toward;
+      if (current.walkFrom) ann.walkFrom = current.walkFrom;
+      const { trail, past, walked } = current;
+      for (const [key, value] of Object.entries({ trail, past, walked, ...travelTo(current, { q: ann.q, r: ann.r, toward: isDirection(raw.toward) ? raw.toward : undefined }, way) })) if (value !== undefined) ann[key] = value;
     }
     ann.author = current ? current.author : peer.name;
+    // Drawn from where the token no longer is: someone else's way has been accepted meanwhile.
+    const moved = current?.sight && (ann.q !== current.q || ann.r !== current.r);
+    if (moved && way.length && (way[0][0] !== current.q || way[0][1] !== current.r)) return this.#answer(peer, 'late');
+    if (current?.sight && journeyBetween(current, ann) && this.deps.holdMove?.(ann, peer.name, (place, state) => this.#settle(peer, current, place, state))) return this.#answer(peer, 'asked');
     this.#change(peer, current, ann);
   }
+
+  /** The GM has decided about a move of the party token. Its other fields may have changed while it waited. */
+  #settle(peer, before, place, state) {
+    if (!place) return this.#answer(peer, state);
+    const now = this.deps.getAnnotation(before.id);
+    if (!now || changedFields(before, now).some((f) => PLACE.includes(f))) return this.#answer(peer, 'late');
+    this.#change(peer, now, Object.fromEntries(Object.entries({ ...now, ...place }).filter(([, value]) => value !== undefined)));
+  }
+  /** About the way this player has proposed. Nothing is said of what the GM has in store. */
+  #answer(peer, state) { if (this.#peers.get(peer.id) === peer) this.#send(peer.id, { t: 'move', state }); }
 
   #canNote(id) { const { pois } = this.deps.getView(); return Object.hasOwn(pois, id) && pois[id].notes === true; }
 

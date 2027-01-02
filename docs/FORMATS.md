@@ -75,7 +75,11 @@ Version 3 → 4 : un biome désignait son territoire (`z`), et un pays son conti
       "gmOnly": true,                   // facultatif
       "on": "<poiId>",                  // facultatif, note seulement : attachée à ce lieu ou ce personnage ; q et r ne comptent plus
       "sight": 2, "glimpse": 1, "autoReveal": true, // pion du groupe ("token" seulement), facultatifs
-      "toward": 0          // idem : arrêté sur une frontière, de (q, r) vers ce voisin (rang dans DIRS)
+      "toward": 0,         // idem : arrêté sur une frontière, de (q, r) vers ce voisin (rang dans DIRS)
+      "trail": { "q": -2, "r": 0, "way": "00", "halted": true }, // idem : dernier trajet, case de départ puis un rang dans DIRS par pas ; effacé s'il ne mène pas à (q, r) ; "halted" : arrêté en route, facultatif
+      "past": [{ "q": 0, "r": 0, "way": "334" }], // idem : le voyage avant ce trajet, 6000 pas au plus ; un tronçon de plus par téléportation
+      "walked": 12,        // idem : cases parcourues depuis le début du voyage
+      "walkFrom": 5        // idem : trajet animé à partir de ce nombre de cases, 2 si absent et au minimum
     }
   }
 }

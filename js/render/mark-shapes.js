@@ -122,7 +122,17 @@ export function underline(ctx, x, y, half, color) {
 }
 
 /** Party token: a hexagonal medallion ringed with gold and a pennant, unlike anything else on the map. */
-function drawGroupPawn(ctx, { item, x, y }, r) {
+/** pose: lift (pixels above the map), tilt, squash, alpha — in hand, walking, landing. */
+function drawGroupPawn(ctx, { item, x, y, pose, raised }, r) {
+  if (pose) {
+    const { lift = 0, tilt = 0, squash = 0, alpha = 1 } = pose;
+    ctx.save(); ctx.globalAlpha *= alpha;
+    if (lift) { ctx.beginPath(); ctx.ellipse(x, y + r * 0.5, r * 0.85, r * 0.4, 0, 0, 7); ctx.fillStyle = 'rgba(20,12,6,.3)'; ctx.fill(); }
+    ctx.translate(x, y - lift + r); ctx.rotate(tilt); ctx.scale(1 + squash, 1 - squash);
+    drawGroupPawn(ctx, { item, x: 0, y: -r, raised: lift > 0 }, r);
+    ctx.restore();
+    return;
+  }
   const hex = (k, dy = 0) => {
     ctx.beginPath();
     for (let i = 0; i < 6; i++) ctx.lineTo(x + Math.sin((i * Math.PI) / 3) * r * k, y + dy - Math.cos((i * Math.PI) / 3) * r * k);
@@ -130,7 +140,7 @@ function drawGroupPawn(ctx, { item, x, y }, r) {
   };
   const glow = ctx.createRadialGradient(x, y, r, x, y, r * 2.3);
   glow.addColorStop(0, 'rgba(255,196,84,.75)'); glow.addColorStop(1, 'rgba(255,196,84,0)');
-  ctx.beginPath(); ctx.arc(x, y, r * 2.3, 0, 7); ctx.fillStyle = glow; ctx.fill();
+  if (!raised) { ctx.beginPath(); ctx.arc(x, y, r * 2.3, 0, 7); ctx.fillStyle = glow; ctx.fill(); } // in the air, it would tint the trail below
   // Pennant
   const px = x + r * 0.62, top = y - r * 2.05;
   ctx.lineCap = ctx.lineJoin = 'round';
@@ -147,8 +157,8 @@ function drawGroupPawn(ctx, { item, x, y }, r) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.stroke(iconPath('users')); ctx.restore();
 }
 
-export function drawAnnotation(ctx, { item, x, y }, r) {
-  if (item.sight) { drawGroupPawn(ctx, { item, x, y }, r); return; }
+export function drawAnnotation(ctx, { item, x, y, pose }, r) {
+  if (item.sight) { drawGroupPawn(ctx, { item, x, y, pose }, r); return; }
   if (item.kind === 'token') {
     ctx.beginPath(); ctx.arc(x, y + 2, r, 0, 7); ctx.fillStyle = 'rgba(12,32,46,.35)'; ctx.fill();
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = item.color; ctx.fill();

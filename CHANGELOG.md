@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 1.19.0 (2 janvier 2027)
+
+- **Trajet du groupe** : glisser son pion trace sa route en pointillé rouge, avec un point dans chaque case, d'un rond au départ à une croix à l'arrivée. Le trajet suit les cases traversées : revenir en arrière l'efface, et les boucles disparaissent. Au lâcher, le pion parcourt la route sur tous les écrans. Le tracé pâlit ensuite mais reste sur la carte, déplacement après déplacement : on voit tout le voyage, du départ de la ville jusqu'au retour.
+- **Le MJ valide chaque départ**, le sien comme celui proposé par un joueur, en voyant ce qui sera découvert. Avec « Toujours lever la brume », le groupe part sans demander.
+- **Un seul trajet proposé à la fois, le plus récent**, visible de tous. Joueurs et MJ peuvent le remplacer par un autre tant que le départ n'est pas validé.
+- **Arrêt surprise** : avant de valider, le MJ clique une case du trajet. Le groupe part comme prévu, puis s'arrête net à cet endroit, avec une bulle « ! ». Jusque-là, rien n'est envoyé aux joueurs à ce sujet.
+- La brume se lève tout le long du trajet, à l'arrivée. Ni pion inconnu ni personnage à portée n'apparaît avant.
+- **Trajet animé** : à partir de 2 cases ; pour une seule, le pion arrive aussitôt. Ce seuil peut être relevé dans le panneau du pion.
+- **Téléportation**, pour le MJ seulement : en Vue MJ, glisser le pion le pose directement ; en Vue du groupe, il voyage. L'outil Groupe téléporte aussi. Cela annule le trajet proposé ou interrompt celui en cours, dont seules les cases déjà parcourues comptent. Le tracé et le compteur restent, et le prochain trajet part de la nouvelle position. La brume est proposée autour de l'arrivée seulement. Les joueurs, eux, voyagent toujours.
+- **Cases parcourues** : celles du trajet s'affichent près du pion, et le total du groupe dans son panneau. Chaque case compte pour une, quel que soit le terrain. « Nouveau voyage » efface le tracé et remet le total à zéro ; seul le MJ y a accès. Annuler ou ramener le pion retire ses cases.
+- Entre deux cases, une croix rouge marque la case où se trouve le groupe. Elle remplace la case orange.
+
 ## 1.18.2 (2 janvier 2027)
 
 - **Pion du groupe arrêté entre deux cases** : le groupe se trouve dans celle des deux qui est la plus proche de son départ, en nombre de cases puis à vol d'oiseau. À égalité, c'est celle où on le lâche. C'est de là que part la vision : cette case est colorée en orange, comme la portée, même pendant le glissement et quoi qu'on sélectionne.

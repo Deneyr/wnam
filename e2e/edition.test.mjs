@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cell, campaign, documents, drag, namesOnMap, newGroup, newPage, newWorld, noErrors, openDemo, settle, setup, spyNames, url, world } from './helpers.mjs';
+import { arrived, cell, campaign, documents, drag, namesOnMap, newGroup, newPage, newWorld, noErrors, openDemo, settle, setup, spyNames, url, world } from './helpers.mjs';
 
 setup();
 
@@ -177,12 +177,12 @@ test('glisser le pion du groupe : ses deux portées ont chacune leur couleur', a
   await p.mouse.move(...await cell(p, 0, 0)); await p.mouse.down();
   await p.mouse.move(...await cell(p, 4, -2), { steps: 8 }); await settle(p, 200);
   const [explored, glimpsed, beyond] = [await tint(6, -2), await tint(8, -2), await tint(9, -2)];
-  await p.mouse.up();
+  await p.mouse.up(); await arrived(p);
   assert.ok(explored > 100, `exploration : ${explored}`);
   assert.ok(glimpsed !== null && Math.abs(glimpsed) < 10, `terrain : ${glimpsed}`);
   assert.equal(beyond, null);
   // While the fog is offered, the ranges stay drawn, also where there is nothing to lift.
-  await p.waitForSelector('.reveal:not([hidden])'); await p.keyboard.press('Enter'); await settle(p);
+  await p.waitForSelector('.reveal:not([hidden])'); await p.keyboard.press('Enter'); await arrived(p); await settle(p);
   await drag(p, await cell(p, 4, -2), [33, 19]);
   await p.waitForSelector('.reveal:not([hidden])');
   const edge = await tint(2.5, -1); // between two explored cells, on the rim of the exploration range
@@ -207,10 +207,10 @@ test('pion du groupe arrêté entre deux cases : sur option, dans la case la plu
   const [m, n] = await cell(p, 4, 0), [s, t] = await cell(p, 5, 0), far = [(m + s) / 2 - border[0] + 2, (n + t) / 2 - border[1] + 1];
   await drag(p, border, far); // picked up where it is drawn
   assert.deepEqual([await pawn(), await fog()], [[4, 0, 0], seen]);
-  await p.waitForSelector('.reveal:not([hidden])'); // offered as for any move
+  await p.waitForSelector('.reveal:has-text("Autour de")'); // offered as for any move
   await p.keyboard.press('Control+z'); await settle(p);
   assert.deepEqual([await pawn(), await p.isHidden('.reveal')], [[0, 0, 0], true]);
-  await drag(p, border, far); await p.keyboard.press('Enter'); await settle(p);
+  await drag(p, border, far); await p.keyboard.press('Enter'); await arrived(p); await settle(p);
   assert.notEqual(await fog(), seen);
   await p.click('.toggle:has-text("Arrêt entre deux cases")'); await settle(p);
   assert.deepEqual(await pawn(), [4, 0, 0]); // turning it off moves nothing

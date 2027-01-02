@@ -1,2 +1,2 @@
 /** Version shown in the help. Keep identical to package.json (a test checks it). */
-export const VERSION = '1.18.2';
+export const VERSION = '1.19.0';

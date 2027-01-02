@@ -1,6 +1,7 @@
 /** Mouse, pen, touch and keyboard → camera moves and tool gestures. */
 import { itemPoint, pawnReach, pawnSpot } from '../core/campaign.js';
-import { hexLine, worldToHex } from '../core/hex.js';
+import { hexLine, hexToWorld, worldToHex } from '../core/hex.js';
+import { followTo, straighten } from '../core/trail.js';
 import { MOVES, actionFor } from './shortcuts.js';
 import { TOOLS, TOOLSETS } from './tools.js';
 
@@ -8,6 +9,8 @@ const CLICK_SLOP = { touch: 10, other: 5 }; // a finger held still trembles more
 const LONG_PRESS = 500;
 const PAN_SPEED = 950; // pixels per second while a key is held
 const PAN_TAP = 30;    // and at once: a brief press must move the map too
+const TREMOR = 8, TREMOR_SCALE = 12; // pixels a hand may stray from its line, and pixels per cell radius below which that is worth a cell
+const LIFT = 20; // pixels: a party token picked up leaves its cell in sight
 const BORDER_SCALE = 10; // pixels per cell radius below which a border is too fine to aim at
 
 export function bindInput(app, surface) {
@@ -23,6 +26,14 @@ export function bindInput(app, surface) {
   const cellAt = (p) => worldToHex(...camera.toWorld(...p));
   /** Where the dragged item would land. Only a party token can stop on a border, if this person wants it to. */
   const spotAt = (p, item) => pawnSpot(item, ...camera.toWorld(...p), Boolean(item.sight) && app.midway && camera.s >= BORDER_SCALE);
+  /** The way a party token has been dragged, up to where it would land. */
+  const wayTo = ({ way }, { q, r }) => followTo(camera.s < TREMOR_SCALE ? straighten(way, TREMOR / camera.s) : [...way], [q, r]);
+  /** The cell of the way being planned that is under the mouse. From afar, the nearest within reach of a finger. */
+  const onPlan = (p) => {
+    let best = null, close = Math.max(12, camera.s);
+    for (const c of app.plan?.cells.slice(1, -1) ?? []) { const [x, y] = camera.toScreen(...hexToWorld(...c)), d = Math.hypot(x - p[0], y - p[1]); if (d < close) { best = c; close = d; } }
+    return best;
+  };
   const tool = () => TOOLS[app.ui.tool];
   const moved = () => { renderer.invalidate(); };
 
@@ -35,7 +46,7 @@ export function bindInput(app, surface) {
     const cell = p && cellAt(p);
     renderer.brush = cell && tool().brush ? tool().brush(app, ...cell) : null;
     renderer.invalidate('marks');
-    surface.style.cursor = p && app.ui.tool === 'select' && renderer.hit(...p) ? 'pointer' : tool().cursor;
+    surface.style.cursor = p && ((app.ui.tool === 'select' && renderer.hit(...p)) || (!tool().paint && onPlan(p))) ? 'pointer' : tool().cursor;
   }
 
   function paintTo(p, event) {
@@ -76,7 +87,7 @@ export function bindInput(app, surface) {
     const asks = e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)); // Ctrl+click is the right click of a Mac
     const pings = e.button === 0 && e.altKey && !wantsPan && TOOLSETS[app.toolset].includes('ping'); // not with the Fog tool, where Alt hides: it has painted above
     altClicked ||= pings;
-    gesture = { asks, pings, type: hit && hit.kind !== 'pile' && app.canMove(hit) ? 'move' : 'pan', start: p, prev: p, hit, wantsPan, travelled: false };
+    gesture = { asks, pings, type: hit && hit.kind !== 'pile' && app.canMove(hit) ? 'move' : 'pan', start: p, prev: p, hit, wantsPan, travelled: false, way: hit?.item.sight && app.walks ? [[hit.item.q, hit.item.r]] : null };
     if (gesture.type === 'pan') surface.style.cursor = 'grabbing';
   });
 
@@ -104,8 +115,15 @@ export function bindInput(app, surface) {
       else {
         const { item } = gesture.hit, spot = spotAt(p, item), { q, r } = spot;
         const [x, y] = spot.toward === undefined ? camera.toWorld(...p) : itemPoint(spot); // snaps to the border: seen before letting go
-        renderer.dragging = { id: gesture.hit.id, x, y, stand: spot.toward === undefined ? null : [q, r] };
-        renderer.brush = item.sight ? pawnReach({ ...item, q, r }) : { cells: [[q, r]], color: '#ffffff' };
+        if (gesture.way) {
+          followTo(gesture.way, cellAt(p));
+          const way = wayTo(gesture, spot), key = way.join(' ');
+          if (gesture.seen !== key) { gesture.seen = key; renderer.brush = pawnReach({ ...item, q, r }, way); } // the same cells: nothing to work out again
+          renderer.dragging = { id: gesture.hit.id, x, y, way, toward: spot.toward, pose: { lift: spot.toward === undefined ? LIFT : 0 } }; // on a border it is set down: its cross must show
+        } else {
+          renderer.dragging = { id: gesture.hit.id, x, y, toward: spot.toward, at: [q, r] };
+          renderer.brush = item.sight ? pawnReach({ ...item, q, r }) : { cells: [[q, r]], color: '#ffffff' };
+        }
         renderer.invalidate('marks');
       }
       gesture.prev = p;
@@ -126,11 +144,13 @@ export function bindInput(app, surface) {
     const p = local(e);
     if (!g || e.type === 'pointercancel') return hover(null);
     if (g.type === 'paint') { if (g.pending) { gesture = g; paintTo(g.pending, e); gesture = null; } }
-    else if (g.type === 'move' && g.travelled) app.move(g.hit, spotAt(p, g.hit.item));
+    else if (g.type === 'move' && g.travelled) { const spot = spotAt(p, g.hit.item); app.move(g.hit, spot, g.way && wayTo(g, spot)); }
     else if (!g.travelled && g.asks) { ask(p); return; }
     else if (!g.travelled && g.pings) app.ping(...cellAt(p));
     else if (!g.travelled && !g.wantsPan) {
-      if (tool().click) tool().click(app, ...cellAt(p));
+      const stop = onPlan(p);
+      if (stop) app.setStop(...stop);
+      else if (tool().click) tool().click(app, ...cellAt(p));
       else if (g.hit?.kind !== 'pile') app.selectAt(g.hit, ...cellAt(p));
       else app.openPile(g.hit);
     }
@@ -201,6 +221,8 @@ export function bindInput(app, surface) {
     if (mod && key === 'y') { e.preventDefault(); app.redo(); return; }
     if (mod || e.altKey) return;
     if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); app.spaceHeld = true; surface.style.cursor = 'grab'; return; }
+    if (app.plan && e.key === 'Escape') { app.refusePlan(); return; }
+    if (app.plan && e.key === 'Enter' && !e.target.closest?.('button')) { app.acceptPlan(); return; }
     if (app.proposal && e.key === 'Escape') { app.dismissProposal(); return; }
     if (app.proposal && e.key === 'Enter' && !e.target.closest?.('button')) { app.acceptProposal(); return; }
     if (app.guestMove?.shown && e.key === 'Escape' && !app.selection) { app.hideGuestMove(); return; }

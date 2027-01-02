@@ -14,7 +14,10 @@ import { iconImage } from './icon-image.js';
 import { drawBiomes, drawBorders, drawCells, drawCoast, drawLand } from './layer-map.js';
 import { drawMarks, emptyLayout } from './layer-marks.js';
 import { PARCHMENT_FONT, ParchmentLayer, drawFrame } from './layer-parchment.js';
+import { REST, drawAlert, drawSplash, drawTally, drawTrail, pointOnWay } from './layer-trail.js';
 import { ZoneLayer } from './layer-zones.js';
+import { clamp } from './mark-shapes.js';
+import { progressOf, voyageCells } from '../core/trail.js';
 import { currentLevel, levelScales, levelWeights } from './lod.js';
 import { visibleChunks } from './visible.js';
 import { tr } from '../core/i18n.js';
@@ -22,6 +25,7 @@ import { tr } from '../core/i18n.js';
 const FOG_RATIO = 0.5;
 const FOG_MARGIN = 16; // the fog overflows: its CSS blur must not lighten the edges
 const AMBIENT_MS = 60;
+const STAMP_MS = 170, SPLASH_MS = 750, AFTER_MS = 2400, ALERT_MS = 3600; // the cross lands; the token does; its label fades out; the bubble too
 
 const rims = new Map();
 /** Outline of every cell within n of the origin, in world units. */
@@ -45,6 +49,10 @@ export class Renderer {
   camera = new Camera();
   /** Set by the application. */
   brush = null; selection = null; selectedBiome = null; proposal = null; dragging = null; showGrid = true;
+  /** The party token on its way, see core/trail.js: { id, cells, t0, pace, from, alert }. Forgotten once it has arrived and the ink has dried. */
+  journey = null;
+  /** A way drawn for it that waits for the GM: { id, cells, stop?, waiting? }. stop is on the GM's screen only. */
+  plan = null;
   /** Territory tool: { tones: Map territory → colour, active: layer being painted }; null otherwise. focus: see drawMarks. */
   zones = null; focus = {};
   biomeNames = true;
@@ -53,7 +61,7 @@ export class Renderer {
 
   #map; #fog; #old; #marks; #scene = null; #fogLayer = new FogLayer(); #contours = new ContourCache(); #zoneLayer = new ZoneLayer(); #parchment = new ParchmentLayer();
   #dirty = { map: true, fog: true, marks: true };
-  #effects = []; #hits = []; #layout = emptyLayout(); #frame = 0; #timer = 0; #dpr = 1; #look = ''; #font = null; #settling = 0;
+  #effects = []; #hits = []; #layout = emptyLayout(); #frame = 0; #timer = 0; #dpr = 1; #look = ''; #font = null; #settling = 0; #target = { cell: '', at: 0, stamp: 0 }; #stamping = false;
   #still = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(root) {
@@ -246,12 +254,14 @@ export class Renderer {
     }
 
     this.#effects = this.#effects.filter((e) => now - e.t0 < e.life);
-    if (this.#dirty.marks || this.#effects.length) this.#drawMarks({ scene, around, contours, level, weights, old, now });
+    if (this.journey && now > this.journey.t0 + (this.journey.cells.length - 1) * this.journey.pace + (this.journey.alert ? ALERT_MS : AFTER_MS)) { this.journey = null; this.#dirty.marks = true; }
+    this.#stamping = false;
+    if (this.#dirty.marks || this.#effects.length || this.journey) this.#drawMarks({ scene, around, contours, level, weights, old, now });
 
     this.#dirty = { map: false, fog: false, marks: false };
     if (flying) { this.#dirty.camera = true; this.#schedule(); }
-    else if (this.#effects.length || this.#fogLayer.busy) {
-      this.#dirty.marks = this.#effects.length > 0;
+    else if (this.#effects.length || this.#fogLayer.busy || this.journey || this.#stamping) {
+      this.#dirty.marks = this.#effects.length > 0 || Boolean(this.journey) || this.#stamping;
       this.#schedule();
     } else if (withFog && !covered && !this.#still.matches && !this.#timer) {
       this.#timer = setTimeout(() => { this.#timer = 0; if (!document.hidden) this.invalidate('fog'); else this.#wait(); }, AMBIENT_MS);
@@ -286,13 +296,14 @@ export class Renderer {
     const unseen = this.focus.vast && level === 0 && !this.focus.names; // a continent or a country, whose name is not written from this close
     if (this.selection && level < 2 && !unseen) this.#outline(ctx, this.selection, '#ffffff', 3);
     // Same colours for what is offered, the token's preview and its ranges: one set of lines at a time.
-    const preview = this.brush?.explore ? this.brush : null, resting = !preview && level < 2;
-    if (preview ?? this.proposal) this.#drawReach(ctx, preview ?? this.proposal, !resting);
-    if (resting) this.#drawRestingReach(ctx);
-    if (level < 2) this.#drawStand(ctx);
+    const preview = this.brush?.explore ? this.brush : null, resting = !preview && level < 2, traveller = this.#traveller(now);
+    if ((preview ?? this.proposal) && !(old && level === 2 && this.dragging)) this.#drawReach(ctx, preview ?? this.proposal, !resting);
+    if (resting && !traveller?.going) this.#drawRestingReach(ctx);
+    this.#drawWay(ctx, traveller, now);
     if (this.brush && !this.brush.explore) this.#drawBrush(ctx);
-    this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => (this.biomeNames ? scene.biomes(around()) : []), level, weights, dragging: this.dragging, focus: this.focus, layout: this.#layout,
+    this.#hits = drawMarks(ctx, { scene, camera, parchment: old && level === 2, biomes: () => (this.biomeNames ? scene.biomes(around()) : []), level, weights, dragging: this.dragging ?? traveller, focus: this.focus, layout: this.#layout, keepClear: level < 2 ? this.#trailStart() : [],
       imageOf: (id) => iconImage(scene.iconSrc(id), () => this.invalidate('marks')) });
+    this.#drawTally(ctx, traveller);
     for (const e of this.#effects) this.#drawEffect(ctx, e, (now - e.t0) / e.life);
   }
 
@@ -307,25 +318,68 @@ export class Renderer {
     }
   }
 
-  /**
-   * Cells that matter to the party token, whatever is selected: in the colour of its range, and inside the white outline of a selection.
-   * Filled: on a border, the one it sees from. Dashed: while it is dragged, the one it sets off from.
-   */
-  #drawStand(ctx) {
-    const pawn = this.findPawn();
+  /** Where the token on its way is now, for drawMarks: { id, x, y, pose, steps, since }; since: ms spent at the end. Null if none is. */
+  #traveller(now) {
+    const j = this.journey, pawn = j && this.findPawn();
+    if (pawn?.id !== j?.id || !pawn) return null;
+    const last = j.cells.length - 1, still = this.#still.matches, steps = progressOf(j, now), since = Math.max(0, now - j.t0 - last * j.pace);
+    const [x, y] = pointOnWay(j.cells, still ? Math.floor(steps) : steps, j.from, pawn), beat = steps * Math.PI;
+    const pose = still ? {} : since && j.alert ? { tilt: Math.exp(-since / 170) * Math.sin(since / 34) * 0.3 } : since ? { squash: Math.exp(-since / 110) * Math.cos(since / 55) * 0.16 }
+      : { lift: 2 + Math.abs(Math.sin(beat)) * 5, tilt: Math.sin(beat) * 0.1, alpha: clamp((now - j.t0) / 160, 0, 1) };
+    return { id: j.id, x, y, pose, steps, since, going: !since, locked: !since && Boolean(this.root.dataset.sealed) }; // the GM can always take hold of it
+  }
+
+  #trailStart() { const pawn = this.findPawn(), from = this.dragging?.id === pawn?.id && this.dragging ? pawn : voyageCells(pawn?.past, pawn?.trail)[0]; return from ? [hexToWorld(...(from.q === undefined ? from[0] : [from.q, from.r]))] : []; }
+
+  /** The way of the party token: the whole voyage, faded, then the move being dragged out, planned or walked. */
+  #drawWay(ctx, traveller, now) {
+    const pawn = this.findPawn(), { camera } = this;
     if (!pawn) return;
-    const own = [pawn.q, pawn.r], held = this.dragging?.id === pawn.id;
-    const stand = held ? this.dragging.stand : pawn.toward !== undefined ? own : null;
-    const mark = (at, filled) => {
-      this.#polygon(ctx, ...hexToWorld(...at), CORNERS, 0.84);
-      if (filled) { ctx.fillStyle = 'rgba(255,184,77,.5)'; ctx.fill(); }
-      ctx.strokeStyle = 'rgba(12,32,46,.3)'; ctx.lineWidth = 4; ctx.stroke();
-      if (!filled) { const dash = this.camera.s * 0.84 / 5; ctx.setLineDash([dash, dash]); ctx.lineDashOffset = dash / 2; }
-      ctx.strokeStyle = '#ffb84d'; ctx.lineWidth = 2.4; ctx.stroke();
-      ctx.setLineDash([]);
-    };
-    if (held && stand?.join() !== own.join()) mark(own, false);
-    if (stand) mark(stand, true);
+    const before = (ways) => { if (ways.length) drawTrail(ctx, { camera, ways, alpha: REST }); };
+    const walked = (ways) => ways.reduce((sum, cells) => sum + cells.length - 1, 0);
+    if (this.dragging?.id === pawn.id) {
+      const { way, toward, at } = this.dragging;
+      if (!way) { // put there, not walking
+        before(voyageCells(pawn.past, pawn.trail));
+        if (toward !== undefined) drawTrail(ctx, { camera, ways: [[at]], cross: 1 });
+        return;
+      }
+      const target = way.at(-1).join();
+      if (target !== this.#target.cell) this.#target = { cell: target, at: now };
+      const stamp = this.#still.matches ? 0 : 1 - clamp((now - this.#target.at) / STAMP_MS, 0, 1);
+      if (stamp) this.#stamping = true;
+      this.#target.stamp = stamp;
+      before(voyageCells(pawn.past, pawn.trail));
+      if (way.length > 1 || toward !== undefined) drawTrail(ctx, { camera, ways: [way], cross: 1 + 0.45 * stamp });
+      return;
+    }
+    const between = pawn.toward !== undefined ? 1 : 0, plan = this.plan?.id === pawn.id ? this.plan : null;
+    if (plan && !traveller?.going) {
+      before(voyageCells(pawn.past, pawn.trail));
+      drawTrail(ctx, { camera, ways: [plan.cells], inked: plan.waiting ? 0 : plan.stop || undefined, cross: 1 });
+      if (plan.stop) drawAlert(ctx, camera.toScreen(...hexToWorld(...plan.cells[plan.stop])), { scale: 0.8 });
+      return;
+    }
+    if (!traveller) {
+      before(voyageCells(pawn.past, pawn.trail));
+      if (between) drawTrail(ctx, { camera, ways: [[[pawn.q, pawn.r]]], cross: 1 });
+      return;
+    }
+    const { steps, since, going } = traveller;
+    const past = voyageCells(pawn.past), goesOn = past.at(-1)?.at(-1).join() === this.journey.cells[0].join(), dry = clamp((since - 900) / 900, 0, 1); // its start needs no ring of its own once it is part of the voyage
+    before(past);
+    drawTrail(ctx, { camera, ways: [this.journey.cells], count: walked(past), inked: steps, fresh: going && !this.#still.matches, alpha: 1 - (1 - REST) * dry, ring: goesOn ? 1 - dry : 1, cross: going ? 1 : between });
+    if (this.journey.stop && !this.root.dataset.sealed) drawAlert(ctx, camera.toScreen(...hexToWorld(...this.journey.cells[this.journey.stop])), { scale: 0.8 });
+    if (!going && !this.journey.alert && since < SPLASH_MS && !this.#still.matches) drawSplash(ctx, camera.toScreen(traveller.x, traveller.y), since / SPLASH_MS);
+  }
+  /** Cells walked, above the token: while it is dragged, and along the way. */
+  #drawTally(ctx, traveller) {
+    const drag = this.dragging, { camera } = this;
+    if (drag?.way?.length > 1) { const [x, y] = camera.toScreen(drag.x, drag.y); drawTally(ctx, camera, x, y - drag.pose.lift, drag.way.length - 1, { bump: this.#target.stamp }); }
+    else if (traveller && !drag && this.journey.alert && !traveller.going) {
+      const [x, y] = camera.toScreen(traveller.x, traveller.y);
+      drawAlert(ctx, [x, y - clamp(camera.s * 0.6, 15, 26) * 2.2], { t: this.#still.matches ? undefined : traveller.since, alpha: 1 - clamp((traveller.since - ALERT_MS + 500) / 500, 0, 1) });
+    } else if (traveller && !drag && this.journey.pace) drawTally(ctx, camera, ...camera.toScreen(traveller.x, traveller.y), Math.floor(traveller.steps + 1e-6), { alpha: 1 - clamp((traveller.since - 1800) / 500, 0, 1) });
   }
 
   /** The same ranges while the token is at rest: thin lines, no fill. Solid = exploration, dashed = terrain only. */

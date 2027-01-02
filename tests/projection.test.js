@@ -24,6 +24,28 @@ function setup() {
   return { world, store, city, lair, view, set: (ops) => store.transact('t', ops) };
 }
 
+test('groupe en route : son pion est envoyé, pas le personnage qui l’attend à l’arrivée', () => {
+  const { world, store, set } = setup(), npc = { ...createPoi(9, 0, 'npc'), name: 'SECRET-EMBUSCADE' };
+  world.pois[npc.id] = npc;
+  set(setFog(store.doc, [[0, 0], [9, 0]], FOG.EXPLORED));
+  const from = { id: 'pion', q: 0, r: 0, kind: 'token', text: 'G', color: '#d8432f', author: '', sight: 2 }, to = { ...from, q: 9 };
+  const { annotations } = Object.assign(store.doc, { annotations: { ...store.doc.annotations, pion: to } });
+  const going = projectForPlayers(world, { ...store.doc, annotations: { ...annotations, pion: from } }, { annotations });
+  assert.deepEqual([going.annotations.pion, going.pois[npc.id], 'bbbb' in going.annotations], [to, undefined, false]);
+  assert.ok(projectForPlayers(world, store.doc).pois[npc.id]); // once it is there
+});
+
+test('trajet proposé : envoyé à tous, sans l’arrêt prévu par le MJ', () => {
+  const { world, store } = setup(), pawn = { id: 'pion', q: 0, r: 0, kind: 'token', text: 'G', sight: 2 }, trail = { q: 0, r: 0, way: '000' };
+  store.doc.annotations.pion = pawn;
+  const plan = { n: 4, id: 'pion', by: 'Ana', stop: 2, explore: [[9, 9]], cells: [], before: pawn, after: { ...pawn, q: 3, trail } };
+  const { meta } = projectForPlayers(world, store.doc, { plan });
+  assert.deepEqual(meta.plan, { n: 4, id: 'pion', by: 'Ana', toward: undefined, trail });
+  assert.equal('plan' in projectForPlayers(world, store.doc).meta, false);
+  store.doc.annotations.pion = { ...pawn, gmOnly: true };
+  assert.equal('plan' in projectForPlayers(world, store.doc, { plan }).meta, false);
+});
+
 test('sans exploration, les joueurs ne reçoivent rien', () => {
   const { view } = setup();
   assert.doesNotMatch(JSON.stringify(view()), /SECRET|Bourg/);

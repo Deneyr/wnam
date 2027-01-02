@@ -161,7 +161,7 @@ export const TOOLS = {
   },
   group: {
     name: tr('Groupe'), key: 'G', icon: 'users', cursor: 'crosshair',
-    help: tr('Clique là où se trouve le groupe : son pion s’y pose, ou s’y déplace s’il est déjà sur la carte. Le site te propose alors de lever la brume autour.'),
+    help: tr('Clique là où se trouve le groupe : son pion s’y pose, ou s’y déplace s’il est déjà sur la carte. Il y est posé, sans trajet ni cases comptées : pour le faire voyager, glisse-le en Vue du groupe.'),
     brush: (app, q, r) => pawnReach({ ...(app.groupPawn ?? NEW_PAWN), q, r }),
     click: (app, q, r) => app.placeGroup(q, r),
   },

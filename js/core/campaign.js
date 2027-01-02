@@ -16,6 +16,7 @@ import { CHUNK_CELLS, chunkKey, cellToChunk } from './chunks.js';
 import { DIRS, hexDisk, hexDistance, hexToWorld, worldToHex } from './hex.js';
 import { poiType } from './poi-types.js';
 import { randomId } from './ids.js';
+import { reachAlong } from './trail.js';
 import { listTerritories, readZones } from './territories.js';
 
 export const CAMPAIGN_FORMAT = 'hexmonde/campaign';
@@ -52,8 +53,15 @@ export function setFogAreas(campaign, areas) {
   });
 }
 
-/** The two ranges of a party token, without overlap: { explore, glimpse }, glimpse being the ring where only the terrain is made out. */
-export function pawnReach({ q, r, sight, glimpse = 0 }) {
+/**
+ * The two ranges of a party token, without overlap: { explore, glimpse }, glimpse being the ring where only the terrain is made out.
+ * way: cells it goes through, to know what it sees all along.
+ */
+export function pawnReach({ q, r, sight, glimpse = 0 }, way = null) {
+  if (way?.length > 1) {
+    const explore = reachAlong(way, sight), seen = new Set(glimpse ? explore.map(String) : []);
+    return { explore, glimpse: glimpse ? reachAlong(way, sight + glimpse).filter((c) => !seen.has(String(c))) : [] };
+  }
   return {
     explore: hexDisk(q, r, sight),
     glimpse: glimpse ? hexDisk(q, r, sight + glimpse).filter(([cq, cr]) => hexDistance(cq - q, cr - r) > sight) : [],
@@ -87,10 +95,10 @@ export function itemPoint({ q, r, toward }) {
   return [x + dx / 2, y + dy / 2];
 }
 
-/** What a token would reveal where it stands: { explore, glimpse }. Never offers to hide what is known. */
-export function cellsToReveal(campaign, pawn) {
+/** What a token would reveal where it stands, or all along its way: { explore, glimpse }. Never offers to hide what is known. */
+export function cellsToReveal(campaign, pawn, way = null) {
   if (!pawn?.sight) return { explore: [], glimpse: [] };
-  const { explore, glimpse } = pawnReach(pawn);
+  const { explore, glimpse } = pawnReach(pawn, way);
   return {
     explore: explore.filter(([q, r]) => fogAt(campaign, q, r) !== FOG.EXPLORED),
     glimpse: glimpse.filter(([q, r]) => fogAt(campaign, q, r) === FOG.UNKNOWN),

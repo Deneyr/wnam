@@ -1,5 +1,6 @@
 /** Right-hand panel: details of the selection. */
 import { MAX_SIGHT, MAX_TEXT, playerRights } from '../core/annotations.js';
+import { MAX_WALK_FROM, WALK_FROM } from '../core/trail.js';
 import { MAX_ICONS } from '../core/custom-icons.js';
 import { cellToChunk } from '../core/chunks.js';
 import { FOG, KNOWN, fogAt, hasLand, knownLevel } from '../core/campaign.js';
@@ -194,7 +195,8 @@ function annotationPanel(app, ann) {
   }
   const edit = (patch) => app.putAnnotation(current(app, 'annotation', ann), patch);
   return [title,
-    ann.toward !== undefined && h('p', { class: 'state' }, icon('waypoints', 18), tr('À mi-chemin entre deux cases : la vision part de la case en orange.')),
+    ann.toward !== undefined && h('p', { class: 'state' }, icon('waypoints', 18), tr('À mi-chemin entre deux cases : la vision part de la case marquée d’une croix rouge.')),
+    ann.sight && walked(app, ann),
     ann.kind === 'token'
       ? field(tr('Nom'), text('input', ann.text, (v) => edit({ text: v }), { maxLength: 60 }))
       : field(tr('Texte'), text('textarea', ann.text, (v) => edit({ text: v }), { maxLength: MAX_TEXT, rows: 4 })),
@@ -204,26 +206,31 @@ function annotationPanel(app, ann) {
       h('span', {}, button(tr('Ramener le pion'), () => app.bringBack(), { iconName: 'undo-2' }))),
     ann.sight && app.role === 'gm' && app.mode === 'campaign' && pawnSettings(app, ann, edit),
     app.role === 'player' && ann.sight && h('p', { class: 'hint' }, tr('Pion du groupe : vous pouvez le déplacer, le MJ décide de ce que vous découvrez.')),
-    app.role === 'player' && ann.sight && midwayToggle(app, tr('Réglage personnel : glissez le pion près d’un bord pour l’arrêter sur la frontière. Le groupe se trouve alors dans la case en orange, la plus proche de son départ.')),
+    app.role === 'player' && ann.sight && midwayToggle(app, tr('Réglage personnel : glissez le pion près d’un bord pour l’arrêter sur la frontière. Le groupe se trouve alors dans la case marquée d’une croix rouge, la plus proche de son départ.')),
     app.role === 'gm' && app.mode === 'campaign' && toggle(tr('Réservée au MJ'), Boolean(ann.gmOnly), (gmOnly) => edit({ gmOnly }), tr('Les joueurs ne la reçoivent pas.')),
     app.mode === 'world' && h('p', { class: 'hint' }, tr('Annotation du monde : visible par toi seul, dans tous les groupes.')),
     author, app.canRemove(ann) && remove(app, 'annotation', ann)];
 }
 
 function pawnSettings(app, ann, edit) {
-  const range = (label, key, min, name, hint) => {
-    const value = h('output', {}, name(ann[key] ?? 0));
-    const input = h('input', { type: 'range', min, max: MAX_SIGHT, value: ann[key] ?? 0,
+  const range = (label, key, min, name, hint, { max = MAX_SIGHT, usual = 0 } = {}) => {
+    const value = h('output', {}, name(ann[key] ?? usual));
+    const input = h('input', { type: 'range', min, max, value: ann[key] ?? usual,
       oninput: (e) => { const n = Number(e.target.value); value.textContent = name(n); edit({ [key]: n || undefined }); } });
     return h('div', { class: 'range' }, field(label, input), value, h('p', { class: 'hint' }, hint));
   };
   const cells = (n) => plural(n, '{n} case', '{n} cases');
   return h('div', { class: 'pawn' },
+    h('p', { class: 'hint' }, tr('Glisse-le en Vue du groupe pour le faire voyager, en Vue MJ pour le téléporter.')),
     range(tr('Portée d’exploration'), 'sight', 1, cells, tr('Tout est révélé : terrain et lieux. Les personnages ne se voient qu’à cette portée.')),
     range(tr('Portée de terrain'), 'glimpse', 0, (n) => (n ? plural(n, '{n} case de plus', '{n} cases de plus') : tr('Aucune')), tr('Au-delà, le groupe distingue le terrain, sans les lieux.')),
-    toggle(tr('Toujours lever la brume'), Boolean(ann.autoReveal), (autoReveal) => edit({ autoReveal }), tr('Sans demander, même si un joueur le déplace.')),
-    midwayToggle(app, tr('Réglage personnel : glisse le pion près d’un bord pour l’arrêter sur la frontière. Le groupe se trouve alors dans la case en orange, la plus proche de son départ.')));
+    toggle(tr('Toujours lever la brume'), Boolean(ann.autoReveal), (autoReveal) => edit({ autoReveal }), tr('Le groupe part aussi sans te demander, même si un joueur le déplace.')),
+    range(tr('Trajet animé'), 'walkFrom', WALK_FROM, (n) => plural(n, 'À partir de {n} case', 'À partir de {n} cases'), tr('En dessous, le pion arrive aussitôt, chez les joueurs aussi.'), { max: MAX_WALK_FROM, usual: WALK_FROM }),
+    midwayToggle(app, tr('Réglage personnel : glisse le pion près d’un bord pour l’arrêter sur la frontière. Le groupe se trouve alors dans la case marquée d’une croix rouge, la plus proche de son départ.')));
 }
+/** Everyone sees it; only the GM starts it again. */
+const walked = (app, { walked: n = 0, trail, past }) => h('div', { class: 'walked' }, h('p', { class: 'state' }, icon('flag', 18), plural(n, '{n} case parcourue', '{n} cases parcourues')),
+  (n > 0 || trail || past) && app.role === 'gm' && app.mode === 'campaign' && button(tr('Nouveau voyage'), () => app.newVoyage(), { kind: 'quiet', title: tr('Efface le tracé de la carte et remet le total à zéro') }));
 
 /** Not a setting of the token: it only changes what this person's own gestures do. */
 const midwayToggle = (app, hint) => toggle(tr('Arrêt entre deux cases'), app.midway, (on) => app.setMidway(on), hint);

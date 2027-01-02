@@ -73,8 +73,11 @@ export async function openDemo(page) {
 export async function drag(page, [x, y], [dx, dy]) {
   await page.mouse.move(x, y); await page.mouse.down();
   await page.mouse.move(x + dx, y + dy, { steps: 8 }); await page.mouse.up();
+  await arrived(page);
   await settle(page);
 }
+/** The party token walks to its cell; the GM learns what is there once it has arrived. */
+export const arrived = (page) => page.waitForFunction(() => document.querySelector('#reveal').dataset.kind !== 'going');
 /** On-screen centre of cell (q, r) in a new world (scale 22, origin at the centre). */
 export async function cell(page, q, r) {
   const box = await page.locator('#map').boundingBox();

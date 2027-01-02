@@ -38,7 +38,7 @@ function memoryTransport() {
 }
 const wait = (ms = 90) => new Promise((r) => setTimeout(r, ms));
 
-async function room() {
+async function room(deps = {}) {
   const { world, campaigns: [campaign] } = createAldemar();
   const store = createStore(campaign);
   const transport = memoryTransport();
@@ -50,7 +50,7 @@ async function room() {
     countAnnotations: () => Object.keys(store.doc.annotations).length,
     getPlayers: () => store.doc.players, editPlayers: (ops) => store.transact('', ops, { undoable: false }),
     removeAnnotation: (id) => store.transact('j', [{ path: ['annotations', id], value: undefined }], { undoable: false }),
-    onPeers() {}, onStatus() {}, onPing: (p) => pings.push(p),
+    onPeers() {}, onStatus() {}, onPing: (p) => pings.push(p), ...deps,
   });
   let playing = false; // as in gm-app.js: the host is told which annotations the GM has changed
   const byPlayer = (fn) => (...args) => { playing = true; try { fn(...args); } finally { playing = false; } };
@@ -257,7 +257,7 @@ test('pion du groupe : un joueur le déplace, mais ne touche ni à sa portée ni
   const fog = JSON.stringify(r.store.doc.fog);
   a.putAnnotation({ ...pawn, q: pawn.q + 3, kind: 'note', sight: 10, glimpse: 9, autoReveal: true });
   await wait();
-  assert.deepEqual(r.store.doc.annotations[pawn.id], { ...pawn, q: pawn.q + 3 });
+  assert.deepEqual(r.store.doc.annotations[pawn.id], { ...pawn, q: pawn.q + 3, trail: { q: pawn.q, r: pawn.r, way: '000' }, walked: 3 });
   a.removeAnnotation(pawn.id);
   await wait();
   assert.ok(r.store.doc.annotations[pawn.id]);
@@ -275,14 +275,72 @@ test('arrêt entre deux cases : un joueur peut y poser le pion, sans avancer la 
   const start = pawn();
   a.putAnnotation({ ...start, sight: 10, autoReveal: true, q: start.q + 5, toward: 2 });
   await wait();
-  assert.deepEqual(pawn(), { ...start, q: start.q + 5, toward: 2 });
+  assert.deepEqual(pawn(), { ...start, q: start.q + 5, toward: 2, trail: { q: start.q, r: start.r, way: '00000' }, walked: 5 });
   assert.deepEqual(a.view.annotations[id], pawn()); // and the player's screen is put right
   a.putAnnotation({ ...pawn(), toward: 9 });
   await wait();
   assert.equal('toward' in pawn(), false);
   a.putAnnotation(start);
   await wait();
-  assert.deepEqual(pawn(), start);
+  assert.deepEqual(pawn(), { ...start, trail: { q: start.q + 5, r: start.r, way: '33333' }, past: [{ q: start.q, r: start.r, way: '00000' }], walked: 10 }); // walking back is walking
+  r.end(a);
+});
+
+test('trajet du groupe : le chemin du joueur est suivi s’il tient debout, et c’est le MJ qui compte', async () => {
+  const r = await room();
+  const a = await r.join('Ana');
+  const { id } = Object.values(r.store.doc.annotations).find((x) => x.sight), pawn = () => r.store.doc.annotations[id], start = pawn();
+  const trail = { q: start.q, r: start.r, way: '0011' };
+  a.putAnnotation({ ...start, q: start.q + 2, r: start.r + 2, trail, walked: 900 });
+  await wait();
+  assert.deepEqual([pawn().trail, pawn().walked], [trail, 4]);
+  a.putAnnotation({ ...pawn(), text: 'Loups', trail: undefined, walked: undefined }); // not moved: nothing to erase
+  await wait();
+  assert.deepEqual([pawn().text, pawn().trail, pawn().walked], ['Loups', trail, 4]);
+  // A way that starts elsewhere, or leads elsewhere: straight on.
+  for (const bad of [{ q: 0, r: 0, way: '0' }, { ...trail, way: '000' }, 'x']) {
+    const from = pawn();
+    a.putAnnotation({ ...from, q: from.q + 1, trail: bad, walked: 1 });
+    await wait();
+    assert.deepEqual([pawn().trail, pawn().walked], [{ q: from.q, r: from.r, way: '0' }, from.walked + 1]);
+  }
+  assert.deepEqual(a.view.annotations[id], pawn());
+  a.putAnnotation({ ...pawn(), past: undefined, walkFrom: 20 }); // neither is theirs to change
+  await wait();
+  assert.deepEqual([pawn().past[0].way.slice(0, 4), pawn().walkFrom], ['0011', undefined]);
+  r.end(a);
+});
+
+test('trajet proposé au MJ : rien ne bouge avant sa réponse, et l’arrêt surprise n’est dit à personne', async () => {
+  const asked = [], r = await room({ holdMove: (ann, by, settle) => { asked.push({ ann, by, settle }); return true; } });
+  const a = await r.join('Ana'), answers = [];
+  a.deps.onMove = (state) => answers.push(state);
+  const { id } = Object.values(r.store.doc.annotations).find((x) => x.sight), pawn = () => r.store.doc.annotations[id], start = pawn();
+  const go = { ...start, q: start.q + 3, trail: { q: start.q, r: start.r, way: '000', halted: true } };
+  a.proposeMove(go);
+  await wait();
+  assert.deepEqual([pawn(), a.view.annotations[id], asked[0].by, 'halted' in asked[0].ann.trail, answers], [start, start, 'Ana', false, ['asked']]);
+  asked[0].settle(null, 'refused');
+  await wait();
+  assert.deepEqual([pawn(), answers], [start, ['asked', 'refused']]);
+  a.proposeMove(go);
+  await wait();
+  r.store.transact('MJ', [{ path: ['annotations', id], value: { ...pawn(), text: 'Loups' } }]); // renamed while it waited
+  asked[1].settle({ q: go.q, r: go.r, toward: undefined, trail: asked[1].ann.trail, walked: 3 });
+  await wait();
+  assert.deepEqual([pawn().q, pawn().text, pawn().walked, a.view.annotations[id].q], [go.q, 'Loups', 3, go.q]);
+  a.proposeMove({ ...pawn(), q: go.q + 1 });
+  await wait();
+  r.store.transact('MJ', [{ path: ['annotations', id], value: { ...pawn(), q: 0, r: 0 } }]); // put elsewhere meanwhile
+  asked[2].settle({ q: go.q + 1, r: go.r });
+  await wait();
+  assert.deepEqual([pawn().q, answers.at(-1)], [0, 'late']);
+  // Drawn before the move of another player had reached them.
+  const from = pawn();
+  r.store.transact('J', [{ path: ['annotations', id], value: { ...from, q: 1 } }], { undoable: false }); await wait();
+  a.proposeMove({ ...from, q: 3, trail: { q: 0, r: 0, way: '000' } });
+  await wait();
+  assert.deepEqual([asked.length, pawn().q, answers.at(-1)], [3, 1, 'late']);
   r.end(a);
 });
 

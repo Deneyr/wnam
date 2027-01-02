@@ -19,6 +19,8 @@
  * relief: on that map, the main terrain of each tile, explored or not, if the GM grants it (campaign.relief) and draws it (world.parchment).
  * meta.lands: the GM uses territories in this world; says neither which ones nor where.
  * meta.parchment: the continents are drawn as an old map.
+ * meta.plan: the way last suggested for the party token, by anyone, while it waits for the GM: { n, id, by, toward, trail }. n changes with each.
+ *         Where the GM means to stop the party on that way is never in there.
  * meta.overview: zoom of the switch to the continents, if the GM chose one. Set by hand: it does not follow what is hidden.
  */
 import { buildAtlas } from './atlas.js';
@@ -31,14 +33,23 @@ import { LAYERS, countrySpans, hasZones, readZones, writeZones, zoneAt } from '.
 export const emptyView = () => ({ meta: { name: '' }, atlas: {}, cuts: {}, borders: {}, relief: {}, chunks: {}, biomes: {}, pois: {}, icons: {}, annotations: {} });
 const COLLECTIONS = ['atlas', 'cuts', 'borders', 'relief', 'chunks', 'biomes', 'pois', 'icons', 'annotations'];
 
-/** outline (buildAtlas) and spans (countrySpans): already computed, so as not to go through the whole world on every change */
-export function projectForPlayers(world, campaign, { outline = null, spans = null } = {}) {
+/**
+ * outline (buildAtlas) and spans (countrySpans): already computed, so as not to go through the whole world on every change.
+ * annotations: those to send, when the campaign given here still has the party where it set off from. While its token is on the way,
+ * the players must not see who is waiting at the other end: the GM may yet stop it.
+ * plan: see GmApp.
+ */
+export function projectForPlayers(world, campaign, { outline = null, spans = null, annotations = campaign.annotations, plan = null } = {}) {
   const view = emptyView();
   view.meta.name = campaign.name;
   spans ??= spansFor(world, campaign);
   Object.assign(view, outline ?? buildAtlas(world, campaign.atlas, borderedCountries(world, campaign, spans), showsRelief(world, campaign)));
 
   if (hasZones(world)) view.meta.lands = true;
+  if (plan && !annotations[plan.id]?.gmOnly) { // field by field: the plan also holds what the GM has in store
+    const { n, id, by, after: { toward, trail: { q, r, way } } } = plan;
+    view.meta.plan = { n, id, by, toward, trail: { q, r, way } };
+  }
   if (world.parchment) view.meta.parchment = true;
   if (world.overview) view.meta.overview = world.overview;
   const named = new Map();
@@ -77,7 +88,7 @@ export function projectForPlayers(world, campaign, { outline = null, spans = nul
     if (seen.icon) view.icons[seen.icon] = world.icons[seen.icon].src;
   }
 
-  for (const ann of Object.values(campaign.annotations)) {
+  for (const ann of Object.values(annotations)) {
     if (ann.gmOnly) continue;
     if (!ann.on) { view.annotations[ann.id] = ann; continue; }
     const poi = Object.hasOwn(view.pois, ann.on) && view.pois[ann.on];
