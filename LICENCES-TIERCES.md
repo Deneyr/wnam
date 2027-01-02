@@ -8,6 +8,16 @@ Clin d'œil à un personnage de League of Legends, exclu de la licence MIT de WN
 
 The logo is a nod to a League of Legends character and is not covered by WNAM's MIT licence. WNAM is not affiliated with or endorsed by Riot Games, which owns League of Legends.
 
+## Golarion, carte d'exemple (assets/examples)
+
+> WNAM uses trademarks and/or copyrights owned by Paizo Inc., used under Paizo's Community Use Policy (paizo.com/communityuse). We are expressly prohibited from charging you to use or access this content. WNAM is not published, endorsed, or specifically approved by Paizo. For more information about Paizo Inc. and Paizo products, visit paizo.com.
+
+> © 2024, Paizo Inc. Paizo, the Paizo golem, Pathfinder, Starfinder, and other trademarks owned by Paizo are property of Paizo Inc. All rights reserved.
+
+Carte de fan non officielle, exclue de la licence MIT de WNAM : les noms, les lieux et la géographie appartiennent à Paizo. Elle est redessinée case par case d'après des cartes publiées par Paizo, avec des programmes et l'aide d'une IA. Elle ne contient ni image, ni logo, ni règle de jeu de Paizo. Une partie des noms français sont des traductions non officielles. La permission de Paizo est personnelle et ne se transmet pas : si tu réutilises WNAM, respecte toi-même cette politique ou retire l'exemple, et retire-le pour tout usage commercial. La liste des fichiers à supprimer est dans [LICENSE-golarion.txt](assets/examples/LICENSE-golarion.txt).
+
+An unofficial fan map, not covered by WNAM's MIT licence: names, places and geography belong to Paizo. It is redrawn hex by hex from maps published by Paizo, with software and the help of an AI assistant. It contains no Paizo image, logo or game rules. Paizo's permission is personal and cannot be passed on: if you reuse WNAM, follow that policy yourself or remove the example, and remove it for any commercial use. The files to delete are listed in [LICENSE-golarion.txt](assets/examples/LICENSE-golarion.txt).
+
 ## PeerJS 1.5.5 (vendor/peerjs.min.js)
 
 ```text

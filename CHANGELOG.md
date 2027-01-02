@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.20.0 (2 janvier 2027)
+
+- **Golarion en exemple** : la mer Intérieure, univers de Pathfinder, avec 80 000 cases de terre, 40 pays, leurs frontières de la deuxième édition et plus de 150 villes et lieux. Une case fait environ 4 miles. Les noms suivent la langue du site. La carte n'est téléchargée que si on l'ouvre : l'accueil n'en est pas alourdi.
+- C'est une carte de fan, non officielle et gratuite, sous la Community Use Policy de Paizo. Elle est exclue de la licence MIT. La mention demandée par Paizo est affichée à l'accueil et dans l'aide, pour le MJ comme pour les joueurs, et reste dans le fichier du monde quand on l'exporte.
+
 ## 1.19.0 (2 janvier 2027)
 
 - **Trajet du groupe** : glisser son pion trace sa route en pointillé rouge, avec un point dans chaque case, d'un rond au départ à une croix à l'arrivée. Le trajet suit les cases traversées : revenir en arrière l'efface, et les boucles disparaissent. Au lâcher, le pion parcourt la route sur tous les écrans. Le tracé pâlit ensuite mais reste sur la carte, déplacement après déplacement : on voit tout le voyage, du départ de la ville jusqu'au retour.

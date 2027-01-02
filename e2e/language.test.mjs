@@ -108,3 +108,28 @@ test('ni français ni anglais : l’anglais par défaut', async () => {
   await p.goto(url); await p.waitForSelector('text=New world');
   noErrors(p);
 });
+
+test('Golarion : mention de Paizo à l’accueil et dans l’aide, carte téléchargée au clic seulement', async () => {
+  const p = await newPage({ locale: 'en-GB' }), asked = [];
+  p.on('request', (r) => asked.push(r.url()));
+  await p.goto(url); await p.waitForSelector('.examples .wide');
+  assert.match(await p.textContent('.examples .legal'), /under Paizo's Community Use Policy .* not published, endorsed, or specifically approved by Paizo/);
+  assert.ok(!asked.some((u) => u.endsWith('golarion.json')));
+  await p.click('.examples .wide'); await p.waitForSelector('.rail .tool'); await settle(p);
+  const made = await world(p);
+  assert.equal(made.name, 'Golarion, the Inner Sea');
+  assert.match(made.credit, /owned by Paizo Inc\./);
+  await p.click('.topbar [aria-label="Help"]');
+  assert.ok(await p.locator('dialog .legal').isVisible());
+  await allEnglish(p, 'Golarion');
+  noErrors(p);
+});
+
+test('Golarion indisponible : un message, et l’exemple reste cliquable', async () => {
+  const p = await newPage();
+  await p.route('**/golarion.json', (r) => r.fulfill({ status: 404, body: '' }));
+  await p.goto(url); await p.click('.examples .wide');
+  await p.waitForSelector('text=Exemple indisponible');
+  assert.ok(await p.locator('.examples .wide').isEnabled());
+  assert.equal(await world(p), undefined);
+});

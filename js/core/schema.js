@@ -159,6 +159,7 @@ function cleanWorld(raw) {
     format: WORLD_FORMAT, version: WORLD_VERSION, ...stamp(raw), id: raw.id, name: cleanText(raw.name, 80) || tr('Monde sans nom'),
     ...(cleanOverview(raw.overview) && { overview: raw.overview }),
     ...(raw.parchment === true && { parchment: true }),
+    ...(cleanText(raw.credit, 1000) && { credit: cleanText(raw.credit, 1000) }), // legal notice that must travel with the file
     biomes, cells, ...zones, pois, icons,
     annotations: collect(raw.annotations, (a, id) => (a?.id === id ? sanitizeAnnotation({ ...a, on: undefined }) : null)), // attached ones belong to a party
   };

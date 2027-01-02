@@ -37,6 +37,13 @@
 .examples button:hover { background: var(--line); transform: translateY(-2px); }
 .examples canvas { display: block; width: 100%; height: auto; margin-bottom: 8px; background: var(--sea); }
 .examples strong, .examples small { padding: 0 12px; }
+.examples .wide { grid-column: 1 / -1; grid-template: auto 1fr / calc(50% - 5px) 1fr; padding: 0; }
+.examples .wide img { display: block; grid-row: 1 / 3; width: 100%; height: 100%; object-fit: cover; background: var(--sea); }
+.examples .wide strong { padding-top: 12px; }
+.examples .wide small { padding-bottom: 12px; }
+.examples .wide:disabled { opacity: .6; cursor: progress; }
+.legal { font-size: 13px; line-height: 1.35; }
+.legal a { color: inherit; }
 .examples strong { font: 600 23px/1.1 var(--title); }
 .examples small { font-size: 15px; line-height: 1.25; color: var(--ink-soft); }
 

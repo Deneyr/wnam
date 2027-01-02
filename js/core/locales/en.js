@@ -303,6 +303,8 @@ export const EN = {
   'Rejoindre une room': 'Join a room',
   'Rejoindre': 'Join',
   'Explorer un exemple': 'Explore an example',
+  'L’univers de Pathfinder : 80 000 cases de terre et 40 pays. Carte de fan, non officielle.': 'The world of Pathfinder: 80,000 land hexes and 40 countries. An unofficial fan map.',
+  'Exemple indisponible : vérifie ta connexion.': 'Example unavailable: check your connection.',
   'Dessine ton monde en hexagones, puis lève la brume case par case pour chaque groupe de joueurs.': 'Draw your world in hexagons, then lift the fog hex by hex for each party of players.',
   'Importer': 'Import',
   'Ce navigateur bloque le stockage local : pense à exporter ton travail.': 'This browser blocks local storage: remember to export your work.',

@@ -3,6 +3,7 @@ import { MOVES, keyLabel } from '../app/shortcuts.js';
 import { TOOLSETS } from '../app/tools.js';
 import { openDialog } from './dialogs.js';
 import { button, h, icon } from './dom.js';
+import { paizoNotice } from './paizo-notice.js';
 import { openShortcuts } from './shortcuts-panel.js';
 import { tr } from '../core/i18n.js';
 
@@ -13,7 +14,7 @@ const moving = () => [Object.keys(MOVES).map(keyLabel).join(' '), tr('Se déplac
 const tools = (mode) => TOOLSETS[mode].map((id) => keyLabel(`tool:${id}`)).join(' ');
 /** The usual keys may have been changed: what is listed is always what works. */
 const change = (role, close) => h('div', {}, button(tr('Modifier les raccourcis'), () => { close(); openShortcuts(role); }, { iconName: 'settings-2' }));
-const version = () => h('p', { class: 'hint' }, `WNAM ${VERSION}`);
+const version = () => [h('p', { class: 'hint' }, `WNAM ${VERSION}`), paizoNotice()];
 
 export function openHelp(role = 'gm') {
   if (role === 'player') {

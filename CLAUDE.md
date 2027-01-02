@@ -76,6 +76,7 @@ Changer un message de `net/protocol.js` de façon incompatible : augmenter `PROT
 - L'inspecteur n'est pas reconstruit pendant une saisie ; ses gestionnaires relisent l'élément avec `current()`.
 - Une transaction qui change le terrain passe par `editWorld` : `followTerrain()` y ajoute la mise à jour des territoires. Un appel direct à `transact()` laisserait des territoires en mer.
 - La vue du MJ en « Vue du groupe » utilise la même scène que les joueurs : ne pas y ajouter d'information réservée.
+- **Golarion appartient à Paizo** (`assets/examples/`, hors licence MIT). `PAIZO_NOTICE` est un texte imposé : ni traduit ni raccourci, affiché à l'accueil et dans l'aide. Aucune image, aucun logo ni règle de Paizo dans le dépôt, et rien de payant sur le site.
 - **Le projet s'appelait Hexmonde.** Les identifiants internes gardent ce nom (`hexmonde/world`, bases IndexedDB, clés `hexmonde.*`, préfixe des rooms) : les renommer ferait perdre leurs mondes aux utilisateurs.
 - Version : `package.json` et `js/version.js` ensemble.
 - La langue est fixée avant le chargement des modules (`js/lang.js`) et ne change qu'en rechargeant : les constantes (`TERRAINS`, `TOOLS`…) sont traduites une seule fois. Dans Node, c'est le français.

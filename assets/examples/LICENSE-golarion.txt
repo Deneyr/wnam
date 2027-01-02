@@ -1,0 +1,36 @@
+Golarion example map (golarion.json, golarion.png)
+==================================================
+
+These two files are NOT covered by WNAM's MIT licence.
+
+WNAM uses trademarks and/or copyrights owned by Paizo Inc., used under Paizo's
+Community Use Policy (paizo.com/communityuse). We are expressly prohibited from
+charging you to use or access this content. WNAM is not published, endorsed, or
+specifically approved by Paizo. For more information about Paizo Inc. and Paizo
+products, visit paizo.com.
+
+(c) 2024, Paizo Inc. Paizo, the Paizo golem, Pathfinder, Starfinder, and other
+trademarks owned by Paizo are property of Paizo Inc. All rights reserved.
+
+What they are
+-------------
+An unofficial fan map of the Inner Sea region of Golarion, redrawn as hexes from
+maps published by Paizo, with software and the help of an AI assistant. Names,
+places and geography belong to Paizo. No Paizo image, logo, icon or rules text is
+included. French names are in part unofficial translations.
+
+If you reuse WNAM
+-----------------
+WNAM's author cannot pass Paizo's permission on to you: it is personal. Either
+follow Paizo's Community Use Policy yourself (free of charge, notice kept), or
+remove the example. Any commercial use must remove it. To do so, delete
+  - assets/examples/
+  - js/core/examples/golarion.js, js/storage/examples.js, js/ui/paizo-notice.js
+  - their uses in js/ui/library-panel.js and js/ui/help.js
+  - tests/golarion.test.js
+Nothing else in WNAM depends on them.
+
+For rights holders
+------------------
+This map will be changed or removed on request:
+https://github.com/Deneyr/wnam/issues

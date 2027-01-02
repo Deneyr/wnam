@@ -10,6 +10,7 @@ Les fichiers sont du JSON. Lecture, migration et nettoyage : `js/core/schema.js`
   "id": "…", "name": "…", "savedAt": 1798656141000,
   "overview": 4.2,              // facultatif : taille d'une case, en pixels, à partir de laquelle la carte passe aux continents (2,3 à 6)
   "parchment": true,            // facultatif : le zoom Continents est dessiné comme une vieille carte
+  "credit": "…",              // facultatif : mention légale qui suit le fichier (exemple de Golarion), 1 000 caractères au plus
   "biomes": {
     "0,0": {                    // case centrale du biome, « q,r »
       "t": "f",                 // terrain (code de core/terrain.js)

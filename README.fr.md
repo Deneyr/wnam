@@ -83,6 +83,7 @@ npm run test:e2e                           # vrai navigateur, vraies rooms
 WNAM est publié sous [licence MIT](LICENSE) : utilise-le, modifie-le et partage-le librement, à condition de conserver le texte de la licence.
 
 - Le logo (`assets/icon.svg`) est un clin d'œil à un personnage de League of Legends et n'est pas couvert par cette licence : remplace-le si tu publies ta propre version. WNAM n'est ni affilié à Riot Games, propriétaire de League of Legends, ni approuvé par lui.
+- La carte d'exemple de Golarion (`assets/examples/`) est une carte de fan non officielle, elle aussi exclue de cette licence. La permission de Paizo est personnelle : si tu publies ta propre version, respecte toi-même sa politique ou [retire la carte](assets/examples/LICENSE-golarion.txt), et retire-la toujours pour un usage commercial. Mention officielle : « WNAM uses trademarks and/or copyrights owned by Paizo Inc., used under Paizo's Community Use Policy (paizo.com/communityuse). We are expressly prohibited from charging you to use or access this content. WNAM is not published, endorsed, or specifically approved by Paizo. For more information about Paizo Inc. and Paizo products, visit paizo.com. ».
 - Les composants tiers gardent leurs licences : [LICENCES-TIERCES.md](LICENCES-TIERCES.md).
 - Les mondes que tu crées sont à toi.
 

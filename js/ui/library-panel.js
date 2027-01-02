@@ -4,11 +4,13 @@ import { normalizeRoomCode } from '../core/ids.js';
 import { FileError, isWorld } from '../core/schema.js';
 import { createWorld } from '../core/world.js';
 import { worldThumbnail } from '../render/thumbnail.js';
+import { loadGolarion } from '../storage/examples.js';
 import { downloadDocument, pickDocuments } from '../storage/files.js';
 import { askConfirm, askText, openDialog, toast } from './dialogs.js';
 import { folderPanel } from './folder-panel.js';
 import { button, field, h, icon, iconButton } from './dom.js';
 import { languageButton } from './language.js';
+import { paizoNotice } from './paizo-notice.js';
 import { plural, tr } from '../core/i18n.js';
 
 export async function openLibraryPanel({ library, app, openWorld, first = false }) {
@@ -95,12 +97,21 @@ export async function openLibraryPanel({ library, app, openWorld, first = false 
     const join = h('form', { class: 'join', onsubmit: (e) => { e.preventDefault(); if (code.value.length === 6) { location.hash = `room=${code.value}`; } else toast(tr('Le code compte 6 caractères.')); } },
       field(tr('Rejoindre une room'), code), h('button', { class: 'btn', type: 'submit' }, icon('door-open', 18), tr('Rejoindre')));
 
-    /** Two clickable thumbnails, drawn from the real worlds. */
+    const openGolarion = async (e) => {
+      const card = e.currentTarget;
+      card.disabled = true;
+      try { await openExample(await loadGolarion()); } catch { toast(tr('Exemple indisponible : vérifie ta connexion.'), 'error'); card.disabled = false; }
+    };
+
+    /** Two thumbnails drawn from the real worlds, and a picture for the third, only downloaded when opened. */
     const examples = h('section', { class: 'examples' }, h('h3', {}, tr('Explorer un exemple')), h('div', {}, EXAMPLES.map((example) => {
       const made = example.create();
       return h('button', { type: 'button', onclick: () => openExample(made) },
         worldThumbnail(made.world, 210, 124), h('strong', {}, example.name), h('small', {}, example.text));
-    })));
+    }),
+      h('button', { type: 'button', class: 'wide', onclick: openGolarion }, h('img', { src: 'assets/examples/golarion.png', alt: '', width: 210, height: 124 }),
+        h('strong', {}, 'Golarion'), h('small', {}, tr('L’univers de Pathfinder : 80 000 cases de terre et 40 pays. Carte de fan, non officielle.')))),
+      paizoNotice());
 
     refresh();
     return h('div', {},
